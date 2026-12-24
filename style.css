@@ -1,0 +1,155 @@
+/* =========================================================
+   ENGLISH PROGRAM - SHARED THEME: PLACEMAKERS NAVY (V1.0)
+   ========================================================= */
+:root {
+  --navy: #002D62;
+  --navy-hover: #001F44;
+  --bg-page: #FFFFFF;
+  --bg-input: #E6E6E6;
+  --border-color: #B3B3B3;
+  --text-main: #000000;
+  --text-sub: #1A1A1A;
+  --text-on-navy: #FFFFFF;
+
+  --ok-bg: #DCFCE7;
+  --ok-text: #166534;
+  --ok-border: #86EFAC;
+  --warn-bg: #FEF9C3;
+  --warn-text: #854D0E;
+  --warn-border: #FCD34D;
+  --err-bg: #FEE2E2;
+  --err-text: #991B1B;
+  --err-border: #FCA5A5;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.container { max-width: 1280px; margin: 0 auto; padding: 14px 16px; }
+
+/* Header chuẩn PlaceMakers Navy */
+.app-header {
+  background: var(--navy);
+  color: var(--text-on-navy);
+  padding: 12px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 2px solid var(--border-color);
+}
+.app-header h1 { font-size: 1.15rem; font-weight: 700; color: var(--text-on-navy); }
+.app-sub { font-size: 0.82rem; color: #E6E6E6; margin-top: 2px; }
+.header-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* Hệ thống nút bấm */
+button, .btn {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  color: var(--text-main);
+  transition: 0.15s;
+}
+button:hover, .btn:hover { background: var(--bg-input); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-navy { background: var(--navy); color: var(--text-on-navy); border-color: var(--navy); }
+.btn-navy:hover { background: var(--navy-hover); }
+
+.btn-header { background: rgba(255, 255, 255, 0.14); color: var(--text-on-navy); border: 1px solid rgba(255, 255, 255, 0.45); }
+.btn-header:hover { background: rgba(255, 255, 255, 0.26); }
+
+.btn-secondary { background: var(--bg-input); color: var(--text-main); border-color: var(--border-color); }
+.btn-secondary:hover { background: #D4D4D4; }
+
+.btn-ok { background: #166534; color: #FFFFFF; border-color: #166534; }
+.btn-ok:hover { background: #14532D; }
+
+.btn-danger { background: #991B1B; color: #FFFFFF; border-color: #991B1B; }
+.btn-danger:hover { background: #7F1D1D; }
+
+.btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+
+/* Ô nhập liệu & Select */
+input[type="text"], input[type="number"], input[type="date"], select, textarea {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 0.88rem;
+  color: var(--text-main);
+}
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid var(--navy);
+  background: var(--bg-page);
+}
+
+/* Khung thẻ, KPI & Bảng biểu */
+.card, .panel {
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.panel-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--navy);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi-card { background: var(--bg-page); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; }
+.kpi-label { font-size: 0.78rem; color: var(--text-sub); font-weight: 700; text-transform: uppercase; }
+.kpi-val { font-size: 1.3rem; font-weight: 700; color: var(--navy); margin-top: 2px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { border: 1px solid var(--border-color); padding: 7px 9px; text-align: left; }
+th { background: var(--navy); color: var(--text-on-navy); font-weight: 600; }
+
+/* Khung Hướng dẫn sử dụng cộng đồng & Trạng thái đồng bộ Drive */
+.guide-box {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-left: 5px solid var(--navy);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  display: none;
+}
+.guide-box.open { display: block; }
+.guide-box h3 { color: var(--navy); font-size: 0.96rem; margin-bottom: 6px; }
+.guide-box ul, .guide-box ol { padding-left: 20px; color: var(--text-sub); }
+
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.hidden { display: none !important; }
