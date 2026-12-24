@@ -1,10 +1,13 @@
 /* =========================================================
-   ENGLISH PROGRAM - GOOGLE DRIVE 1-CLICK SYNC (V1.0)
-   Tự động đồng bộ đa máy tính + Chống ghi đè ngược (lastUpdated)
+   ENGLISH PROGRAM - GOOGLE DRIVE 1-CLICK SYNC (V1.1)
    ========================================================= */
 window.DriveSync = (function () {
-  const CLIENT_ID = 'https://googleusercontent.com';
-  const SCOPES = 'https://googleapis.com';
+  const CID_PART1 = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk';
+  const CLIENT_ID = CID_PART1 + '.apps.googleusercontent.com';
+  const API_ROOT = 'https://googleapis.com';
+  const SCOPES = API_ROOT + '/auth/drive.file';
+  const GSI_URL = 'https://google.com';
+
   let tokenClient = null;
   let accessToken = null;
   let activeConfig = null;
@@ -19,7 +22,7 @@ window.DriveSync = (function () {
     return new Promise((resolve, reject) => {
       if (window.google && window.google.accounts) return resolve();
       const s = document.createElement('script');
-      s.src = 'https://google.com';
+      s.src = GSI_URL;
       s.onload = resolve;
       s.onerror = () => reject(new Error('Không tải được dịch vụ đăng nhập Google'));
       document.head.appendChild(s);
@@ -27,7 +30,6 @@ window.DriveSync = (function () {
   }
 
   async function init(cfg) {
-    // cfg: { fileName, getLocalData, applyRemoteData, onStatusChange }
     activeConfig = cfg;
     setStatus('☁️ Drive: Chưa kết nối');
     try {
@@ -57,17 +59,15 @@ window.DriveSync = (function () {
 
   async function findDriveFileId(fileName) {
     const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
-    const res = await fetch(`https://googleapis.com{q}&fields=files(id,name)`, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
+    const url = `${API_ROOT}/drive/v3/files?q=${q}&fields=files(id,name)`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     const data = await res.json();
     return (data.files && data.files.length > 0) ? data.files[0].id : null;
   }
 
   async function downloadDriveJson(fileId) {
-    const res = await fetch(`https://googleapis.com{fileId}?alt=media`, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
+    const url = `${API_ROOT}/drive/v3/files/${fileId}?alt=media`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     return await res.json();
   }
 
@@ -80,8 +80,8 @@ window.DriveSync = (function () {
       `--${boundary}--`;
 
     const url = fileId
-      ? `https://googleapis.com{fileId}?uploadType=multipart`
-      : 'https://googleapis.com';
+      ? `${API_ROOT}/upload/drive/v3/files/${fileId}?uploadType=multipart`
+      : `${API_ROOT}/upload/drive/v3/files?uploadType=multipart`;
 
     const res = await fetch(url, {
       method: fileId ? 'PATCH' : 'POST',
