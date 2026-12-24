@@ -1,0 +1,152 @@
+/* =========================================================
+   ENGLISH PROGRAM - GOOGLE DRIVE 1-CLICK SYNC (V1.0)
+   Tự động đồng bộ đa máy tính + Chống ghi đè ngược (lastUpdated)
+   ========================================================= */
+window.DriveSync = (function () {
+  const CLIENT_ID = 'https://googleusercontent.com';
+  const SCOPES = 'https://googleapis.com';
+  let tokenClient = null;
+  let accessToken = null;
+  let activeConfig = null;
+  let autoPushTimer = null;
+
+  function setStatus(msg) {
+    const el = document.getElementById('driveSyncStatus');
+    if (el) el.textContent = msg;
+  }
+
+  function loadGsiScript() {
+    return new Promise((resolve, reject) => {
+      if (window.google && window.google.accounts) return resolve();
+      const s = document.createElement('script');
+      s.src = 'https://google.com';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Không tải được dịch vụ đăng nhập Google'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function init(cfg) {
+    // cfg: { fileName, getLocalData, applyRemoteData, onStatusChange }
+    activeConfig = cfg;
+    setStatus('☁️ Drive: Chưa kết nối');
+    try {
+      await loadGsiScript();
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: async (resp) => {
+          if (resp.error) {
+            setStatus('⚠️ Lỗi đăng nhập Drive');
+            return;
+          }
+          accessToken = resp.access_token;
+          setStatus('🔄 Đang đồng bộ...');
+          await syncNow(true);
+        }
+      });
+    } catch (e) {
+      setStatus('☁️ Drive: Offline');
+    }
+  }
+
+  function connect() {
+    if (!tokenClient) return alert('Đang khởi tạo kết nối Google, vui lòng thử lại sau 2 giây!');
+    tokenClient.requestAccessToken({ prompt: accessToken ? '' : 'consent' });
+  }
+
+  async function findDriveFileId(fileName) {
+    const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
+    const res = await fetch(`https://googleapis.com{q}&fields=files(id,name)`, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    const data = await res.json();
+    return (data.files && data.files.length > 0) ? data.files[0].id : null;
+  }
+
+  async function downloadDriveJson(fileId) {
+    const res = await fetch(`https://googleapis.com{fileId}?alt=media`, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    return await res.json();
+  }
+
+  async function uploadDriveJson(fileId, fileName, payloadObj) {
+    const metadata = { name: fileName, mimeType: 'application/json' };
+    const boundary = '-------english_program_sync_boundary';
+    const body =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(payloadObj)}\r\n` +
+      `--${boundary}--`;
+
+    const url = fileId
+      ? `https://googleapis.com{fileId}?uploadType=multipart`
+      : 'https://googleapis.com';
+
+    const res = await fetch(url, {
+      method: fileId ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`
+      },
+      body
+    });
+    if (!res.ok) throw new Error('Không thể ghi dữ liệu lên Google Drive');
+  }
+
+  async function syncNow(isInitialPull = false) {
+    if (!accessToken || !activeConfig) return;
+    try {
+      const { fileName, getLocalData, applyRemoteData } = activeConfig;
+      const localObj = getLocalData();
+      const localTs = Number(localObj.lastUpdated || 0);
+      const fileId = await findDriveFileId(fileName);
+
+      if (!fileId) {
+        localObj.lastUpdated = localTs || Date.now();
+        await uploadDriveJson(null, fileName, localObj);
+        setStatus('✅ Đã lưu bản đầu lên Drive');
+        return;
+      }
+
+      const remoteObj = await downloadDriveJson(fileId);
+      const remoteTs = Number(remoteObj.lastUpdated || 0);
+
+      if (remoteTs > localTs) {
+        if (!isInitialPull && localTs > 0) {
+          const useRemote = confirm(
+            '⚠️ PHÁT HIỆN BẢN MỚI HƠN TRÊN GOOGLE DRIVE!\n' +
+            'Có vẻ bạn vừa học trên một máy tính khác.\n\n' +
+            '• Bấm [OK]: Tải dữ liệu mới nhất từ Drive về máy này (Khuyên dùng).\n' +
+            '• Bấm [Cancel / Hủy]: Giữ dữ liệu trên máy này và ghi đè lên Drive.'
+          );
+          if (!useRemote) {
+            localObj.lastUpdated = Date.now();
+            await uploadDriveJson(fileId, fileName, localObj);
+            setStatus('✅ Đã cập nhật lên Drive');
+            return;
+          }
+        }
+        applyRemoteData(remoteObj);
+        setStatus('✅ Đã tải bản mới từ Drive');
+      } else if (localTs > remoteTs) {
+        await uploadDriveJson(fileId, fileName, localObj);
+        setStatus('✅ Đã đồng bộ lên Drive');
+      } else {
+        setStatus('✅ Dữ liệu đã đồng bộ');
+      }
+    } catch (err) {
+      console.error(err);
+      setStatus('⚠️ Lỗi đồng bộ Drive');
+    }
+  }
+
+  function scheduleAutoPush() {
+    if (!accessToken) return;
+    setStatus('⏳ Đang chờ lưu Drive...');
+    clearTimeout(autoPushTimer);
+    autoPushTimer = setTimeout(() => syncNow(false), 2500);
+  }
+
+  return { init, connect, syncNow, scheduleAutoPush };
+})();
