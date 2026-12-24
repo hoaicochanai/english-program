@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>English Program V2.0 – Hệ Thống Quản Lý Học Tiếng Anh Toàn Diện</title>
+  <link rel="stylesheet" href="style.css?v=1.0" />
+  <style>
+    .hub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 14px; }
+    .tool-card { background: #FFFFFF; border: 1px solid var(--border-color); border-top: 5px solid var(--navy); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+    .tool-card h2 { font-size: 1.1rem; color: var(--navy); margin-bottom: 6px; }
+    .tool-card p { font-size: 13px; color: var(--text-sub); line-height: 1.5; }
+    .tool-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .btn-link { display: inline-block; text-decoration: none; text-align: center; padding: 8px 14px; border-radius: 6px; font-weight: 700; font-size: 13px; }
+    .btn-navy-solid { background: var(--navy); color: #FFFFFF; flex: 1; }
+    .btn-navy-outline { background: var(--bg-input); color: var(--navy); border: 1px solid var(--border-color); }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>🎓 ENGLISH PROGRAM V2.0 – TRUNG TÂM HỌC TIẾNG ANH</h1>
+    </div>
+    <div class="header-actions">
+      <button class="btn-header btn-sm" onclick="document.getElementById('guidePanel').classList.toggle('open')">📖 Hướng dẫn sử dụng cộng đồng</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="guidePanel" class="guide-box open">
+      <h3>📖 Hướng dẫn nhanh dành cho người học & Cộng đồng (V2.0)</h3>
+      <ul>
+        <li><b>1. Không cần cài đặt – Chạy trực tiếp trên trình duyệt:</b> Chọn một trong 3 công cụ bên dưới để bắt đầu học ngay trên Microsoft Edge hoặc bất kỳ trình duyệt nào.</li>
+        <li><b>2. Dữ liệu cá nhân tách biệt 100%:</b> Tiến độ của từng người được lưu riêng trên trình duyệt cá nhân (<code>localStorage</code>) và không bao giờ lẫn với người khác.</li>
+        <li><b>3. Đồng bộ đa máy tính qua Google Drive:</b> Bên trong từng công cụ đều có nút <b>☁️ Đồng bộ Google Drive</b> giúp bạn đồng bộ tự động giữa máy tính ở nhà và công ty (có kiểm tra mốc thời gian <code>lastUpdated</code> chống ghi đè ngược).</li>
+        <li><b>4. Sao lưu thủ công (.json):</b> Luôn có sẵn nút <b>Xuất / Nhập JSON</b> để tải file dự phòng về máy bất cứ lúc nào.</li>
+      </ul>
+    </div>
+
+    <div class="hub-grid">
+      <div class="tool-card">
+        <div>
+          <h2>📘 1. English Step Tracker V2.0</h2>
+          <p>Quản lý giờ thực học (Net Hours), theo dõi lộ trình các khóa học (Pronunciation, Effortless English, Coach Chad...), đếm ngược chu kỳ test đánh giá 200h và chấm điểm từng khung giờ hằng ngày.</p>
+        </div>
+        <div class="tool-actions">
+          <a href="step.html" class="btn-link btn-navy-solid">🚀 Mở công cụ</a>
+          <a href="step.html" target="_blank" class="btn-link btn-navy-outline" title="Mở ở tab mới">↗ Tab mới</a>
+        </div>
+      </div>
+
+      <div class="tool-card">
+        <div>
+          <h2>🗓️ 2. English Review Tracker V2.0</h2>
+          <p>Trợ lý ôn tập Chủ Nhật thông minh ứng dụng thuật toán lặp lại ngắt quãng (SM-2), tự động gom toàn bộ bài học đến hạn trong tuần vào ngày Chủ Nhật theo từng Slot.</p>
+        </div>
+        <div class="tool-actions">
+          <a href="review.html" class="btn-link btn-navy-solid">🚀 Mở công cụ</a>
+          <a href="review.html" target="_blank" class="btn-link btn-navy-outline" title="Mở ở tab mới">↗ Tab mới</a>
+        </div>
+      </div>
+
+      <div class="tool-card">
+        <div>
+          <h2>📚 3. English Vocab Tracker V2.0</h2>
+          <p>Phân tích tài liệu học theo nguyên tắc 95/5 và độ phủ đọc hiểu ≥ 90%, hỗ trợ đọc trực tiếp file <b>.txt, .pdf, .docx</b>, chuẩn hóa từ gốc và quản lý 2 kho từ vựng A–Z.</p>
+        </div>
+        <div class="tool-actions">
+          <a href="vocab.html" class="btn-link btn-navy-solid">🚀 Mở công cụ</a>
+          <a href="vocab.html" target="_blank" class="btn-link btn-navy-outline" title="Mở ở tab mới">↗ Tab mới</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
