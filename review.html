@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>English Review Tracker V2.0 – Trợ Lý Ôn Tập Chủ Nhật SM-2</title>
+  <link rel="stylesheet" href="style.css?v=1.0" />
+  <style>
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--navy); }
+    .sunday-card { border-left: 5px solid var(--navy); background: #FFFFFF; }
+    .sunday-group { border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; margin-bottom: 10px; background: var(--bg-input); }
+    .sunday-group-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px; }
+    .badge-due { background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .badge-ok { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .badge-wait { background: #E6E6E6; color: #1A1A1A; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <h1>🗓️ ENGLISH REVIEW TRACKER V2.0</h1>
+      <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn-header btn-sm" onclick="DriveSync.connect()">☁️ Đồng bộ Google Drive</button>
+      <button class="btn-header btn-sm" onclick="toggleGuide()">📖 Hướng dẫn sử dụng</button>
+      <button class="btn-header btn-sm" onclick="exportReviewJSON()">⬇️ Xuất JSON</button>
+      <button class="btn-ok btn-sm" onclick="document.getElementById('impRevFile').click()">⬆️ Nhập JSON</button>
+      <input type="file" id="impRevFile" accept=".json" style="display:none" onchange="importReviewJSON(event)" />
+      <button class="btn-danger btn-sm" onclick="resetReviewTemplate()">🔄 Làm trắng Template</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="guidePanel" class="guide-box">
+      <h3>📖 Hướng dẫn sử dụng Trợ Lý Ôn Tập Chủ Nhật (SM-2) V2.0</h3>
+      <ul>
+        <li><b>1. Nguyên lý hoạt động:</b> Mỗi khi bạn học xong một bài mới (Flow, Mini-Story, Coach Chad...), hãy nhập vào khung <b>Thêm Bài Học Mới</b>. Hệ thống tự tính lịch ôn theo chu kỳ trí nhớ (1 → 3 → 7 → 16 → 35 ngày...).</li>
+        <li><b>2. Gom lịch ôn Chủ Nhật thông minh:</b> Tất cả các bài đến hạn trong tuần được tự động gom vào danh sách <b>Cần Ôn Chủ Nhật Này</b> và gộp nhóm theo <b>Slot</b> để bạn ôn tập gọn gàng trong 1 ngày.</li>
+        <li><b>3. Chấm điểm sau khi ôn:</b> Bấm <b>✅ Nhớ tốt (Tăng chu kỳ)</b> để giãn ngày ôn tiếp theo ra xa hơn, hoặc bấm <b>🔁 Quên / Ôn lại</b> để đưa bài về chu kỳ ngắn nhất.</li>
+        <li><b>4. Đồng bộ đa máy tính:</b> Bấm <b>☁️ Đồng bộ Google Drive</b> để tự động đồng bộ tiến độ ôn tập qua lại giữa các máy tính.</li>
+      </ul>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Cần ôn Chủ Nhật này</div>
+        <div class="kpi-val" id="kpiDueCount" style="color:#dc2626;">0 bài</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tổng số bài đang theo dõi</div>
+        <div class="kpi-val" id="kpiTotalCount">0 bài</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Đã thành thạo (Chu kỳ ≥ 30 ngày)</div>
+        <div class="kpi-val" id="kpiMasteredCount" style="color:#16a34a;">0 bài</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>➕ Thêm Bài Học Mới Vào Lịch Ôn</h2></div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Khóa học / Nhóm</label>
+          <input type="text" id="inCourse" placeholder="VD: Flow English, Coach Chad..." />
+        </div>
+        <div class="form-group">
+          <label>Tên bài học</label>
+          <input type="text" id="inTitle" placeholder="VD: Lesson 05 - Mini Story" />
+        </div>
+        <div class="form-group">
+          <label>Ngày học xong</label>
+          <input type="date" id="inLearnDate" />
+        </div>
+        <div class="form-group">
+          <label>Nhóm Slot ôn Chủ Nhật</label>
+          <input type="text" id="inSlot" placeholder="VD: Slot Sáng CN" value="Slot Sáng CN" />
+        </div>
+        <div>
+          <button class="btn-primary" style="width:100%;" onclick="addReviewItem()">➕ Thêm vào lịch ôn</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card sunday-card">
+      <div class="card-header">
+        <h2>🎯 Danh Sách Cần Ôn Chủ Nhật Này (Gom nhóm theo Slot)</h2>
+        <span id="sundayTargetLabel" style="font-size:12px; font-weight:700; color:var(--navy);"></span>
+      </div>
+      <div id="sundayDueBox"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>📋 Toàn Bộ Kho Bài Học Đang Theo Dõi</h2>
+        <div class="filter-bar" style="margin-bottom:0;">
+          <input type="text" id="searchReview" placeholder="🔍 Tìm tên bài hoặc khóa..." oninput="renderReviewAll()" />
+          <select id="filterStatus" onchange="renderReviewAll()">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="due">Đến hạn ôn Chủ Nhật này</option>
+            <option value="upcoming">Chưa đến hạn</option>
+          </select>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Khóa Học</th>
+              <th>Tên Bài Học</th>
+              <th>Slot Ôn</th>
+              <th>Ngày Học</th>
+              <th>Ôn Kế Tiếp</th>
+              <th>Chu Kỳ</th>
+              <th>Thao Tác</th>
+            </tr>
+          </thead>
+          <tbody id="reviewTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="drive-sync.js?v=1.1"></script>
+  <script src="review-app.js?v=2.0"></script>
+</body>
+</html>
