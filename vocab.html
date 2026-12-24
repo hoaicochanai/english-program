@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>English Vocab Review Tracker V2.0 – Lọc Từ Vựng 95/5 & Đọc Hiểu</title>
+  <link rel="stylesheet" href="style.css?v=1.0" />
+  <style>
+    .cov-bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-color); margin: 8px 0; font-size: 11px; font-weight: 700; color: #FFFFFF; }
+    .cov-known { background: #16a34a; display: flex; align-items: center; justify-content: center; }
+    .cov-new { background: #dc2626; display: flex; align-items: center; justify-content: center; }
+    .cov-ign { background: #6b7280; display: flex; align-items: center; justify-content: center; }
+    .badge-known { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .badge-new { background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .badge-ign { background: #E6E6E6; color: #374151; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
+    .word-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 210px; overflow-y: auto; padding: 8px; background: var(--bg-input); border-radius: 6px; border: 1px solid var(--border-color); }
+    .word-chip { background: #FFFFFF; border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+    .chip-act { border: none; background: transparent; cursor: pointer; font-weight: 700; padding: 0 3px; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <h1>📚 ENGLISH VOCAB TRACKER V2.0 (95/5)</h1>
+      <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn-header btn-sm" onclick="DriveSync.connect()">☁️ Đồng bộ Google Drive</button>
+      <button class="btn-header btn-sm" onclick="toggleGuide()">📖 Hướng dẫn sử dụng</button>
+      <button class="btn-header btn-sm" id="btnVocabUndo" onclick="undoVocab()" disabled>↩️ Hoàn tác</button>
+      <button class="btn-header btn-sm" onclick="exportVocabJSON()">⬇️ Xuất JSON</button>
+      <button class="btn-ok btn-sm" onclick="document.getElementById('impVocabFile').click()">⬆️ Nhập JSON</button>
+      <input type="file" id="impVocabFile" accept=".json" style="display:none" onchange="importVocabJSON(event)" />
+      <button class="btn-danger btn-sm" onclick="clearVocabSafe()">🗑️ Xóa dữ liệu an toàn</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="guidePanel" class="guide-box">
+      <h3>📖 Hướng dẫn sử dụng Lọc Từ Vựng 95/5 & Đọc Hiểu V2.0</h3>
+      <ul>
+        <li><b>1. Kiểm tra độ phủ đọc hiểu (≥ 90%):</b> Dán đoạn văn bản hoặc tải trực tiếp file <b>.txt, .pdf, .docx</b> vào khung kiểm tra. Hệ thống tự tách từ gốc (xử lý <i>isn't, wasn't</i>, số nhiều, chia thì), lọc tên riêng viết hoa giữa câu và tính tỷ trọng 3 phần: <b>Đã biết (Known) + Từ mới (New) + Bỏ qua (Ignored) = 100%</b>.</li>
+        <li><b>2. Quản lý 2 Kho Từ Vựng tách biệt:</b> <b>Kho 1 (Cốt lõi)</b> chứa từ vựng chuẩn (Oxford 3000/5000, từ bài học chính); <b>Kho 2 (Mở rộng / Ignored)</b> chứa từ chuyên ngành, từ phụ hoặc từ bỏ qua.</li>
+        <li><b>3. Học & Chốt từ 1-Click:</b> Danh sách từ vựng luôn tự động sắp xếp theo bảng chữ cái <b>A → Z</b>. Bấm <b>✓ Đã biết</b> để chuyển từ <i>New</i> sang <i>Known</i> ngay lập tức.</li>
+        <li><b>4. Đồng bộ Google Drive đa máy tính:</b> Bấm <b>☁️ Đồng bộ Google Drive</b> để tự động lưu và kéo kho từ vựng qua lại giữa các máy tính.</li>
+      </ul>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Kho 1 – Cốt Lõi (Đã biết / Tổng)</div>
+        <div class="kpi-val" id="kpiCoreStat">0 / 0 từ</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Kho 2 – Mở Rộng / Ignored</div>
+        <div class="kpi-val" id="kpiExtStat">0 từ</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Độ phủ bài đọc hiện tại</div>
+        <div class="kpi-val" id="kpiReadRate">—</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header drawer-head" onclick="toggleDrawer('readDrawerBody')">
+        <h2>🔍 Vùng 1: Kiểm Tra Độ Phủ Bài Đọc & Nạp File (.TXT / .PDF / .DOCX)</h2>
+        <span style="font-size:12px; color:var(--navy); font-weight:700;">▼ Thu gọn / Mở rộng</span>
+      </div>
+      <div id="readDrawerBody" style="margin-top:10px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
+          <input type="file" id="docFileInput" accept=".txt,.pdf,.docx" onchange="handleDocUpload(event)" />
+          <label style="font-size:12px;"><input type="checkbox" id="chkLemma" checked /> Chuẩn hóa về từ gốc (Lemmatization)</label>
+          <label style="font-size:12px;"><input type="checkbox" id="chkSkipCap" checked /> Bỏ qua tên riêng viết hoa giữa câu</label>
+          <button class="btn-primary btn-sm" onclick="analyzeReadingText()">⚡ Phân tích bài đọc</button>
+          <button class="btn-header btn-sm" style="background:var(--navy);" onclick="document.getElementById('readingInput').value=''; analyzeReadingText();">Xóa khung chữ</button>
+        </div>
+        <textarea id="readingInput" rows="4" style="width:100%;" placeholder="Dán văn bản tiếng Anh vào đây hoặc chọn file .txt, .pdf, .docx ở trên..."></textarea>
+        <div id="coverageResultBox" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>🗂️ Vùng 2: Quản Lý Kho Từ Vựng (Sắp xếp A → Z)</h2>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <input type="text" id="quickAddWord" placeholder="Nhập nhanh từ mới (cách nhau dấu phẩy)..." style="min-width:220px;" />
+          <select id="quickAddBank">
+            <option value="core">Nạp vào Kho 1 (Cốt lõi)</option>
+            <option value="ext">Nạp vào Kho 2 (Mở rộng)</option>
+          </select>
+          <button class="btn-primary btn-sm" onclick="quickImportWords()">➕ Nạp từ</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center;">
+        <select id="filterBank" onchange="renderVocabTable()">
+          <option value="core">Kho 1: Từ vựng Cốt lõi</option>
+          <option value="ext">Kho 2: Mở rộng & Ignored</option>
+          <option value="all">Tất cả cả 2 kho</option>
+        </select>
+        <select id="filterVocabStatus" onchange="renderVocabTable()">
+          <option value="all">Tất cả trạng thái (New & Known)</option>
+          <option value="New">Chỉ xem Từ mới (New)</option>
+          <option value="Known">Chỉ xem Đã biết (Known)</option>
+        </select>
+        <input type="text" id="searchVocab" placeholder="🔍 Lọc nhanh từ vựng..." oninput="renderVocabTable()" />
+        <span id="vocabCountLabel" style="margin-left:auto; font-size:12px; font-weight:700; color:var(--navy);"></span>
+      </div>
+      <div style="overflow-x:auto; max-height:420px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Từ Gốc (A → Z)</th>
+              <th>Kho Lưu Trữ</th>
+              <th>Trạng Thái</th>
+              <th>Thao Tác Nhanh</th>
+            </tr>
+          </thead>
+          <tbody id="vocabTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="libs/pdf.min.js"></script>
+  <script src="libs/mammoth.browser.min.js"></script>
+  <script src="drive-sync.js?v=1.1"></script>
+  <script src="vocab-core.js?v=2.0"></script>
+  <script src="vocab-ui.js?v=2.0"></script>
+</body>
+</html>
