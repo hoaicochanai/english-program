@@ -1,275 +1,356 @@
 /* =========================================================
-   drive-sync.js (V4.1 - DYNAMIC LOADER & MASTER DB SYNC)
+   drive-sync.js (V4.2 – NHẠC TRƯỞNG NẠP JS + MASTER DB SYNC)
    ========================================================= */
-window.EP = window.EP || {};
-window.DriveSync = (function () {
-  const APP_VERSION = '4.1';
-  const MASTER_FILE_NAME = 'English_Program_Master_DB.json';
-  const MASTER_KEY = 'ep_master_db_v40';
-  const AUTH_KEY = 'ep_gdrive_auth_v40';
-  const CID_PART = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk';
-  const CLIENT_ID = CID_PART + '.apps.googleusercontent.com';
-  const API_ROOT = 'https://' + 'www.googleapis' + '.com';
-  const SCOPES = API_ROOT + '/auth/drive.file';
-  const GSI_URL = 'https://' + 'accounts.google' + '.com/gsi/client';
+window.EP = (function () {
+  const APP_VERSION = '4.2';
+  const MASTER_STORAGE_KEY = 'ep_master_db_v40';
+  const AUTH_STORAGE_KEY = 'ep_drive_auth_v40';
+  const CLIENT_ID = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk.apps.googleusercontent.com';
+  const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
+  const DB_FILE_NAME = 'English_Program_Master_DB.json';
 
-  const MODULE_SCRIPTS = {
+  const MODULE_MAP = {
     step: ['step-core.js', 'step-main.js', 'step-extra.js'],
     review: ['review-app.js'],
     vocab: ['vocab-core.js', 'vocab-ui.js']
   };
 
+  let registeredModule = null;
   let tokenClient = null;
-  let accessToken = null;
-  let gsiPromise = null;
-  let pushTimer = null;
-  const handlers = {};
+  let driveSyncTimer = null;
 
-  function setStatus(txt) {
-    const el = document.getElementById('driveSyncStatus');
-    if (el) el.textContent = txt;
-  }
-
-  function getAuth() {
-    try { return JSON.parse(localStorage.getItem(AUTH_KEY) || '{}'); } catch (e) { return {}; }
-  }
-
-  function setAuth(patch) {
-    localStorage.setItem(AUTH_KEY, JSON.stringify(Object.assign(getAuth(), patch)));
-  }
-
-  function hasValidToken() {
-    const st = getAuth();
-    if (st.token && st.exp && st.exp > Date.now()) { accessToken = st.token; return true; }
-    return false;
+  function formatDateVN(d = new Date()) {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
   }
 
   function getMasterDB() {
+    let db = {
+      version: APP_VERSION,
+      lastUpdated: 0,
+      modules: {}
+    };
     try {
-      const db = JSON.parse(localStorage.getItem(MASTER_KEY) || '{"modules":{}}');
-      db.modules = db.modules || {};
-      return db;
-    } catch (e) { return { modules: {} }; }
-  }
-
-  function saveMasterDB(db) {
-    localStorage.setItem(MASTER_KEY, JSON.stringify(db));
-  }
-
-  function formatDateVN(d) {
-    const dt = d ? new Date(d) : new Date();
-    return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${dt.getFullYear()}`;
-  }
-
-  async function fetchEmail() {
-    if (!accessToken) return;
-    try {
-      const res = await fetch(`${API_ROOT}/drive/v3/about?fields=user(emailAddress)`, {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      if (res.ok) {
-        const j = await res.json();
-        if (j.user && j.user.emailAddress) setAuth({ email: j.user.emailAddress });
-      }
-    } catch (e) {}
-  }
-
-  function ensureGsi() {
-    if (tokenClient) return Promise.resolve(tokenClient);
-    if (gsiPromise) return gsiPromise;
-    gsiPromise = new Promise((resolve, reject) => {
-      const setup = () => {
-        tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id: CLIENT_ID,
-          scope: SCOPES,
-          callback: async (resp) => {
-            if (resp.error) { if (!hasValidToken()) setStatus('☁️ Drive: Chưa kết nối'); return; }
-            accessToken = resp.access_token;
-            const exp = Date.now() + Math.max(60, (Number(resp.expires_in) || 3500) - 180) * 1000;
-            setAuth({ token: accessToken, exp });
-            await fetchEmail();
-            setStatus('🔄 Đang đồng bộ...');
-            await syncNow(true);
-          }
-        });
-        resolve(tokenClient);
-      };
-      if (window.google && window.google.accounts) return setup();
-      const s = document.createElement('script');
-      s.src = GSI_URL; s.async = true; s.defer = true;
-      s.onload = setup;
-      s.onerror = () => { gsiPromise = null; reject(new Error('GIS failed')); };
-      document.head.appendChild(s);
-    });
-    return gsiPromise;
-  }
-
-  function silentRefresh() {
-    const st = getAuth();
-    if (!tokenClient || !st.email) return false;
-    tokenClient.requestAccessToken({ prompt: 'none', hint: st.email });
-    return true;
-  }
-
-  async function findFileId() {
-    const q = encodeURIComponent(`name='${MASTER_FILE_NAME}' and trashed=false`);
-    const res = await fetch(`${API_ROOT}/drive/v3/files?q=${q}&fields=files(id,name)`, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-    if (res.status === 401) { accessToken = null; setAuth({ token: '', exp: 0 }); throw new Error('401'); }
-    const data = await res.json();
-    return (data.files && data.files.length) ? data.files[0].id : null;
-  }
-
-  async function syncNow(silentPull = false) {
-    if (!accessToken) return;
-    try {
-      const localDb = getMasterDB();
-      const fileId = await findFileId();
-      let remoteDb = { version: APP_VERSION, modules: {} };
-      if (fileId) {
-        const r = await fetch(`${API_ROOT}/drive/v3/files/${fileId}?alt=media`, {
-          headers: { Authorization: `Bearer ${accessToken}` }
-        });
-        if (r.ok) remoteDb = await r.json();
-      }
-      remoteDb.modules = remoteDb.modules || {};
-
-      const allKeys = new Set([...Object.keys(localDb.modules), ...Object.keys(remoteDb.modules)]);
-      let needPush = !fileId;
-      let changedLocal = false;
-
-      allKeys.forEach((k) => {
-        const loc = localDb.modules[k];
-        const rem = remoteDb.modules[k];
-        const locTs = loc ? Number(loc.lastUpdated || 0) : 0;
-        const remTs = rem ? Number(rem.lastUpdated || 0) : 0;
-        if (remTs > locTs) {
-          localDb.modules[k] = rem;
-          changedLocal = true;
-        } else if (locTs > remTs) {
-          remoteDb.modules[k] = loc;
-          needPush = true;
-        }
-      });
-
-      if (changedLocal) {
-        saveMasterDB(localDb);
-        const modName = document.body.getAttribute('data-module');
-        if (modName && handlers[modName] && localDb.modules[modName]) {
-          handlers[modName].render(localDb.modules[modName]);
+      const raw = localStorage.getItem(MASTER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          db.version = APP_VERSION;
+          db.lastUpdated = Number(parsed.lastUpdated || 0);
+          db.modules = parsed.modules && typeof parsed.modules === 'object' ? parsed.modules : {};
         }
       }
-
-      if (needPush) {
-        remoteDb.version = APP_VERSION;
-        const boundary = '-------ep_master_v41_boundary';
-        const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: MASTER_FILE_NAME, mimeType: 'application/json' })}\r\n`
-          + `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(remoteDb)}\r\n--${boundary}--`;
-        const url = fileId ? `${API_ROOT}/upload/drive/v3/files/${fileId}?uploadType=multipart` : `${API_ROOT}/upload/drive/v3/files?uploadType=multipart`;
-        const up = await fetch(url, {
-          method: fileId ? 'PATCH' : 'POST',
-          headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
-          body
-        });
-        if (!up.ok) throw new Error('Upload failed');
-      }
-      setStatus('✅ Đã đồng bộ Master DB');
-    } catch (err) {
-      if (err.message === '401' && silentRefresh()) return;
-      setStatus(err.message === '401' ? '☁️ Drive: Hết phiên, bấm nối lại' : '⚠️ Lỗi đồng bộ Drive');
-    }
-  }
-
-  function schedulePush() {
-    if (!hasValidToken() && !silentRefresh()) return;
-    setStatus('⏳ Đang lưu Master DB...');
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => syncNow(false), 1800);
-  }
-
-  async function connect() {
-    setStatus('🔄 Đang mở Google...');
-    try {
-      const client = await ensureGsi();
-      const st = getAuth();
-      client.requestAccessToken({ prompt: st.email ? '' : 'consent', hint: st.email || undefined });
     } catch (e) {
-      setStatus('☁️ Drive: Offline');
-      alert('Không kết nối được dịch vụ Google, vui lòng kiểm tra mạng!');
+      console.error('Lỗi đọc Master DB:', e);
+    }
+    return db;
+  }
+
+  function saveMasterDB(db, skipDrivePush = false) {
+    db.version = APP_VERSION;
+    db.lastUpdated = Date.now();
+    localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(db));
+    if (!skipDrivePush) {
+      scheduleDrivePush();
     }
   }
 
-  window.EP.registerModule = function (name, handler) {
-    handlers[name] = handler;
+  function getModuleData(moduleName) {
     const db = getMasterDB();
-    let modData = db.modules[name];
-    if (!modData && handler.migrateOldData) {
-      modData = handler.migrateOldData();
-      if (modData) {
-        modData.lastUpdated = modData.lastUpdated || Date.now();
-        db.modules[name] = modData;
-        saveMasterDB(db);
-        schedulePush();
-      }
+    if (db.modules[moduleName]) {
+      return db.modules[moduleName];
     }
-    if (!modData) {
-      modData = handler.getDefaultData ? handler.getDefaultData() : { lastUpdated: 0 };
-      db.modules[name] = modData;
-      saveMasterDB(db);
+    if (registeredModule && registeredModule.name === moduleName) {
+      const migrated = registeredModule.hooks.migrateOldData ? registeredModule.hooks.migrateOldData() : null;
+      const initialData = migrated || (registeredModule.hooks.getDefaultData ? registeredModule.hooks.getDefaultData() : {});
+      initialData.lastUpdated = Date.now();
+      db.modules[moduleName] = initialData;
+      saveMasterDB(db, true);
+      return initialData;
     }
-    if (handler.render) handler.render(modData);
-  };
+    return {};
+  }
 
-  window.EP.getModuleData = function (name) {
-    const db = getMasterDB();
-    return db.modules[name] || (handlers[name] && handlers[name].getDefaultData ? handlers[name].getDefaultData() : {});
-  };
-
-  window.EP.saveModuleData = function (name, data) {
+  function saveModuleData(moduleName, data) {
     const db = getMasterDB();
     data.lastUpdated = Date.now();
-    db.modules[name] = data;
-    saveMasterDB(db);
-    schedulePush();
-  };
-
-  window.EP.formatDateVN = formatDateVN;
-
-  function boot() {
-    const mod = document.body ? document.body.getAttribute('data-module') : null;
-    const list = (mod && MODULE_SCRIPTS[mod]) ? MODULE_SCRIPTS[mod] : [];
-    list.reduce((p, src) => p.then(() => new Promise((res) => {
-      const s = document.createElement('script');
-      s.src = `${src}?v=${APP_VERSION}`;
-      s.onload = res; s.onerror = res;
-      document.body.appendChild(s);
-    })), Promise.resolve());
-
-    const valid = hasValidToken();
-    setStatus(valid ? '🔄 Đang tự đồng bộ...' : '☁️ Drive: Chưa kết nối');
-    if (valid) syncNow(true);
-    ensureGsi().then(() => { if (!valid) silentRefresh(); }).catch(() => {});
+    db.modules[moduleName] = data;
+    saveMasterDB(db, false);
   }
 
+  function registerModule(name, hooks) {
+    registeredModule = { name, hooks };
+    const data = getModuleData(name);
+    if (hooks && typeof hooks.render === 'function') {
+      hooks.render(data);
+    }
+  }
+
+  function getAuthState() {
+    try {
+      return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setAuthState(authObj) {
+    if (!authObj) {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } else {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authObj));
+    }
+  }
+
+  function updateStatusUI(text, isConnected) {
+    const el = document.getElementById('driveSyncStatus');
+    if (!el) return;
+    el.textContent = text;
+    if (isConnected) {
+      el.style.background = '#dcfce7';
+      el.style.color = '#14532d';
+      el.style.borderColor = '#86efac';
+    } else {
+      el.style.background = '#e6e6e6';
+      el.style.color = '#002d62';
+      el.style.borderColor = '#b3b3b3';
+    }
+  }
+
+  function isTokenValid() {
+    const auth = getAuthState();
+    return auth && auth.access_token && auth.expires_at && Date.now() < (auth.expires_at - 60000);
+  }
+
+  async function fetchUserEmail(token) {
+    try {
+      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const info = await res.json();
+        return info.email || '';
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  async function findMasterFileId(token) {
+    const q = encodeURIComponent(`name='${DB_FILE_NAME}' and trashed=false`);
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('Drive search failed');
+    const data = await res.json();
+    return (data.files && data.files.length > 0) ? data.files[0].id : null;
+  }
+
+  async function downloadDriveDB(token, fileId) {
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('Drive download failed');
+    return await res.json();
+  }
+
+  async function uploadDriveDB(token, dbObj, existingFileId) {
+    const metadata = {
+      name: DB_FILE_NAME,
+      mimeType: 'application/json'
+    };
+    const boundary = '-------ep_master_db_boundary_v42';
+    const delimiter = "\r\n--" + boundary + "\r\n";
+    const closeDelim = "\r\n--" + boundary + "--";
+
+    const body =
+      delimiter +
+      'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify(metadata) +
+      delimiter +
+      'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify(dbObj, null, 2) +
+      closeDelim;
+
+    const url = existingFileId
+      ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart`
+      : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+    const method = existingFileId ? 'PATCH' : 'POST';
+
+    const res = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': `multipart/related; boundary="${boundary}"`
+      },
+      body
+    });
+    if (!res.ok) throw new Error('Drive upload failed');
+    return await res.json();
+  }
+
+  async function syncWithDrive(forcePush = false) {
+    if (!isTokenValid()) return;
+    const auth = getAuthState();
+    const token = auth.access_token;
+    try {
+      updateStatusUI(`☁️ Drive: Đang đồng bộ...`, true);
+      const fileId = await findMasterFileId(token);
+      const localDB = getMasterDB();
+
+      if (!fileId) {
+        await uploadDriveDB(token, localDB, null);
+        updateStatusUI(`☁️ Drive: Đã đồng bộ (${auth.email || 'Online'})`, true);
+        return;
+      }
+
+      const remoteDB = await downloadDriveDB(token, fileId);
+      const remoteUpdated = Number(remoteDB && remoteDB.lastUpdated ? remoteDB.lastUpdated : 0);
+      const localUpdated = Number(localDB.lastUpdated || 0);
+
+      if (!forcePush && remoteUpdated > localUpdated && remoteDB.modules) {
+        const merged = {
+          version: APP_VERSION,
+          lastUpdated: remoteUpdated,
+          modules: { ...localDB.modules, ...remoteDB.modules }
+        };
+        localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(merged));
+        if (registeredModule && typeof registeredModule.hooks.render === 'function') {
+          registeredModule.hooks.render(getModuleData(registeredModule.name));
+        }
+      } else if (localUpdated > remoteUpdated || forcePush) {
+        await uploadDriveDB(token, localDB, fileId);
+      }
+      updateStatusUI(`☁️ Drive: Đã đồng bộ (${auth.email || 'Online'})`, true);
+    } catch (err) {
+      console.error('Drive sync error:', err);
+      updateStatusUI('☁️ Drive: Lỗi đồng bộ (Dùng offline)', false);
+    }
+  }
+
+  function scheduleDrivePush() {
+    if (!isTokenValid()) return;
+    clearTimeout(driveSyncTimer);
+    driveSyncTimer = setTimeout(() => {
+      syncWithDrive(true);
+    }, 1200);
+  }
+
+  function loadGISAndInit(autoSilent = false) {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+      initTokenClient(autoSilent);
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.onload = () => initTokenClient(autoSilent);
+    document.head.appendChild(s);
+  }
+
+  function initTokenClient(autoSilent) {
+    const savedAuth = getAuthState();
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      hint: savedAuth && savedAuth.email ? savedAuth.email : '',
+      callback: async (resp) => {
+        if (resp && resp.access_token) {
+          const email = (await fetchUserEmail(resp.access_token)) || (savedAuth && savedAuth.email) || '';
+          setAuthState({
+            access_token: resp.access_token,
+            expires_at: Date.now() + (Number(resp.expires_in || 3500) * 1000),
+            email
+          });
+          await syncWithDrive(false);
+        }
+      }
+    });
+
+    if (autoSilent && savedAuth && savedAuth.email && !isTokenValid()) {
+      try {
+        tokenClient.requestAccessToken({ prompt: '', login_hint: savedAuth.email });
+      } catch (e) {}
+    }
+  }
+
+  function connect() {
+    if (!tokenClient) {
+      loadGISAndInit(false);
+      setTimeout(() => {
+        if (tokenClient) tokenClient.requestAccessToken({ prompt: 'consent' });
+      }, 600);
+      return;
+    }
+    const savedAuth = getAuthState();
+    tokenClient.requestAccessToken({
+      prompt: savedAuth && savedAuth.email ? '' : 'consent',
+      login_hint: savedAuth && savedAuth.email ? savedAuth.email : ''
+    });
+  }
+
+  function loadModuleScripts() {
+    const mod = document.body ? document.body.getAttribute('data-module') : null;
+    if (!mod || !MODULE_MAP[mod]) return;
+    const files = MODULE_MAP[mod];
+    let idx = 0;
+    function next() {
+      if (idx >= files.length) return;
+      const sc = document.createElement('script');
+      sc.src = `${files[idx]}?v=${APP_VERSION}`;
+      sc.onload = () => { idx++; next(); };
+      document.body.appendChild(sc);
+    }
+    next();
+  }
+
+  window.DriveSync = {
+    connect,
+    syncNow: () => syncWithDrive(false)
+  };
+
   window.addEventListener('storage', (e) => {
-    if (e.key === AUTH_KEY && hasValidToken()) syncNow(true);
-    if (e.key === MASTER_KEY) {
-      const mod = document.body.getAttribute('data-module');
-      const db = getMasterDB();
-      if (mod && handlers[mod] && db.modules[mod]) handlers[mod].render(db.modules[mod]);
+    if (e.key === MASTER_STORAGE_KEY && registeredModule && typeof registeredModule.hooks.render === 'function') {
+      registeredModule.hooks.render(getModuleData(registeredModule.name));
     }
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      if (hasValidToken()) syncNow(true);
-      else silentRefresh();
+      if (isTokenValid()) {
+        syncWithDrive(false);
+      } else {
+        const savedAuth = getAuthState();
+        if (savedAuth && savedAuth.email) loadGISAndInit(true);
+      }
     }
   });
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  document.addEventListener('DOMContentLoaded', () => {
+    const savedAuth = getAuthState();
+    if (isTokenValid()) {
+      updateStatusUI(`☁️ Drive: Đã kết nối (${savedAuth.email || 'Online'})`, true);
+      loadGISAndInit(false);
+      syncWithDrive(false);
+    } else if (savedAuth && savedAuth.email) {
+      updateStatusUI(`☁️ Drive: Đang gia hạn (${savedAuth.email})...`, false);
+      loadGISAndInit(true);
+    } else {
+      updateStatusUI('☁️ Drive: Chưa kết nối', false);
+      loadGISAndInit(false);
+    }
+    loadModuleScripts();
+  });
 
-  return { APP_VERSION, connect, syncNow, schedulePush, formatDateVN };
+  return {
+    APP_VERSION,
+    formatDateVN,
+    getMasterDB,
+    saveMasterDB,
+    getModuleData,
+    saveModuleData,
+    registerModule
+  };
 })();

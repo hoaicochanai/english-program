@@ -3,126 +3,198 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Review Tracker V4.0 – Trợ Lý Ôn Tập Chủ Nhật SM-2</title>
-  <link rel="stylesheet" href="style.css?v=4.0" />
+  <title>Trợ Lý Ôn Tập Thông Minh - V4.2</title>
+  <link rel="stylesheet" href="style.css?v=4.2" />
   <style>
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
-    .form-group { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--navy); }
-    .sunday-card { border-left: 5px solid var(--navy); background: #FFFFFF; }
-    .sunday-group { border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; margin-bottom: 10px; background: var(--bg-input); }
-    .sunday-group-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px; }
-    .badge-due { background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
-    .badge-ok { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
-    .badge-wait { background: #E6E6E6; color: #1A1A1A; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
-    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    :root {
+      --hard: #b91c1c;
+      --medium: #b45309;
+      --easy: #15803d;
+    }
+    .hidden { display: none !important; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi-box { background: var(--bg-page, #FFFFFF); border: 1px solid var(--border-color, #B3B3B3); border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-label { font-size: 0.84rem; color: var(--text-sub, #1A1A1A); font-weight: 600; }
+    .kpi-num { font-size: 1.3rem; font-weight: 700; color: var(--navy, #002D62); }
+    .drawer-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .drawer-panel { background: var(--bg-page, #FFFFFF); border: 1px solid var(--border-color, #B3B3B3); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; display: none; }
+    .drawer-panel.open { display: block; }
+    .drawer-title { font-size: 0.94rem; font-weight: 700; color: var(--navy, #002D62); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border-color, #B3B3B3); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .form-grid-3 { display: grid; grid-template-columns: 2.2fr 1.3fr 1.1fr auto; gap: 8px; align-items: end; }
+    @media (max-width: 780px) { .form-grid-3, .kpi-strip { grid-template-columns: 1fr; } }
+    .quick-eval-box { margin-top: 12px; padding: 12px 14px; background: var(--bg-input, #E6E6E6); border: 1px solid var(--navy, #002D62); border-left: 5px solid var(--navy, #002D62); border-radius: 8px; display: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .quick-eval-box.show { display: flex; }
+    .quick-eval-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .summary-table-wrap { overflow-x: auto; margin-top: 4px; }
+    table.summary-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    table.summary-table th, table.summary-table td { border: 1px solid var(--border-color, #B3B3B3); padding: 8px 10px; text-align: center; }
+    table.summary-table th { background: var(--navy, #002D62); color: #FFFFFF; font-weight: 600; }
+    table.summary-table td:first-child, table.summary-table th:first-child { text-align: left; }
+    table.summary-table tr.total-row td { background: var(--bg-input, #E6E6E6); font-weight: 700; color: var(--navy, #002D62); }
+    .cat-link { color: var(--navy, #002D62); font-weight: 700; cursor: pointer; text-decoration: underline; }
+    .prog-bar { width: 65px; height: 8px; background: var(--bg-input, #E6E6E6); border: 1px solid var(--border-color, #B3B3B3); border-radius: 4px; display: inline-block; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+    .prog-fill { height: 100%; background: var(--easy); }
+    .cat-manager { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .cat-row-card { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color, #B3B3B3); background: var(--bg-input, #E6E6E6); }
+    .cat-row-card.active { border-left: 5px solid var(--navy, #002D62); background: #F4F7FA; }
+    .cat-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .cat-toggle { cursor: pointer; font-weight: 700; color: var(--navy, #002D62); }
+    .group-tag { font-size: 0.78rem; padding: 2px 8px; border-radius: 6px; background: #FFFFFF; border: 1px solid var(--border-color, #B3B3B3); cursor: pointer; }
+    .sched-badge { font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; background: var(--navy, #002D62); color: #FFFFFF; font-weight: 600; cursor: pointer; }
+    .sched-editor { margin-top: 10px; padding: 12px 14px; border: 2px solid var(--navy, #002D62); border-radius: 8px; background: #FFFFFF; }
+    .day-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .day-pill { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border-color, #B3B3B3); background: var(--bg-input, #E6E6E6); cursor: pointer; font-size: 0.83rem; font-weight: 600; user-select: none; }
+    .day-pill.selected { background: var(--navy, #002D62); color: #FFFFFF; border-color: var(--navy, #002D62); }
+    .add-cat-row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--border-color, #B3B3B3); }
+    .add-cat-row input { width: 210px; }
+    .main-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color, #B3B3B3); }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab { background: var(--bg-input, #E6E6E6); color: var(--text-main, #000000); border: 1px solid var(--border-color, #B3B3B3); padding: 7px 13px; border-radius: 6px; font-size: 0.85rem; }
+    .tab.active { background: var(--navy, #002D62); color: #FFFFFF; border-color: var(--navy, #002D62); }
+    .filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-group input { width: 175px; }
+    .filter-group select { width: 165px; }
+    .lesson-list { display: flex; flex-direction: column; gap: 8px; }
+    .lesson-item { background: var(--bg-page, #FFFFFF); border: 1px solid var(--border-color, #B3B3B3); border-left: 4px solid var(--border-color, #B3B3B3); border-radius: 8px; padding: 11px 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .lesson-item.due { border-left-color: var(--navy, #002D62); }
+    .lesson-item.priority { border-left-width: 5px; background: #F8FAFC; }
+    .lesson-item.mastered { border-left-color: var(--easy); }
+    .lesson-info { flex: 1; min-width: 240px; }
+    .lesson-title { font-size: 0.98rem; font-weight: 700; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 4px; }
+    .badge { font-size: 0.74rem; padding: 2px 7px; border-radius: 5px; font-weight: 600; background: var(--bg-input, #E6E6E6); border: 1px solid var(--border-color, #B3B3B3); }
+    .badge-cat { background: var(--navy, #002D62); color: #FFFFFF; border-color: var(--navy, #002D62); }
+    .badge-prio { background: #FEF3C7; color: #92400E; border-color: #F59E0B; }
+    .badge-mast { background: #DCFCE7; color: var(--easy); border-color: #86EFAC; }
+    .lesson-meta { font-size: 0.82rem; color: var(--text-sub, #1A1A1A); display: flex; gap: 12px; flex-wrap: wrap; }
+    .lesson-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .btn-rate { background: #FFFFFF; padding: 5px 10px; font-size: 0.8rem; }
+    .btn-hard { color: var(--hard); border-color: #FCA5A5; }
+    .btn-medium { color: var(--medium); border-color: #FCD34D; }
+    .btn-easy { color: var(--easy); border-color: #86EFAC; }
+    .btn-pin { background: var(--bg-input, #E6E6E6); color: var(--navy, #002D62); border-color: var(--navy, #002D62); padding: 5px 9px; font-size: 0.8rem; }
+    .btn-pin.pinned { background: var(--navy, #002D62); color: #FFFFFF; }
+    .btn-master { background: #FFFFFF; color: var(--easy); border-color: var(--easy); padding: 5px 9px; font-size: 0.8rem; }
+    .btn-master.is-mastered { background: var(--easy); color: #FFFFFF; }
+    .empty-state { text-align: center; padding: 28px 16px; background: var(--bg-input, #E6E6E6); border-radius: 8px; border: 1px dashed var(--border-color, #B3B3B3); font-size: 0.9rem; }
   </style>
 </head>
 <body data-module="review">
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>🗓️ ENGLISH REVIEW TRACKER V4.0</h1>
+      <h1 data-i18n="app_title">🗓️ TRỢ LÝ ÔN TẬP THÔNG MINH V4.2</h1>
+      <span id="todaySubtitle" style="font-size:12px; opacity:0.9;">Hôm nay: --/--/----</span>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
-      <button class="btn-header btn-sm" onclick="EP.connect()">☁️ Đồng bộ Google Drive</button>
-      <button class="btn-header btn-sm" onclick="toggleGuide()">📖 Hướng dẫn sử dụng</button>
-      <button class="btn-header btn-sm" onclick="exportReviewJSON()">⬇️ Xuất JSON</button>
-      <button class="btn-ok btn-sm" onclick="document.getElementById('impRevFile').click()">⬆️ Nhập JSON</button>
-      <input type="file" id="impRevFile" accept=".json" style="display:none" onchange="importReviewJSON(event)" />
-      <button class="btn-danger btn-sm" onclick="resetReviewTemplate()">🔄 Làm trắng Template</button>
+      <button class="btn-header btn-sm" id="btnLangToggle" onclick="ReviewApp.toggleLanguage()">🌐 Tiếng Việt ⇄ EN</button>
+      <button class="btn-header btn-sm" onclick="DriveSync.connect()" data-i18n="btn_drive">☁️ Đồng bộ Google Drive</button>
+      <button class="btn-header btn-sm" onclick="ReviewApp.toggleGuide()" data-i18n="btn_guide">📖 Hướng dẫn sử dụng</button>
+      <button class="btn-header btn-sm" onclick="ReviewApp.exportData()" data-i18n="btn_export">⬇️ Export Data (.json)</button>
+      <button class="btn-ok btn-sm" onclick="document.getElementById('importFile').click()" data-i18n="btn_import">⬆️ Import Data (.json)</button>
+      <button class="btn-danger btn-sm" onclick="ReviewApp.clearAllData()" data-i18n="btn_clear">🗑️ Xóa hết</button>
+      <input type="file" id="importFile" accept=".json" class="hidden" onchange="ReviewApp.importData(event)" />
     </div>
   </header>
 
   <div class="container">
-    <div id="guidePanel" class="guide-box">
-      <h3>📖 Hướng dẫn sử dụng Trợ Lý Ôn Tập Chủ Nhật (SM-2) V4.0</h3>
-      <ul>
-        <li><b>1. Nguyên lý hoạt động:</b> Nhập bài học vừa hoàn thành vào khung <b>Thêm Bài Học Mới</b>. Hệ thống tự tính lịch ôn theo chu kỳ trí nhớ SM-2 (1 → 3 → 7 → 16 → 35 ngày...).</li>
-        <li><b>2. Gom lịch ôn Chủ Nhật theo Slot:</b> Toàn bộ bài đến hạn trong tuần được tự động gom vào danh sách <b>Cần Ôn Chủ Nhật Này</b> và gộp nhóm theo <b>Slot</b>.</li>
-        <li><b>3. Chấm điểm sau khi ôn:</b> Bấm <b>✅ Nhớ tốt</b> để giãn ngày ôn tiếp theo ra xa hơn, hoặc <b>🔁 Ôn lại</b> để đặt lại chu kỳ ngắn.</li>
-        <li><b>4. Đồng bộ Master DB tự động:</b> Chỉ cần đăng nhập Google Drive 1 lần duy nhất, toàn bộ 3 công cụ đều tự động đồng bộ ngầm qua lại.</li>
-      </ul>
+    <div class="guide-box hidden" id="guideBox"></div>
+
+    <div class="kpi-strip">
+      <div class="kpi-box"><span class="kpi-label" data-i18n="kpi_due">🔥 Cần ôn hôm nay / đợt này</span><span class="kpi-num" id="kpiDue">0</span></div>
+      <div class="kpi-box"><span class="kpi-label" data-i18n="kpi_total">📚 Tổng kho bài</span><span class="kpi-num" id="kpiTotal">0</span></div>
+      <div class="kpi-box"><span class="kpi-label" data-i18n="kpi_mast">🏆 Đã thành thạo</span><span class="kpi-num" id="kpiMastered">0</span></div>
     </div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Cần ôn Chủ Nhật này</div>
-        <div class="kpi-val" id="kpiDueCount" style="color:#dc2626;">0 bài</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Tổng số bài đang theo dõi</div>
-        <div class="kpi-val" id="kpiTotalCount">0 bài</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Đã thành thạo (Chu kỳ ≥ 30 ngày)</div>
-        <div class="kpi-val" id="kpiMasteredCount" style="color:#16a34a;">0 bài</div>
-      </div>
+    <div class="drawer-bar">
+      <button class="btn-primary" onclick="ReviewApp.toggleDrawer('addDrawer')" data-i18n="nav_add">➕ Thêm bài học mới</button>
+      <button class="btn-outline" onclick="ReviewApp.toggleDrawer('summaryDrawer')" data-i18n="nav_sum">📊 Thống kê theo bộ</button>
+      <button class="btn-outline" onclick="ReviewApp.toggleDrawer('catDrawer')" data-i18n="nav_cat">🎛️ Quản lý Bộ & Lịch ôn trong tuần</button>
     </div>
 
-    <div class="card">
-      <div class="card-header"><h2>➕ Thêm Bài Học Mới Vào Lịch Ôn</h2></div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>Khóa học / Nhóm</label>
-          <input type="text" id="inCourse" placeholder="VD: Flow English, Coach Chad..." />
-        </div>
-        <div class="form-group">
-          <label>Tên bài học</label>
-          <input type="text" id="inTitle" placeholder="VD: Lesson 05 - Mini Story" />
-        </div>
-        <div class="form-group">
-          <label>Ngày học xong</label>
-          <input type="date" id="inLearnDate" />
-        </div>
-        <div class="form-group">
-          <label>Nhóm Slot ôn Chủ Nhật</label>
-          <input type="text" id="inSlot" placeholder="VD: Slot Sáng CN" value="Slot Sáng CN" />
+    <div class="drawer-panel" id="addDrawer">
+      <div class="drawer-title">
+        <span data-i18n="add_title">➕ Thêm Bài Học Mới Vào Kho</span>
+        <button class="btn-outline btn-sm" onclick="ReviewApp.toggleDrawer('addDrawer')" data-i18n="btn_collapse">Thu gọn ▲</button>
+      </div>
+      <div class="form-grid-3">
+        <div>
+          <label data-i18n="lbl_title">Tên bài học</label>
+          <input type="text" id="lessonTitle" data-i18n-ph="ph_title" placeholder="VD: Lesson 05 - A Kiss..." onkeydown="if(event.key==='Enter') ReviewApp.addLesson()" />
         </div>
         <div>
-          <button class="btn-primary" style="width:100%;" onclick="addReviewItem()">➕ Thêm vào lịch ôn</button>
+          <label data-i18n="lbl_cat">Bộ bài / Giáo trình</label>
+          <select id="lessonCategory"></select>
+        </div>
+        <div>
+          <label data-i18n="lbl_date">Ngày học xong</label>
+          <input type="date" id="completedDate" />
+        </div>
+        <button class="btn-primary" onclick="ReviewApp.addLesson()" data-i18n="btn_save">Lưu bài</button>
+      </div>
+
+      <div class="quick-eval-box" id="quickEvalBox">
+        <div id="quickEvalText" style="font-size:0.88rem;"></div>
+        <div class="quick-eval-actions">
+          <button class="btn-rate btn-hard" onclick="ReviewApp.applyInitialRating('hard')" data-i18n="rate_hard_init">😓 Khó (Ôn ngay đợt này)</button>
+          <button class="btn-rate btn-medium" onclick="ReviewApp.applyInitialRating('medium')" data-i18n="rate_med_init">🙂 Tạm ổn (+2 đợt)</button>
+          <button class="btn-rate btn-easy" onclick="ReviewApp.applyInitialRating('easy')" data-i18n="rate_easy_init">😎 Rất thuộc (+3 đợt)</button>
+          <button class="btn-outline btn-sm" onclick="ReviewApp.closeQuickEval()" data-i18n="btn_skip">Bỏ qua</button>
         </div>
       </div>
     </div>
 
-    <div class="card sunday-card">
-      <div class="card-header">
-        <h2>🎯 Danh Sách Cần Ôn Chủ Nhật Này (Gom nhóm theo Slot)</h2>
-        <span id="sundayTargetLabel" style="font-size:12px; font-weight:700; color:var(--navy);"></span>
+    <div class="drawer-panel" id="summaryDrawer">
+      <div class="drawer-title">
+        <span data-i18n="sum_title">📊 Bảng Tổng Hợp Tiến Độ Theo Từng Bộ Bài (Bấm tên bộ để lọc)</span>
+        <button class="btn-outline btn-sm" onclick="ReviewApp.toggleDrawer('summaryDrawer')" data-i18n="btn_collapse">Thu gọn ▲</button>
       </div>
-      <div id="sundayDueBox"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <h2>📋 Toàn Bộ Kho Bài Học Đang Theo Dõi</h2>
-        <div class="filter-bar" style="margin-bottom:0;">
-          <input type="text" id="searchReview" placeholder="🔍 Tìm tên bài hoặc khóa..." oninput="renderReviewAll()" />
-          <select id="filterStatus" onchange="renderReviewAll()">
-            <option value="all">Tất cả trạng thái</option>
-            <option value="due">Đến hạn ôn Chủ Nhật này</option>
-            <option value="upcoming">Chưa đến hạn</option>
-          </select>
-        </div>
-      </div>
-      <div style="overflow-x:auto;">
-        <table>
+      <div class="summary-table-wrap">
+        <table class="summary-table">
           <thead>
             <tr>
-              <th>Khóa Học</th>
-              <th>Tên Bài Học</th>
-              <th>Slot Ôn</th>
-              <th>Ngày Học</th>
-              <th>Ôn Kế Tiếp</th>
-              <th>Chu Kỳ</th>
-              <th>Thao Tác</th>
+              <th data-i18n="th_cat">Bộ bài</th>
+              <th data-i18n="th_grp">Nhóm chung suất</th>
+              <th data-i18n="th_sched">Lịch ôn trong tuần</th>
+              <th data-i18n="th_tot">Tổng bài</th>
+              <th data-i18n="th_due">🔥 Cần ôn</th>
+              <th data-i18n="th_wait">📅 Đang chờ</th>
+              <th data-i18n="th_mast">🏆 Thành thạo</th>
+              <th data-i18n="th_pct">Tỷ lệ</th>
             </tr>
           </thead>
-          <tbody id="reviewTableBody"></tbody>
+          <tbody id="summaryTableBody"></tbody>
         </table>
       </div>
     </div>
-  </div>
 
-  <script src="drive-sync.js?v=4.0"></script>
+    <div class="drawer-panel" id="catDrawer">
+      <div class="drawer-title">
+        <span data-i18n="cat_title">🎛️ Quản Lý Bộ Bài, Nhóm Chung Suất & Ngày Ôn Trong Tuần</span>
+        <button class="btn-outline btn-sm" onclick="ReviewApp.toggleDrawer('catDrawer')" data-i18n="btn_collapse">Thu gọn ▲</button>
+      </div>
+      <div class="cat-manager" id="catManager"></div>
+      <div id="schedEditorBox" class="sched-editor hidden"></div>
+      <div class="add-cat-row">
+        <input type="text" id="newCatInput" data-i18n-ph="ph_new_cat" placeholder="Tên bộ bài mới..." />
+        <input type="text" id="newCatGroupInput" data-i18n-ph="ph_new_grp" placeholder="Tên nhóm (VD: Effortless English)" />
+        <button class="btn-primary btn-sm" onclick="ReviewApp.addCategory()" data-i18n="btn_add_cat">+ Thêm bộ bài</button>
+      </div>
+    </div>
+
+    <div class="main-toolbar">
+      <div class="tabs">
+        <button class="tab active" id="tab-due" onclick="ReviewApp.switchTab('due')"><span data-i18n="tab_due">🔥 Cần ôn hôm nay / đến hạn</span> (<span id="count-due">0</span>)</button>
+        <button class="tab" id="tab-upcoming" onclick="ReviewApp.switchTab('upcoming')"><span data-i18n="tab_up">📅 Lịch ôn sắp tới</span> (<span id="count-upcoming">0</span>)</button>
+        <button class="tab" id="tab-all" onclick="ReviewApp.switchTab('all')"><span data-i18n="tab_all">📚 Toàn bộ kho bài</span> (<span id="count-all">0</span>)</button>
+      </div>
+      <div class="filter-group">
+        <input type="text" id="searchInput" data-i18n-ph="ph_search" placeholder="🔍 Tìm tên bài..." oninput="ReviewApp.renderLessons()" />
+        <select id="filterCategory" onchange="ReviewApp.renderLessons()"></select>
+      </div>
+    </div>
+
+    <div class="lesson-list" id="lessonList"></div>
+  </div>
+  <script src="drive-sync.js?v=4.2"></script>
 </body>
 </html>
