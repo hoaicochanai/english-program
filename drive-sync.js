@@ -1,5 +1,5 @@
 /* =========================================================
-   drive-sync.js (V4.2 – NHẠC TRƯỞNG NẠP JS + MASTER DB SYNC)
+   drive-sync.js (V4.2.1 – NHẠC TRƯỞNG NẠP JS + MASTER DB + NÚT TRANG CHỦ)
    ========================================================= */
 window.EP = (function () {
   const APP_VERSION = '4.2';
@@ -291,6 +291,33 @@ window.EP = (function () {
     });
   }
 
+  function updateHomeButtonText(btn) {
+    if (!btn) return;
+    const isEn = document.documentElement.lang === 'en';
+    btn.textContent = isEn ? '🏠 Home' : '🏠 Trang chủ';
+    btn.title = isEn ? 'Back to English Program Hub' : 'Quay lại màn hình chính';
+  }
+
+  function injectHomeButton() {
+    const mod = document.body ? document.body.getAttribute('data-module') : null;
+    if (!mod) return;
+    const actionsBar = document.querySelector('.header-actions');
+    if (!actionsBar || document.getElementById('epHomeBackBtn')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'epHomeBackBtn';
+    btn.type = 'button';
+    btn.className = 'btn-header btn-sm';
+    btn.onclick = () => {
+      window.location.href = `index.html?v=${APP_VERSION}`;
+    };
+    updateHomeButtonText(btn);
+    actionsBar.insertBefore(btn, actionsBar.firstChild);
+
+    const langObserver = new MutationObserver(() => updateHomeButtonText(btn));
+    langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  }
+
   function loadModuleScripts() {
     const mod = document.body ? document.body.getAttribute('data-module') : null;
     if (!mod || !MODULE_MAP[mod]) return;
@@ -329,6 +356,7 @@ window.EP = (function () {
   });
 
   document.addEventListener('DOMContentLoaded', () => {
+    injectHomeButton();
     const savedAuth = getAuthState();
     if (isTokenValid()) {
       updateStatusUI(`☁️ Drive: Đã kết nối (${savedAuth.email || 'Online'})`, true);
