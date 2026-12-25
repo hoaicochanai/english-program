@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>95/5 Vocab Tracker V2.1 – Lọc Từ Vựng & Phủ Đọc Hiểu</title>
-  <link rel="stylesheet" href="style.css?v=2.1" />
+  <title>95/5 Vocab Tracker V4.0 – Lọc Từ Vựng & Phủ Đọc Hiểu</title>
+  <link rel="stylesheet" href="style.css?v=4.0" />
   <style>
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
     .word-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 280px; overflow-y: auto; padding: 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 6px; }
@@ -17,14 +17,14 @@
     .tab-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
   </style>
 </head>
-<body>
+<body data-module="vocab">
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>📚 95/5 VOCAB TRACKER V2.1</h1>
+      <h1>📚 95/5 VOCAB TRACKER V4.0</h1>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
-      <button class="btn-header btn-sm" onclick="DriveSync.connect()">☁️ Đồng bộ Google Drive</button>
+      <button class="btn-header btn-sm" onclick="EP.connect()">☁️ Đồng bộ Google Drive</button>
       <button class="btn-header btn-sm" onclick="toggleGuide()">📖 Hướng dẫn sử dụng</button>
       <button class="btn-header btn-sm" onclick="exportVocabJSON()">⬇️ Xuất JSON</button>
       <button class="btn-ok btn-sm" onclick="document.getElementById('impVocabFile').click()">⬆️ Nhập JSON</button>
@@ -35,12 +35,12 @@
 
   <div class="container">
     <div id="guidePanel" class="guide-box">
-      <h3>📖 Hướng dẫn sử dụng Bộ Lọc Từ Vựng 95/5 V2.1</h3>
+      <h3>📖 Hướng dẫn sử dụng Bộ Lọc Từ Vựng 95/5 V4.0</h3>
       <ul>
-        <li><b>1. Nguyên tắc 95/5:</b> Khi bạn biết ≥ 95% số từ vựng trong một tài liệu tiếng Anh, bạn có thể đọc hiểu tự nhiên và đoán nghĩa 5% từ mới còn lại mà không cần tra từ điển liên tục.</li>
-        <li><b>2. Nạp danh sách từ đã biết (Oxford 3000/5000 hoặc từ cá nhân):</b> Dán danh sách từ hoặc nạp file <code>.txt / .pdf / .docx</code> vào ô <b>Nạp Từ Đã Biết</b>. Hệ thống tự đưa từ về dạng gốc (Lemmatization: <i>studies → study, went → go</i>).</li>
-        <li><b>3. Kiểm tra độ phủ tài liệu mới:</b> Dán đoạn văn hoặc tải lên file bài đọc (<code>.txt, .pdf, .docx</code>) ở khung bên phải. Hệ thống sẽ tính ngay <b>% độ phủ từ vựng</b> và lọc riêng ra danh sách từ mới chưa biết để bạn học trước.</li>
-        <li><b>4. Đồng bộ tự động 1 chạm:</b> Chỉ cần đăng nhập Google Drive 1 lần duy nhất, hệ thống tự lưu phiên và đồng bộ ngầm mỗi khi bạn thêm từ hoặc mở lại trang.</li>
+        <li><b>1. Nguyên tắc 95/5:</b> Khi bạn biết ≥ 95% số từ vựng trong tài liệu, bạn có thể đọc hiểu tự nhiên mà không cần tra từ điển liên tục.</li>
+        <li><b>2. Nạp từ đã biết (Kho 1 & Kho 2):</b> Dán danh sách từ (Oxford 3000/5000...) hoặc nạp file <code>.txt / .pdf / .docx</code>. Hệ thống tự chuẩn hóa từ gốc (<i>studies → study, went → go</i>) và tách từ viết tắt (<i>isn't → be, not</i>).</li>
+        <li><b>3. Kiểm tra độ phủ tài liệu:</b> Dán đoạn văn hoặc tải file bài đọc để xem ngay tỷ lệ % từ đã biết và danh sách từ mới cần học.</li>
+        <li><b>4. Đồng bộ Master DB tự động:</b> Chỉ cần đăng nhập Google Drive 1 lần duy nhất, kho từ vựng của bạn tự động đồng bộ qua lại giữa mọi thiết bị.</li>
       </ul>
     </div>
 
@@ -98,7 +98,6 @@
 
   <script src="libs/pdf.min.js"></script>
   <script src="libs/mammoth.browser.min.js"></script>
-  <script src="drive-sync.js?v=2.1"></script>
-  <script>DriveSync.loadModules(['vocab-core.js', 'vocab-ui.js']);</script>
+  <script src="drive-sync.js?v=4.0"></script>
 </body>
 </html>
