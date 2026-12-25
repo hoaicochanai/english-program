@@ -1,257 +1,247 @@
 /* =========================================================
-   ENGLISH REVIEW TRACKER V2.0 - SM-2 SUNDAY ENGINE & SYNC
+   ENGLISH REVIEW TRACKER V4.0 - SM-2 & SUNDAY GROUPING
    ========================================================= */
-const REV_STORAGE_KEY = 'english_review_tracker_v2';
-const REV_DRIVE_FILE = 'English_Review_Tracker_Data.json';
+(function () {
+  const MOD_NAME = 'review';
+  let state = { items: [], lastUpdated: 0 };
 
-let reviewState = {
-  version: '2.0',
-  lastUpdated: 0,
-  items: []
-};
-
-function getTodayISO() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-
-function formatDateVN(iso) {
-  if (!iso || typeof iso !== 'string') return '';
-  const p = iso.split('-');
-  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
-}
-
-function addDaysISO(iso, days) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  dt.setDate(dt.getDate() + days);
-  return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-}
-
-function getUpcomingSundayISO(fromISO) {
-  const [y, m, d] = fromISO.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  const day = dt.getDay(); // 0 = Chủ Nhật
-  const diff = day === 0 ? 0 : 7 - day;
-  return addDaysISO(fromISO, diff);
-}
-
-function migrateReviewState(raw) {
-  const base = { version: '2.0', lastUpdated: 0, items: [] };
-  if (!raw || typeof raw !== 'object') return base;
-  base.lastUpdated = Number(raw.lastUpdated || 0);
-  const list = Array.isArray(raw.items) ? raw.items : (Array.isArray(raw) ? raw : []);
-  base.items = list.map((it, idx) => ({
-    id: it.id || ('REV_' + Date.now() + '_' + idx),
-    course: String(it.course || it.group || 'Chung').trim(),
-    title: String(it.title || it.name || 'Bài học chưa đặt tên').trim(),
-    slot: String(it.slot || 'Slot Sáng CN').trim(),
-    learnDate: it.learnDate || getTodayISO(),
-    nextReview: it.nextReview || addDaysISO(it.learnDate || getTodayISO(), 1),
-    interval: Number(it.interval) || 1,
-    ease: Number(it.ease) || 2.5,
-    reps: Number(it.reps) || 0
-  }));
-  return base;
-}
-
-function loadReviewState() {
-  try {
-    const saved = localStorage.getItem(REV_STORAGE_KEY);
-    reviewState = saved ? migrateReviewState(JSON.parse(saved)) : migrateReviewState(null);
-  } catch (e) {
-    reviewState = migrateReviewState(null);
-  }
-}
-
-function saveReviewState(skipPush = false) {
-  reviewState.lastUpdated = Date.now();
-  localStorage.setItem(REV_STORAGE_KEY, JSON.stringify(reviewState));
-  if (!skipPush && window.DriveSync) {
-    window.DriveSync.scheduleAutoPush();
-  }
-}
-
-function addReviewItem() {
-  const course = document.getElementById('inCourse').value.trim() || 'Chung';
-  const title = document.getElementById('inTitle').value.trim();
-  const learnDate = document.getElementById('inLearnDate').value || getTodayISO();
-  const slot = document.getElementById('inSlot').value.trim() || 'Slot Sáng CN';
-
-  if (!title) return alert('Vui lòng nhập Tên bài học!');
-
-  reviewState.items.unshift({
-    id: 'REV_' + Date.now(),
-    course,
-    title,
-    slot,
-    learnDate,
-    nextReview: addDaysISO(learnDate, 1),
-    interval: 1,
-    ease: 2.5,
-    reps: 0
-  });
-
-  document.getElementById('inTitle').value = '';
-  saveReviewState();
-  renderReviewAll();
-}
-
-function gradeReviewItem(id, remembered) {
-  const item = reviewState.items.find(x => x.id === id);
-  if (!item) return;
-  const today = getTodayISO();
-
-  if (remembered) {
-    if (item.reps === 0) item.interval = 3;
-    else if (item.reps === 1) item.interval = 7;
-    else item.interval = Math.round(item.interval * item.ease);
-    item.reps += 1;
-    item.ease = Math.min(3.0, +(item.ease + 0.1).toFixed(2));
-  } else {
-    item.reps = 0;
-    item.interval = 1;
-    item.ease = Math.max(1.3, +(item.ease - 0.2).toFixed(2));
+  function getDefaultData() {
+    return { items: [], lastUpdated: 0 };
   }
 
-  item.nextReview = addDaysISO(today, item.interval);
-  saveReviewState();
-  renderReviewAll();
-}
-function deleteReviewItem(id) {
-  if (!confirm('Xóa bài học này khỏi danh sách ôn tập?')) return;
-  reviewState.items = reviewState.items.filter(x => x.id !== id);
-  saveReviewState();
-  renderReviewAll();
-}
+  function migrateOldData(raw) {
+    if (!raw || typeof raw !== 'object') return getDefaultData();
+    const list = Array.isArray(raw.items) ? raw.items : (Array.isArray(raw) ? raw : []);
+    const normalized = list.map((it, idx) => ({
+      id: it.id || ('rev_' + Date.now() + '_' + idx),
+      course: String(it.course || 'Chung').trim(),
+      title: String(it.title || 'Bài học chưa đặt tên').trim(),
+      learnDate: it.learnDate || EP.todayISO(),
+      slot: String(it.slot || 'Slot Sáng CN').trim(),
+      interval: Math.max(1, Number(it.interval || 1)),
+      ease: Number(it.ease || 2.5),
+      reps: Number(it.reps || 0),
+      nextReview: it.nextReview || addDaysISO(it.learnDate || EP.todayISO(), 1)
+    }));
+    return { items: normalized, lastUpdated: Number(raw.lastUpdated || Date.now()) };
+  }
 
-function renderReviewAll() {
-  const today = getTodayISO();
-  const targetSunday = getUpcomingSundayISO(today);
-  const dueItems = reviewState.items.filter(it => it.nextReview <= targetSunday);
+  function addDaysISO(isoStr, days) {
+    const parts = (isoStr || EP.todayISO()).split('-').map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    d.setDate(d.getDate() + Number(days || 0));
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
 
-  document.getElementById('kpiDueCount').textContent = `${dueItems.length} bài`;
-  document.getElementById('kpiTotalCount').textContent = `${reviewState.items.length} bài`;
-  document.getElementById('kpiMasteredCount').textContent = `${reviewState.items.filter(it => it.interval >= 30).length} bài`;
-  document.getElementById('sundayTargetLabel').textContent = `Mốc Chủ Nhật: ${formatDateVN(targetSunday)}`;
+  function getUpcomingSundayISO() {
+    const todayStr = EP.todayISO();
+    const parts = todayStr.split('-').map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    const dow = d.getDay();
+    const diff = dow === 0 ? 0 : (7 - dow);
+    d.setDate(d.getDate() + diff);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
 
-  const dueBox = document.getElementById('sundayDueBox');
-  if (dueItems.length === 0) {
-    dueBox.innerHTML = `<div style="color:var(--text-sub); font-size:13px;">🎉 Tuyệt vời! Không còn bài nào tồn đọng cho Chủ Nhật (${formatDateVN(targetSunday)}).</div>`;
-  } else {
+  function escHtml(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderSundayDue(sundayISO) {
+    const box = document.getElementById('sundayDueBox');
+    const lbl = document.getElementById('sundayTargetLabel');
+    if (lbl) lbl.textContent = `Mốc Chủ Nhật: ${EP.formatDateVN(sundayISO)}`;
+    if (!box) return;
+
+    const dueItems = state.items.filter((it) => it.nextReview <= sundayISO);
+    if (dueItems.length === 0) {
+      box.innerHTML = '<div style="font-size:13px; color:#166534; font-weight:600;">🎉 Tuyệt vời! Không còn bài nào tồn đọng cho Chủ Nhật này.</div>';
+      return;
+    }
+
     const groups = {};
-    dueItems.forEach(it => {
-      const key = it.slot || 'Slot Sáng CN';
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(it);
+    dueItems.forEach((it) => {
+      const s = it.slot || 'Slot Sáng CN';
+      if (!groups[s]) groups[s] = [];
+      groups[s].push(it);
     });
-    dueBox.innerHTML = Object.keys(groups).map(slotName => {
-      const rows = groups[slotName].map(it => `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-top:1px dashed var(--border-color); gap:8px; flex-wrap:wrap;">
+
+    box.innerHTML = Object.keys(groups).sort().map((slotName) => {
+      const rows = groups[slotName].map((it) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 0; border-top:1px dashed var(--border-color);">
           <div>
-            <span class="badge-wait">${it.course}</span> <b>${it.title}</b>
-            <span style="font-size:11px; color:var(--text-sub);">(Hạn gốc: ${formatDateVN(it.nextReview)} • Chu kỳ ${it.interval} ngày)</span>
+            <span class="badge-due">Hạn: ${EP.formatDateVN(it.nextReview)}</span>
+            <b style="margin-left:6px;">[${escHtml(it.course)}]</b> ${escHtml(it.title)}
+            <span style="font-size:11px; color:#555;">(Chu kỳ: ${it.interval} ngày)</span>
           </div>
           <div style="display:flex; gap:6px;">
             <button class="btn-ok btn-sm" onclick="gradeReviewItem('${it.id}', true)">✅ Nhớ tốt</button>
-            <button class="btn-danger btn-sm" onclick="gradeReviewItem('${it.id}', false)">🔁 Ôn lại</button>
+            <button class="btn-outline btn-sm" onclick="gradeReviewItem('${it.id}', false)">🔁 Ôn lại</button>
           </div>
-        </div>`).join('');
+        </div>
+      `).join('');
       return `
         <div class="sunday-group">
           <div class="sunday-group-head">
-            <strong style="color:var(--navy);">📌 ${slotName}</strong>
-            <span class="badge-due">${groups[slotName].length} bài cần ôn</span>
+            <strong style="color:var(--navy);">📌 ${escHtml(slotName)} (${groups[slotName].length} bài)</strong>
           </div>
           ${rows}
-        </div>`;
+        </div>
+      `;
     }).join('');
   }
 
-  const kw = (document.getElementById('searchReview').value || '').toLowerCase().trim();
-  const stFilter = document.getElementById('filterStatus').value;
-  const filtered = reviewState.items.filter(it => {
-    const matchText = !kw || it.title.toLowerCase().includes(kw) || it.course.toLowerCase().includes(kw) || it.slot.toLowerCase().includes(kw);
-    if (!matchText) return false;
-    if (stFilter === 'due') return it.nextReview <= targetSunday;
-    if (stFilter === 'upcoming') return it.nextReview > targetSunday;
-    return true;
-  });
+  function render(data) {
+    if (data) state = migrateOldData(data);
+    const sundayISO = getUpcomingSundayISO();
+    const dueCount = state.items.filter((it) => it.nextReview <= sundayISO).length;
+    const masteredCount = state.items.filter((it) => it.interval >= 30).length;
 
-  const tbody = document.getElementById('reviewTableBody');
-  tbody.innerHTML = filtered.map(it => {
-    const isDue = it.nextReview <= targetSunday;
-    const statusBadge = isDue
-      ? `<span class="badge-due">Ôn CN (${formatDateVN(it.nextReview)})</span>`
-      : `<span class="badge-ok">${formatDateVN(it.nextReview)}</span>`;
-    return `
-      <tr>
-        <td><b>${it.course}</b></td>
-        <td>${it.title}</td>
-        <td>${it.slot}</td>
-        <td>${formatDateVN(it.learnDate)}</td>
-        <td>${statusBadge}</td>
-        <td>${it.interval} ngày (Lần ${it.reps})</td>
-        <td>
-          <button class="btn-ok btn-sm" onclick="gradeReviewItem('${it.id}', true)">✅ Nhớ</button>
-          <button class="btn-danger btn-sm" onclick="deleteReviewItem('${it.id}')">Xóa</button>
-        </td>
-      </tr>`;
-  }).join('') || `<tr><td colspan="7" style="text-align:center; color:var(--text-sub);">Chưa có bài học nào trong kho ôn tập</td></tr>`;
-}
+    const kDue = document.getElementById('kpiDueCount');
+    const kTot = document.getElementById('kpiTotalCount');
+    const kMas = document.getElementById('kpiMasteredCount');
+    if (kDue) kDue.textContent = `${dueCount} bài`;
+    if (kTot) kTot.textContent = `${state.items.length} bài`;
+    if (kMas) kMas.textContent = `${masteredCount} bài`;
 
-function toggleGuide() {
-  const el = document.getElementById('guidePanel');
-  if (el) el.classList.toggle('open');
-}
+    renderSundayDue(sundayISO);
 
-function exportReviewJSON() {
-  const blob = new Blob([JSON.stringify(reviewState, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `English_Review_Tracker_V2_${getTodayISO()}.json`;
-  a.click();
-}
+    const tbody = document.getElementById('reviewTableBody');
+    if (!tbody) return;
+    const q = (document.getElementById('searchReview')?.value || '').toLowerCase().trim();
+    const stFilter = document.getElementById('filterStatus')?.value || 'all';
 
-function importReviewJSON(ev) {
-  const file = ev.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    try {
-      reviewState = migrateReviewState(JSON.parse(e.target.result));
-      saveReviewState();
-      renderReviewAll();
-      alert('✅ Nhập dữ liệu ôn tập JSON thành công!');
-    } catch (err) {
-      alert('⚠️ File JSON không hợp lệ!');
+    const filtered = state.items.filter((it) => {
+      const matchText = !q || it.title.toLowerCase().includes(q) || it.course.toLowerCase().includes(q) || it.slot.toLowerCase().includes(q);
+      if (!matchText) return false;
+      if (stFilter === 'due') return it.nextReview <= sundayISO;
+      if (stFilter === 'upcoming') return it.nextReview > sundayISO;
+      return true;
+    }).sort((a, b) => a.nextReview.localeCompare(b.nextReview));
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#666;">Chưa có bài học nào phù hợp.</td></tr>';
+      return;
     }
-  };
-  reader.readAsText(file);
-  ev.target.value = '';
-}
 
-function resetReviewTemplate() {
-  if (!confirm('⚠️ Xóa toàn bộ danh sách ôn tập để đưa về Template trắng chuẩn?')) return;
-  reviewState = migrateReviewState(null);
-  saveReviewState();
-  renderReviewAll();
-}
-
-window.addEventListener('DOMContentLoaded', () => {
-  loadReviewState();
-  const dateInp = document.getElementById('inLearnDate');
-  if (dateInp) dateInp.value = getTodayISO();
-  renderReviewAll();
-  if (window.DriveSync) {
-    window.DriveSync.init({
-      fileName: REV_DRIVE_FILE,
-      getLocalData: () => reviewState,
-      applyRemoteData: (remoteObj) => {
-        reviewState = migrateReviewState(remoteObj);
-        saveReviewState(true);
-        renderReviewAll();
-      }
-    });
+    tbody.innerHTML = filtered.map((it) => {
+      const isDue = it.nextReview <= sundayISO;
+      const badge = isDue ? '<span class="badge-due">Đến hạn CN</span>' : (it.interval >= 30 ? '<span class="badge-ok">Thành thạo</span>' : '<span class="badge-wait">Đang chờ</span>');
+      return `
+        <tr>
+          <td><b>${escHtml(it.course)}</b></td>
+          <td>${escHtml(it.title)}</td>
+          <td>${escHtml(it.slot)}</td>
+          <td>${EP.formatDateVN(it.learnDate)}</td>
+          <td>${EP.formatDateVN(it.nextReview)} ${badge}</td>
+          <td>${it.interval} ngày</td>
+          <td>
+            <button class="btn-ok btn-sm" onclick="gradeReviewItem('${it.id}', true)" title="Nhớ tốt">✅</button>
+            <button class="btn-outline btn-sm" onclick="gradeReviewItem('${it.id}', false)" title="Ôn lại">🔁</button>
+            <button class="btn-danger btn-sm" onclick="deleteReviewItem('${it.id}')" title="Xóa">🗑️</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
   }
-});
+
+  window.renderReviewAll = () => render(state);
+
+  window.toggleGuide = function () {
+    const p = document.getElementById('guidePanel');
+    if (p) p.style.display = (p.style.display === 'block') ? 'none' : 'block';
+  };
+
+  window.addReviewItem = function () {
+    const course = (document.getElementById('inCourse')?.value || '').trim() || 'Chung';
+    const title = (document.getElementById('inTitle')?.value || '').trim();
+    const learnDate = document.getElementById('inLearnDate')?.value || EP.todayISO();
+    const slot = (document.getElementById('inSlot')?.value || '').trim() || 'Slot Sáng CN';
+    if (!title) return alert('Vui lòng nhập tên bài học!');
+
+    state.items.push({
+      id: 'rev_' + Date.now(),
+      course,
+      title,
+      learnDate,
+      slot,
+      interval: 1,
+      ease: 2.5,
+      reps: 0,
+      nextReview: addDaysISO(learnDate, 1)
+    });
+    document.getElementById('inTitle').value = '';
+    EP.saveModuleData(MOD_NAME, state);
+    render(state);
+  };
+
+  window.gradeReviewItem = function (id, remembered) {
+    const it = state.items.find((x) => x.id === id);
+    if (!it) return;
+    const today = EP.todayISO();
+    if (remembered) {
+      it.reps += 1;
+      if (it.reps === 1) it.interval = 3;
+      else if (it.reps === 2) it.interval = 7;
+      else it.interval = Math.round(it.interval * it.ease);
+      it.ease = Math.min(3.0, Number((it.ease + 0.1).toFixed(2)));
+    } else {
+      it.reps = 0;
+      it.interval = 1;
+      it.ease = Math.max(1.3, Number((it.ease - 0.2).toFixed(2)));
+    }
+    it.nextReview = addDaysISO(today, it.interval);
+    EP.saveModuleData(MOD_NAME, state);
+    render(state);
+  };
+
+  window.deleteReviewItem = function (id) {
+    if (!confirm('Xóa bài học này khỏi lịch ôn?')) return;
+    state.items = state.items.filter((x) => x.id !== id);
+    EP.saveModuleData(MOD_NAME, state);
+    render(state);
+  };
+
+  window.exportReviewJSON = function () {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `English_Review_Backup_${EP.todayISO()}.json`;
+    a.click();
+  };
+
+  window.importReviewJSON = function (ev) {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        state = migrateOldData(parsed);
+        EP.saveModuleData(MOD_NAME, state);
+        render(state);
+        alert('✅ Đã nhập dữ liệu lịch ôn thành công!');
+      } catch (e) {
+        alert('❌ File JSON không hợp lệ!');
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+  };
+
+  window.resetReviewTemplate = function () {
+    if (!confirm('⚠️ Bạn chắc chắn muốn làm trắng toàn bộ dữ liệu lịch ôn? (Hãy xuất JSON sao lưu trước nếu cần)')) return;
+    EP.resetModuleData(MOD_NAME);
+  };
+
+  const inDate = document.getElementById('inLearnDate');
+  if (inDate && !inDate.value) inDate.value = EP.todayISO();
+
+  EP.registerModule(MOD_NAME, { getDefaultData, render, migrateOldData });
+})();
