@@ -1,5 +1,5 @@
 /* =========================================================
-   step-extra.js (V4.3 – THỐNG KÊ, GIÁO TRÌNH ETA, TIMELINE & ĐIỀU PHỐI)
+   step-extra.js (V4.3.1 – THỐNG KÊ, GIÁO TRÌNH ETA, TIMELINE & ĐIỀU PHỐI)
    ========================================================= */
 window.StepApp = (function () {
   const C = window.StepCore;
@@ -720,8 +720,8 @@ window.StepApp = (function () {
     },
     closeBulkModal: () => { document.getElementById('bulkModal').classList.add('hidden'); },
     submitBulkLessons: () => {
-      const lines = (document.getElementById('bulkTextarea').value || '').split(/?
-/).map(x => x.trim()).filter(Boolean);
+      const rawVal = document.getElementById('bulkTextarea').value || '';
+      const lines = rawVal.split('\n').map(x => x.replace(/\r/g, '').trim()).filter(Boolean);
       if (!lines.length) return alert(C.t('Vui lòng dán ít nhất 1 dòng tên bài học!', 'Paste at least 1 lesson title!'));
       const est = Number(document.getElementById('bulkEstRounds').value) || 3;
       const ph = document.getElementById('bulkPhaseSelect').value;
@@ -847,11 +847,7 @@ window.StepApp = (function () {
       r.readAsText(f);
     },
     resetBlankTemplate: () => {
-      if (confirm(C.t('⚠️ Bạn nên Export JSON trước khi làm trắng!
-
-Đặt lại về Template trắng bắt đầu từ tuần này?', '⚠️ Export JSON backup first!
-
-Reset to blank template starting this week?'))) {
+      if (confirm(C.t('⚠️ Bạn nên Export JSON trước khi làm trắng!\n\nĐặt lại về Template trắng bắt đầu từ tuần này?', '⚠️ Export JSON backup first!\n\nReset to blank template starting this week?'))) {
         appState = C.getBlankTemplateState();
         undoStack = null;
         uiState.selectedWeekIdx = null;
