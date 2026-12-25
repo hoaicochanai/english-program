@@ -1,250 +1,154 @@
 /* =========================================================
-   ENGLISH STEP TRACKER V2.0 - DASHBOARD & WEEKLY LOG UI
+   ENGLISH STEP TRACKER V4.0 - MAIN RENDERER & BLOCK ACTIONS
    ========================================================= */
-let hoveredCell = null;
-const STATUS_CYCLE = ['', 'Good', 'Inprocess', 'Bad', 'Ignore'];
+(function () {
+  const MOD_NAME = 'step';
+  let state = StepCore.getDefaultData();
 
-function renderDashboard() {
-  const box = document.getElementById('tab-dash');
-  if (!box) return;
-  const st = computeStats();
-  const targetW = appState.settings.targetHoursPerWeek || 15;
-  const activeProgs = appState.programs.filter(p => p.active !== false);
-
-  let activeCardsHtml = activeProgs.map((p) => {
-    const pIdx = appState.programs.indexOf(p);
-    const done = Number(p.completedLessons) || 0;
-    const total = Number(p.totalLessons) || 1;
-    const pct = Math.min(100, Math.round((done / total) * 100));
-    const hrs = +((st.progBlocks[p.name] || 0) * getNetHoursPerBlock()).toFixed(1);
-    return `
-      <div class="active-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="prog-link" onclick="switchTabByName('lessons')">${p.name}</span>
-          <span style="font-size:11px; color:var(--text-sub);">${hrs}h tích lũy</span>
-        </div>
-        <div style="font-size:12px;">Bài hiện tại: <b>${done}/${total}</b> (${pct}%) ${p.currentNote ? '– ' + p.currentNote : ''}</div>
-        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
-        <div style="display:flex; justify-content:flex-end; margin-top:4px;">
-          <button class="btn-primary btn-sm" onclick="advanceLesson(${pIdx})">✅ Xong & Sang bài kế</button>
-        </div>
-      </div>`;
-  }).join('');
-
-  if (!activeCardsHtml) {
-    activeCardsHtml = `<div class="card" style="color:var(--text-sub); font-size:13px;">Chưa có giáo trình nào đang kích hoạt. Hãy vào tab <b>📚 Giáo Trình & Giai Đoạn</b> để thêm khóa học mới!</div>`;
+  function escHtml(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  const recentWeeks = st.weeklyData.slice(-12);
-  const maxBar = Math.max(targetW * 1.2, ...recentWeeks.map(w => w.hours), 1);
-  const barsHtml = recentWeeks.map(w => {
-    const hPct = Math.min(100, Math.round((w.hours / maxBar) * 100));
-    const hit = w.hours >= targetW ? 'hit' : '';
-    return `
-      <div class="bar-col" title="${w.label} (${formatDateVN(w.startDate)}): ${w.hours}h">
-        <div class="bar-val">${w.hours}h</div>
-        <div class="bar-fill ${hit}" style="height:${Math.max(4, hPct)}%"></div>
-        <div class="bar-lbl">${w.label.replace('Tuần ', 'W')}</div>
-      </div>`;
-  }).join('');
-  box.innerHTML = `
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Tổng giờ thực học (Net)</div>
-        <div class="kpi-val">${st.totalHours}h</div>
-        <div class="kpi-sub">${st.totalBlocks} blocks × ${Math.round(getNetHoursPerBlock() * 60)} phút thực</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Mốc Test Đánh Giá (${st.nextMilestone}h)</div>
-        <div class="kpi-val">${st.milestonePct}%</div>
-        <div class="progress-track" style="margin-top:6px;"><div class="progress-fill" style="width:${st.milestonePct}%"></div></div>
-        <div class="kpi-sub">Còn ${(st.nextMilestone - st.totalHours).toFixed(1)}h nữa tới mốc ${st.nextMilestone}h</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Mục tiêu mỗi tuần</div>
-        <div class="kpi-val">${targetW}h / tuần</div>
-        <div class="kpi-sub">Tính đến ngày ${formatDateVN(asOfDate)}</div>
-      </div>
-    </div>
+  function render(data) {
+    if (data) state = StepCore.migrateOldData(data);
+    const stats = StepCore.computeStats(state);
 
-    <div class="card">
-      <div class="card-header"><h2>🎯 Lộ Trình Đang Học (Cập nhật nhanh 1-Click)</h2></div>
-      <div class="banner-grid">${activeCardsHtml}</div>
-    </div>
+    const elBlocks = document.getElementById('kpiTotalBlocks');
+    const elHours = document.getElementById('kpiNetHours');
+    const elPct = document.getElementById('kpiMilestonePct');
+    const elMText = document.getElementById('milestoneText');
+    const elMFill = document.getElementById('milestoneFill');
 
-    <div class="card">
-      <div class="card-header">
-        <h2>📊 Biểu Đồ Giờ Học Theo Tuần (12 tuần gần nhất)</h2>
-        <span style="font-size:12px; color:var(--text-sub);">Cột xanh lá = Đạt mục tiêu ≥ ${targetW}h</span>
-      </div>
-      <div class="chart-bars">${barsHtml || '<div style="color:var(--text-sub);">Chưa có dữ liệu tuần</div>'}</div>
-    </div>`;
-}
+    if (elBlocks) elBlocks.textContent = `${stats.totalBlocks} block`;
+    if (elHours) elHours.textContent = `${stats.netHours} giờ`;
+    if (elPct) elPct.textContent = `${stats.pct}%`;
+    if (elMText) elMText.textContent = `${stats.netHours} / ${stats.target} giờ`;
+    if (elMFill) {
+      elMFill.style.width = `${stats.pct}%`;
+      elMFill.textContent = `${stats.pct}% (${stats.netHours}h)`;
+      elMFill.style.background = stats.pct >= 100 ? '#16a34a' : 'var(--navy)';
+    }
 
-function advanceLesson(progIdx) {
-  const p = appState.programs[progIdx];
-  if (!p) return;
-  pushUndo();
-  p.completedLessons = Math.min(Number(p.totalLessons) || 999, (Number(p.completedLessons) || 0) + 1);
-  saveState();
-  renderAll();
-}
+    const box = document.getElementById('daysListBox');
+    if (!box) return;
 
-function renderWeeklyLog() {
-  const box = document.getElementById('tab-log');
-  if (!box) return;
-  if (!appState.weeks[selectedWeekIdx]) selectedWeekIdx = Math.max(0, appState.weeks.length - 1);
-  const week = appState.weeks[selectedWeekIdx];
-  const slots = appState.settings.slots;
-  const hPerBlock = getNetHoursPerBlock();
-  const todayStr = getTodayISO();
+    if (state.days.length === 0) {
+      box.innerHTML = '<div style="font-size:13px; color:#555; padding:8px;">Chưa có ngày học nào. Bấm <b>➕ Thêm ngày học</b> hoặc <b>📆 Tạo nhanh 7 ngày</b> ở góc trên để bắt đầu chấm Block!</div>';
+      return;
+    }
 
-  const weekOptions = appState.weeks.map((w, i) =>
-    `<option value="${i}" ${i === selectedWeekIdx ? 'selected' : ''}>${w.label} (${formatDateVN(w.startDate)})</option>`
-  ).join('');
+    box.innerHTML = state.days.map((day) => {
+      const doneCount = day.blocks.length;
+      const dayHours = (doneCount * StepCore.NET_HOURS_PER_BLOCK).toFixed(2);
+      const weekday = StepCore.getWeekdayVN(day.date);
 
-  const tplNames = Object.keys(appState.templates || {});
-  const tplOptions = tplNames.map(n => `<option value="${n}">${n}</option>`).join('');
-  let weekBlocks = 0;
-  const rowsHtml = week.days.map((d, dIdx) => {
-    const isToday = d.date === todayStr;
-    let dayBlocks = 0;
-    const cellsHtml = slots.map(s => {
-      const cell = d.slots[s.id] || { program: '', status: '' };
-      if (cell.status === 'Good' || cell.status === 'Inprocess') dayBlocks++;
-      const badge = cell.status ? `<span class="badge st-${cell.status}">${cell.status}</span>` : `<span style="color:#9ca3af; font-size:11px;">—</span>`;
-      const progOpts = [`<option value="">(Trống)</option>`]
-        .concat(appState.programs.map(p => `<option value="${p.name}" ${p.name === cell.program ? 'selected' : ''}>${p.name}</option>`))
-        .join('');
+      let blocksHtml = '';
+      for (let i = 1; i <= StepCore.MAX_BLOCKS_PER_DAY; i++) {
+        const isDone = day.blocks.includes(i);
+        blocksHtml += `<div class="blk ${isDone ? 'done' : ''}" onclick="toggleStepBlock('${day.date}', ${i})" title="Block ${i} (25 phút thực học)">${i}</div>`;
+      }
+
       return `
-        <td class="cell-slot ${isToday && !cell.status ? 'today-empty' : ''}"
-            onmouseenter="hoveredCell={d:${dIdx},s:'${s.id}'}"
-            onmouseleave="hoveredCell=null"
-            onclick="cycleSlotStatus(${dIdx}, '${s.id}')">
-          <div>${badge}</div>
-          <select onclick="event.stopPropagation()" onchange="changeCellProgram(${dIdx}, '${s.id}', this.value)" style="margin-top:4px; font-size:11px; padding:2px; width:100%;">
-            ${progOpts}
-          </select>
-        </td>`;
+        <div class="day-row">
+          <div class="day-head">
+            <div>
+              <strong style="color:var(--navy);">${EP.formatDateVN(day.date)}</strong>
+              <span style="font-size:12px; color:#555;">(${weekday})</span>
+              <span style="margin-left:8px; font-size:12px; font-weight:700; color:#166534;">
+                ${doneCount}/${StepCore.MAX_BLOCKS_PER_DAY} block (${dayHours}h thực học)
+              </span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button class="btn-outline btn-sm" onclick="fillPresetFlow('${day.date}')" title="Đánh dấu nhanh 7 block (4 Mini-Story + 2 POV + 1 Main)">⚡ 7 Block</button>
+              <button class="btn-danger btn-sm" onclick="deleteStudyDay('${day.date}')" title="Xóa ngày này">🗑️</button>
+            </div>
+          </div>
+          <div class="block-grid">${blocksHtml}</div>
+          <div style="margin-top:8px;">
+            <input type="text" value="${escHtml(day.note)}" placeholder="Ghi chú bài học (VD: Flow Lesson 05: 4 Mini-Story + 2 POV + 1 Main, Coach Chad...)" onchange="updateDayNote('${day.date}', this.value)" />
+          </div>
+        </div>
+      `;
     }).join('');
-    weekBlocks += dayBlocks;
-    return `
-      <tr class="${isToday ? 'today-row' : ''}">
-        <td><b>${d.dayName}</b><br><span style="font-size:11px; color:var(--text-sub);">${formatDateVN(d.date)}</span></td>
-        ${cellsHtml}
-        <td style="text-align:center; font-weight:700;">${+(dayBlocks * hPerBlock).toFixed(2)}h</td>
-      </tr>`;
-  }).join('');
-
-  const thSlots = slots.map(s => `<th style="text-align:center;">${s.name}</th>`).join('');
-
-  box.innerHTML = `
-    <div class="toolbar">
-      <b>Chọn tuần:</b>
-      <select onchange="selectedWeekIdx=Number(this.value); renderWeeklyLog();">${weekOptions}</select>
-      <button class="btn-primary btn-sm" onclick="addNextWeek()">➕ Thêm tuần kế tiếp</button>
-      <button class="btn-danger btn-sm" onclick="deleteCurrentWeek()">🗑️ Xóa tuần này</button>
-      <span style="margin-left:auto; font-weight:700; color:var(--navy);">Tổng tuần: ${+(weekBlocks * hPerBlock).toFixed(2)}h / ${appState.settings.targetHoursPerWeek}h</span>
-    </div>
-    <div class="toolbar">
-      <span>📋 Mẫu lịch:</span>
-      <button class="btn-header btn-sm" style="background:var(--navy);" onclick="saveWeekAsTemplate()">💾 Lưu tuần này làm mẫu</button>
-      ${tplNames.length ? `<select id="selTplApply">${tplOptions}</select><button class="btn-ok btn-sm" onclick="applyTemplateToWeek()">⚡ Áp dụng mẫu</button>` : ''}
-      <span style="font-size:11px; color:var(--text-sub); margin-left:auto;">💡 Mẹo: Click ô đổi trạng thái hoặc rê chuột + phím <b>1</b> (Good), <b>2</b> (Inprocess), <b>3</b> (Bad), <b>4</b> (Ignore), <b>0</b> (Xóa)</span>
-    </div>
-    <div style="overflow-x:auto;">
-      <table>
-        <thead><tr><th>Ngày</th>${thSlots}<th>Giờ Net</th></tr></thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    </div>`;
-}
-
-function cycleSlotStatus(dIdx, slotId) {
-  const week = appState.weeks[selectedWeekIdx];
-  if (!week) return;
-  pushUndo();
-  const cell = week.days[dIdx].slots[slotId] || { program: '', status: '' };
-  const nextIdx = (STATUS_CYCLE.indexOf(cell.status) + 1) % STATUS_CYCLE.length;
-  cell.status = STATUS_CYCLE[nextIdx];
-  week.days[dIdx].slots[slotId] = cell;
-  saveState();
-  renderAll();
-}
-
-function changeCellProgram(dIdx, slotId, progName) {
-  const week = appState.weeks[selectedWeekIdx];
-  if (!week) return;
-  pushUndo();
-  const cell = week.days[dIdx].slots[slotId] || { program: '', status: '' };
-  cell.program = progName;
-  week.days[dIdx].slots[slotId] = cell;
-  saveState();
-  renderAll();
-}
-
-function addNextWeek() {
-  pushUndo();
-  const last = appState.weeks[appState.weeks.length - 1];
-  const nextStart = last ? addDaysISO(last.startDate, 7) : getMondayISO(getTodayISO());
-  appState.weeks.push(createBlankWeek(appState.weeks.length + 1, nextStart));
-  selectedWeekIdx = appState.weeks.length - 1;
-  saveState();
-  renderAll();
-}
-
-function deleteCurrentWeek() {
-  if (appState.weeks.length <= 1) return alert('Phải giữ lại ít nhất 1 tuần trong hệ thống!');
-  if (!confirm('Xóa tuần đang chọn?')) return;
-  pushUndo();
-  appState.weeks.splice(selectedWeekIdx, 1);
-  selectedWeekIdx = Math.max(0, selectedWeekIdx - 1);
-  saveState();
-  renderAll();
-}
-
-function saveWeekAsTemplate() {
-  const name = prompt('Nhập tên mẫu lịch học (ví dụ: Lịch chuẩn 6 ngày):');
-  if (!name || !name.trim()) return;
-  pushUndo();
-  const week = appState.weeks[selectedWeekIdx];
-  appState.templates[name.trim()] = week.days.map(d => {
-    const row = {};
-    Object.keys(d.slots).forEach(k => { row[k] = d.slots[k].program || ''; });
-    return row;
-  });
-  saveState();
-  renderWeeklyLog();
-}
-
-function applyTemplateToWeek() {
-  const sel = document.getElementById('selTplApply');
-  if (!sel || !appState.templates[sel.value]) return;
-  pushUndo();
-  const tpl = appState.templates[sel.value];
-  const week = appState.weeks[selectedWeekIdx];
-  week.days.forEach((d, i) => {
-    if (!tpl[i]) return;
-    Object.keys(tpl[i]).forEach(slotId => {
-      if (!d.slots[slotId]) d.slots[slotId] = { program: '', status: '' };
-      d.slots[slotId].program = tpl[i][slotId];
-    });
-  });
-  saveState();
-  renderAll();
-}
-
-document.addEventListener('keydown', (e) => {
-  if (!hoveredCell || activeTab !== 'log') return;
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-  const map = { '1': 'Good', '2': 'Inprocess', '3': 'Bad', '4': 'Ignore', '0': '' };
-  if (e.key in map) {
-    pushUndo();
-    const week = appState.weeks[selectedWeekIdx];
-    const cell = week.days[hoveredCell.d].slots[hoveredCell.s] || { program: '', status: '' };
-    cell.status = map[e.key];
-    week.days[hoveredCell.d].slots[hoveredCell.s] = cell;
-    saveState();
-    renderAll();
   }
-});
+
+  function persistAndRender() {
+    state.days.sort((a, b) => b.date.localeCompare(a.date));
+    EP.saveModuleData(MOD_NAME, state);
+    render(state);
+  }
+
+  window.StepMain = {
+    getState: () => state,
+    setState: (newState) => { state = StepCore.migrateOldData(newState); persistAndRender(); },
+    render
+  };
+
+  window.toggleStepBlock = function (dateStr, blkNum) {
+    const day = state.days.find((d) => d.date === dateStr);
+    if (!day) return;
+    const idx = day.blocks.indexOf(blkNum);
+    if (idx >= 0) day.blocks.splice(idx, 1);
+    else {
+      day.blocks.push(blkNum);
+      day.blocks.sort((a, b) => a - b);
+    }
+    persistAndRender();
+  };
+
+  window.fillPresetFlow = function (dateStr) {
+    const day = state.days.find((d) => d.date === dateStr);
+    if (!day) return;
+    day.blocks = [1, 2, 3, 4, 5, 6, 7];
+    if (!day.note) day.note = '4 Mini-Story + 2 Point of View + 1 Main Audio';
+    persistAndRender();
+  };
+
+  window.updateDayNote = function (dateStr, text) {
+    const day = state.days.find((d) => d.date === dateStr);
+    if (!day) return;
+    day.note = String(text || '').trim();
+    EP.saveModuleData(MOD_NAME, state);
+  };
+
+  window.addStudyDay = function () {
+    const picker = document.getElementById('newDayDate');
+    const dateStr = (picker && picker.value) ? picker.value : EP.todayISO();
+    if (state.days.some((d) => d.date === dateStr)) {
+      alert(`Ngày ${EP.formatDateVN(dateStr)} đã có trong danh sách!`);
+      return;
+    }
+    state.days.unshift({ date: dateStr, blocks: [], note: '' });
+    persistAndRender();
+  };
+
+  window.generateWeekDays = function () {
+    const picker = document.getElementById('newDayDate');
+    const startISO = (picker && picker.value) ? picker.value : EP.todayISO();
+    let added = 0;
+    for (let i = 0; i < 7; i++) {
+      const dStr = StepCore.addDaysISO(startISO, i);
+      if (!state.days.some((d) => d.date === dStr)) {
+        state.days.push({ date: dStr, blocks: [], note: '' });
+        added++;
+      }
+    }
+    persistAndRender();
+    alert(`📆 Đã tạo thêm ${added} ngày tính từ ${EP.formatDateVN(startISO)}.`);
+  };
+
+  window.deleteStudyDay = function (dateStr) {
+    if (!confirm(`Xóa nhật ký ngày ${EP.formatDateVN(dateStr)}?`)) return;
+    state.days = state.days.filter((d) => d.date !== dateStr);
+    persistAndRender();
+  };
+
+  const pickerEl = document.getElementById('newDayDate');
+  if (pickerEl && !pickerEl.value) pickerEl.value = EP.todayISO();
+
+  EP.registerModule(MOD_NAME, {
+    getDefaultData: StepCore.getDefaultData,
+    render,
+    migrateOldData: StepCore.migrateOldData
+  });
+})();
