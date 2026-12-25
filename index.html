@@ -3,55 +3,70 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Program V4.0 – Trung Tâm Học Tiếng Anh</title>
-  <link rel="stylesheet" href="style.css?v=4.0" />
+  <title>English Program V4.1 – Trung Tâm Học Tiếng Anh</title>
+  <link rel="stylesheet" href="style.css?v=4.1" />
   <style>
-    .hub-tabs { display: flex; gap: 6px; flex-wrap: wrap; background: var(--bg-input); padding: 8px 16px; border-bottom: 1px solid var(--border-color); }
-    .tab-btn { background: var(--white); color: var(--navy); border: 1px solid var(--navy); padding: 7px 14px; border-radius: 5px; font-weight: 700; cursor: pointer; }
-    .tab-btn.active { background: var(--navy); color: var(--white); }
-    .frame-wrap { width: 100%; height: calc(100vh - 112px); border: none; display: block; }
+    .nav-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      background: #FFFFFF; color: var(--navy, #002D62);
+      border: 2px solid var(--navy, #002D62);
+      padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--navy, #002D62); color: #FFFFFF; }
+    .iframe-wrap {
+      width: 100%; height: calc(100vh - 145px); min-height: 680px;
+      border: 1px solid var(--border-color, #B3B3B3); border-radius: 6px;
+      overflow: hidden; background: #FFFFFF;
+    }
+    .iframe-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
   </style>
 </head>
 <body>
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>🎓 ENGLISH PROGRAM V4.0 – HỆ THỐNG HỌC TẬP HỢP NHẤT</h1>
+      <h1>🎓 ENGLISH PROGRAM V4.1 – HỆ THỐNG HỌC TẬP HỢP NHẤT</h1>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
-      <button class="btn-header btn-sm" onclick="EP.connect()">☁️ Đồng bộ Google Drive</button>
-      <button class="btn-header btn-sm" onclick="toggleHubGuide()">📖 Hướng dẫn sử dụng</button>
+      <button class="btn-header btn-sm" onclick="DriveSync.connect()">☁️ Đồng bộ Google Drive</button>
+      <button class="btn-header btn-sm" onclick="document.getElementById('hubGuide').classList.toggle('hidden')">📖 Hướng dẫn sử dụng</button>
     </div>
   </header>
 
-  <div id="hubGuidePanel" class="guide-box" style="margin:10px 16px;">
-    <h3>📖 Hướng dẫn sử dụng Trung Tâm English Program V4.0</h3>
-    <ul>
-      <li><b>1. Một cửa duy nhất:</b> Chuyển đổi nhanh giữa 3 công cụ (<b>Step Tracker</b>, <b>Review Chủ Nhật SM-2</b>, <b>95/5 Vocab Tracker</b>) ngay trên thanh tab bên dưới.</li>
-      <li><b>2. Đồng bộ Master DB tự động:</b> Chỉ cần đăng nhập Google Drive 1 lần duy nhất, toàn bộ 3 công cụ tự động lưu chung vào file <code>English_Program_Master_DB.json</code> trên Drive cá nhân của bạn.</li>
-      <li><b>3. Sao lưu thủ công & Chia sẻ:</b> Mỗi công cụ đều có nút <b>Xuất / Nhập JSON</b> và <b>Làm trắng Template</b> để chia sẻ cho bạn bè.</li>
-    </ul>
+  <div class="container">
+    <div id="hubGuide" class="guide-box hidden">
+      <h3>📖 Hướng dẫn sử dụng English Program V4.1</h3>
+      <ul>
+        <li><b>1. Kết nối Google Drive 1 lần duy nhất:</b> Bấm nút <i>☁️ Đồng bộ Google Drive</i> ở góc trên để tự động lưu và đồng bộ toàn bộ dữ liệu của cả 3 công cụ vào chung 1 tệp <code>English_Program_Master_DB.json</code>.</li>
+        <li><b>2. Chuyển đổi nhanh 3 công cụ:</b> Chọn từng thẻ bên dưới để học theo lộ trình 200h, ôn tập chủ nhật SM-2 hoặc kiểm tra độ phủ từ vựng 95/5.</li>
+      </ul>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="tab-btn" id="tab-step" onclick="openModule('step.html?v=4.1', 'tab-step')">⏱️ 1. Step Tracker (Lộ Trình 200h)</button>
+      <button class="tab-btn" id="tab-review" onclick="openModule('review.html?v=4.1', 'tab-review')">📅 2. Review Tracker (Ôn Chủ Nhật SM-2)</button>
+      <button class="tab-btn active" id="tab-vocab" onclick="openModule('vocab.html?v=4.1', 'tab-vocab')">📚 3. Vocab Tracker (Lọc Từ 95/5)</button>
+    </div>
+
+    <div class="iframe-wrap">
+      <iframe id="mainFrame" src="vocab.html?v=4.1"></iframe>
+    </div>
   </div>
 
-  <nav class="hub-tabs">
-    <button class="tab-btn active" onclick="switchTab('step.html?v=4.0', this)">⏱️ 1. Step Tracker (Lộ Trình 200h)</button>
-    <button class="tab-btn" onclick="switchTab('review.html?v=4.0', this)">🗓️ 2. Review Tracker (Ôn Chủ Nhật SM-2)</button>
-    <button class="tab-btn" onclick="switchTab('vocab.html?v=4.0', this)">📚 3. Vocab Tracker (Lọc Từ 95/5)</button>
-  </nav>
-
-  <iframe id="mainFrame" class="frame-wrap" src="step.html?v=4.0"></iframe>
-
-  <script src="drive-sync.js?v=4.0"></script>
+  <script src="drive-sync.js?v=4.1"></script>
   <script>
-    function switchTab(url, btn) {
+    function openModule(url, tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
       document.getElementById('mainFrame').src = url;
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
+      localStorage.setItem('ep_last_tab_v41', tabId);
     }
-    function toggleHubGuide() {
-      const p = document.getElementById('hubGuidePanel');
-      p.style.display = p.style.display === 'block' ? 'none' : 'block';
-    }
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = localStorage.getItem('ep_last_tab_v41');
+      if (saved === 'tab-step') openModule('step.html?v=4.1', 'tab-step');
+      else if (saved === 'tab-review') openModule('review.html?v=4.1', 'tab-review');
+      else openModule('vocab.html?v=4.1', 'tab-vocab');
+    });
   </script>
 </body>
 </html>
