@@ -3,101 +3,210 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>95/5 Vocab Tracker V4.0 – Lọc Từ Vựng & Phủ Đọc Hiểu</title>
-  <link rel="stylesheet" href="style.css?v=4.0" />
+  <title>95/5 Vocab Tracker V4.1</title>
+  <link rel="stylesheet" href="style.css?v=4.1" />
   <style>
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-    .word-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 280px; overflow-y: auto; padding: 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 6px; }
-    .chip { background: #FFFFFF; border: 1px solid var(--border-color); padding: 4px 9px; border-radius: 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
-    .chip-new { border-color: #dc2626; color: #991b1b; font-weight: 600; cursor: pointer; }
-    .chip-new:hover { background: #fee2e2; }
-    .chip-known { border-color: #16a34a; color: #166534; }
-    .progress-bar { width: 100%; height: 22px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; margin: 8px 0; }
-    .progress-fill { height: 100%; background: var(--navy); color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; transition: width 0.3s; }
-    .tab-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    :root {
+      --known-bg: #E8F5E9;
+      --known-text: #1B5E20;
+      --known-border: #81C784;
+      --new-bg: #FFEBEE;
+      --new-text: #B71C1C;
+      --new-border: #E57373;
+      --ign-bg: #F5F5F5;
+      --ign-text: #424242;
+    }
+    .hidden { display: none !important; }
+    .drawer-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+    .drawer-nav button.active-tab { background: var(--navy, #002D62); color: #FFFFFF; border-color: var(--navy, #002D62); }
+    .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+    .alert-box { padding: 10px 12px; border-radius: 5px; border: 1px solid var(--border-color, #B3B3B3); background: #F4F7FA; margin-bottom: 12px; font-size: 0.9rem; }
+    .progress-wrap { width: 100%; height: 24px; background: var(--bg-input, #E6E6E6); border: 1px solid var(--border-color, #B3B3B3); border-radius: 6px; overflow: hidden; display: flex; margin: 10px 0; }
+    .prog-seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; transition: width 0.3s; }
+    .prog-known { background: #2E7D32; color: #FFFFFF; }
+    .prog-new { background: #C62828; color: #FFFFFF; }
+    .prog-ign { background: #757575; color: #FFFFFF; }
+    .word-grid { display: flex; flex-wrap: wrap; gap: 7px; max-height: 290px; overflow-y: auto; padding: 8px; border: 1px solid var(--border-color, #B3B3B3); border-radius: 5px; background: #FAFAFA; }
+    .word-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 5px; font-size: 0.88rem; border: 1px solid var(--border-color, #B3B3B3); background: #FFFFFF; user-select: none; }
+    .chip-new { background: var(--new-bg); color: var(--new-text); border-color: var(--new-border); }
+    .chip-known { background: var(--known-bg); color: var(--known-text); border-color: var(--known-border); }
+    .chip-ign { background: var(--ign-bg); color: var(--ign-text); cursor: pointer; }
+    .chip-ign:hover { border-color: var(--navy, #002D62); background: #E3ECF5; }
+    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; background: var(--bg-input, #E6E6E6); padding: 8px 10px; border-radius: 5px; margin-bottom: 8px; align-items: center; }
+    .mode-bar label { display: inline-flex; align-items: center; gap: 5px; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+    .db-table-wrap { max-height: 360px; overflow-y: auto; border: 1px solid var(--border-color, #B3B3B3); border-radius: 5px; }
+    .db-table-wrap th { position: sticky; top: 0; z-index: 2; }
   </style>
 </head>
 <body data-module="vocab">
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>📚 95/5 VOCAB TRACKER V4.0</h1>
+      <h1>📚 95/5 VOCAB TRACKER V4.1</h1>
+      <span id="todayDisplay" style="font-size:12px; opacity:0.9;">Ngày: --/--/----</span>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
-      <button class="btn-header btn-sm" onclick="EP.connect()">☁️ Đồng bộ Google Drive</button>
-      <button class="btn-header btn-sm" onclick="toggleGuide()">📖 Hướng dẫn sử dụng</button>
-      <button class="btn-header btn-sm" onclick="exportVocabJSON()">⬇️ Xuất JSON</button>
-      <button class="btn-ok btn-sm" onclick="document.getElementById('impVocabFile').click()">⬆️ Nhập JSON</button>
-      <input type="file" id="impVocabFile" accept=".json" style="display:none" onchange="importVocabJSON(event)" />
-      <button class="btn-danger btn-sm" onclick="resetVocabTemplate()">🔄 Làm trắng Template</button>
+      <button class="btn-header btn-sm" id="btnLangToggle" onclick="VocabUI.toggleLanguage()">🌐 Tiếng Việt ⇄ EN</button>
+      <button class="btn-header btn-sm" onclick="DriveSync.connect()" data-i18n="btn_drive">☁️ Đồng bộ Google Drive</button>
+      <button class="btn-header btn-sm" onclick="VocabUI.toggleGuide()" data-i18n="btn_guide">📖 Hướng dẫn sử dụng</button>
+      <button class="btn-header btn-sm" onclick="VocabUI.exportJSON()" data-i18n="btn_export">⬇️ Export Data (.json)</button>
+      <button class="btn-ok btn-sm" onclick="document.getElementById('importJsonInput').click()" data-i18n="btn_import">⬆️ Import Data (.json)</button>
+      <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="VocabUI.importJSON(event)" />
     </div>
   </header>
 
   <div class="container">
-    <div id="guidePanel" class="guide-box">
-      <h3>📖 Hướng dẫn sử dụng Bộ Lọc Từ Vựng 95/5 V4.0</h3>
-      <ul>
-        <li><b>1. Nguyên tắc 95/5:</b> Khi bạn biết ≥ 95% số từ vựng trong tài liệu, bạn có thể đọc hiểu tự nhiên mà không cần tra từ điển liên tục.</li>
-        <li><b>2. Nạp từ đã biết (Kho 1 & Kho 2):</b> Dán danh sách từ (Oxford 3000/5000...) hoặc nạp file <code>.txt / .pdf / .docx</code>. Hệ thống tự chuẩn hóa từ gốc (<i>studies → study, went → go</i>) và tách từ viết tắt (<i>isn't → be, not</i>).</li>
-        <li><b>3. Kiểm tra độ phủ tài liệu:</b> Dán đoạn văn hoặc tải file bài đọc để xem ngay tỷ lệ % từ đã biết và danh sách từ mới cần học.</li>
-        <li><b>4. Đồng bộ Master DB tự động:</b> Chỉ cần đăng nhập Google Drive 1 lần duy nhất, kho từ vựng của bạn tự động đồng bộ qua lại giữa mọi thiết bị.</li>
-      </ul>
-    </div>
+    <div id="guidePanel" class="guide-box hidden"></div>
 
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">Tổng từ gốc đã biết</div>
-        <div class="kpi-val" id="kpiKnownWords">0 từ</div>
+        <div class="kpi-label" data-i18n="kpi_total">📦 Tổng từ trong kho</div>
+        <div class="kpi-val" id="kpiTotal">0</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Độ phủ tài liệu đang kiểm tra</div>
-        <div class="kpi-val" id="kpiCoveragePct" style="color:var(--navy);">0%</div>
+        <div class="kpi-label" data-i18n="kpi_known">🟢 Đã biết (Known)</div>
+        <div class="kpi-val" id="kpiKnown" style="color:#1B5E20;">0</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Số từ mới cần học trong bài</div>
-        <div class="kpi-val" id="kpiUnknownCount" style="color:#dc2626;">0 từ</div>
+        <div class="kpi-label" data-i18n="kpi_new">🔴 Chưa thuộc (Learning)</div>
+        <div class="kpi-val" id="kpiNew" style="color:#B71C1C;">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" data-i18n="kpi_stop">🚫 Từ bỏ qua</div>
+        <div class="kpi-val" id="kpiStop" style="color:#424242;">0</div>
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-header">
-          <h2>🧠 1. Nạp Từ Vựng Đã Biết (Kho Từ Gốc)</h2>
-          <label class="btn-outline btn-sm" style="cursor:pointer;">
-            📂 Nạp file (.txt/.pdf/.docx)
-            <input type="file" accept=".txt,.pdf,.docx" style="display:none" onchange="handleFileUpload(event, 'known')" />
-          </label>
-        </div>
-        <textarea id="inKnownText" rows="5" placeholder="Dán danh sách từ đã biết (VD: Oxford 3000) hoặc nạp file ở nút góc trên..."></textarea>
-        <div class="tab-row" style="margin-top:8px;">
-          <button class="btn-primary" onclick="addKnownFromTextarea()">➕ Nạp vào kho đã biết</button>
-          <input type="text" id="searchKnown" placeholder="🔍 Tìm từ trong kho..." oninput="renderKnownList()" style="flex:1;" />
-        </div>
-        <div id="knownChipsBox" class="word-chips"></div>
-      </div>
+    <div class="drawer-nav">
+      <button id="btnToggleImport" class="btn-outline" data-i18n="nav_add" onclick="VocabUI.toggleDrawer('importDrawer')">➕ Thêm từ vào kho</button>
+      <button id="btnToggleManage" class="btn-outline" data-i18n="nav_bank" onclick="VocabUI.toggleDrawer('manageDrawer')">🗂️ Kho từ của tôi</button>
+      <button id="btnToggleReading" class="btn-outline" data-i18n="nav_read" onclick="VocabUI.toggleDrawer('readingDrawer')">📊 Kiểm tra bài đọc</button>
+      <button id="btnUndo" class="btn-outline" data-i18n="nav_undo" onclick="VocabUI.undoLastAction()" disabled>↩️ Hoàn tác</button>
+    </div>
 
-      <div class="card">
-        <div class="card-header">
-          <h2>📄 2. Kiểm Tra Tài Liệu Đọc (Chuẩn 95/5)</h2>
-          <label class="btn-outline btn-sm" style="cursor:pointer;">
-            📂 Đọc file (.txt/.pdf/.docx)
-            <input type="file" accept=".txt,.pdf,.docx" style="display:none" onchange="handleFileUpload(event, 'check')" />
-          </label>
+    <div id="importReportBox" class="alert-box hidden"></div>
+
+    <div id="importDrawer" class="card hidden">
+      <div class="card-header">
+        <h2 data-i18n="add_title">➕ Thêm từ vào kho</h2>
+        <button class="btn-outline btn-sm" data-i18n="btn_collapse" onclick="VocabUI.toggleDrawer('importDrawer', false)">✖ Thu gọn</button>
+      </div>
+      <div class="form-row">
+        <label><strong data-i18n="lbl_group">Nhóm từ:</strong>
+          <select id="importGroup">
+            <option value="core3000" data-i18n="grp_3000">Cốt lõi 3000 (Oxford)</option>
+            <option value="core5000" data-i18n="grp_5000">Cốt lõi 5000 (Oxford)</option>
+            <option value="core9000" data-i18n="grp_9000">Cốt lõi nâng cao (9000+)</option>
+            <option value="extra" data-i18n="grp_extra">Từ ngoài danh sách</option>
+          </select>
+        </label>
+        <label><strong data-i18n="lbl_status">Trạng thái:</strong>
+          <select id="importStatus">
+            <option value="new" data-i18n="st_new">🔴 Chưa thuộc</option>
+            <option value="known" data-i18n="st_known">🟢 Đã biết</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="optLemmatize" checked /> <span data-i18n="opt_lem">🔄 Đưa về từ gốc (VD: went → go)</span></label>
+      </div>
+      <div class="form-row">
+        <button class="btn-outline btn-sm" data-i18n="btn_load_txt" onclick="document.getElementById('importTxtFile').click()">📄 Tải file .txt</button>
+        <input type="file" id="importTxtFile" accept=".txt" class="hidden" onchange="VocabUI.loadTxtToImport(event)" />
+        <span style="font-size:0.85rem;" data-i18n="add_hint">Hoặc dán danh sách từ vào ô dưới đây:</span>
+      </div>
+      <textarea id="importTextArea" rows="4" data-i18n-ph="add_ph" placeholder="Dán danh sách từ tiếng Anh vào đây..."></textarea>
+      <div class="form-row" style="margin-top:10px;">
+        <button class="btn-primary" data-i18n="btn_save_words" onclick="VocabUI.processUnifiedImport()">➕ Lưu vào kho</button>
+      </div>
+    </div>
+
+    <div id="manageDrawer" class="card hidden">
+      <div class="card-header">
+        <h2 data-i18n="bank_title">🗂️ Kho từ của tôi (A → Z)</h2>
+        <button class="btn-outline btn-sm" data-i18n="btn_collapse" onclick="VocabUI.toggleDrawer('manageDrawer', false)">✖ Thu gọn</button>
+      </div>
+      <div class="form-row">
+        <input type="text" id="searchDbInput" data-i18n-ph="search_ph" placeholder="🔍 Tìm từ trong kho..." oninput="VocabUI.renderManageTable()" style="min-width:200px;" />
+        <select id="filterGroup" onchange="VocabUI.renderManageTable()">
+          <option value="all" data-i18n="flt_all_grp">Tất cả nhóm từ</option>
+          <option value="core3000" data-i18n="grp_3000">Cốt lõi 3000 (Oxford)</option>
+          <option value="core5000" data-i18n="grp_5000">Cốt lõi 5000 (Oxford)</option>
+          <option value="core9000" data-i18n="grp_9000">Cốt lõi nâng cao (9000+)</option>
+          <option value="extra" data-i18n="grp_extra">Từ ngoài danh sách</option>
+          <option value="stop" data-i18n="grp_stop">🚫 Từ bỏ qua</option>
+        </select>
+        <select id="filterStatus" onchange="VocabUI.renderManageTable()">
+          <option value="all" data-i18n="flt_all_st">Mọi trạng thái</option>
+          <option value="new" data-i18n="st_new">🔴 Chưa thuộc</option>
+          <option value="known" data-i18n="st_known">🟢 Đã biết</option>
+        </select>
+        <button class="btn-danger btn-sm" data-i18n="btn_clear_db" onclick="VocabUI.safeClearData()">🗑️ Xóa dữ liệu...</button>
+      </div>
+      <div id="manageSummary" style="font-size:0.85rem; margin-bottom:6px; font-weight:600;"></div>
+      <div class="db-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_word">Từ vựng</th>
+              <th data-i18n="th_group">Nhóm từ</th>
+              <th data-i18n="th_status">Trạng thái</th>
+              <th data-i18n="th_action">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="manageTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="readingDrawer" class="card">
+      <div class="card-header">
+        <h2 data-i18n="read_title">📊 Kiểm tra bài đọc (Chuẩn 95/5)</h2>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          <button class="btn-outline btn-sm" data-i18n="btn_upload_doc" onclick="document.getElementById('readingFileInput').click()">📂 Tải .txt / .pdf / .docx</button>
+          <input type="file" id="readingFileInput" accept=".txt,.pdf,.docx" class="hidden" onchange="VocabUI.handleReadingFile(event)" />
+          <button class="btn-outline btn-sm" data-i18n="btn_clear_txt" onclick="VocabUI.clearReadingBox()">🧹 Xóa chữ</button>
+          <button class="btn-outline btn-sm" data-i18n="btn_collapse" onclick="VocabUI.toggleDrawer('readingDrawer', false)">✖ Thu gọn</button>
         </div>
-        <textarea id="inCheckText" rows="5" placeholder="Dán bài đọc tiếng Anh cần kiểm tra độ phủ 95/5 hoặc tải file lên..."></textarea>
-        <div class="tab-row" style="margin-top:8px;">
-          <button class="btn-primary" onclick="analyzeReadingText()">🔍 Phân tích độ phủ 95/5</button>
-          <button class="btn-outline" onclick="copyUnknownWords()">📋 Copy danh sách từ mới</button>
+      </div>
+      <textarea id="readingInput" rows="5" data-i18n-ph="read_ph" placeholder="Dán bài đọc hoặc tải file (.txt, .pdf, .docx) vào đây..."></textarea>
+      <div class="form-row" style="margin-top:10px;">
+        <button class="btn-primary" data-i18n="btn_analyze" onclick="VocabUI.analyzeReading()">🔍 Phân tích bài đọc</button>
+      </div>
+      <div id="analysisResultArea" class="hidden" style="margin-top:14px;">
+        <div id="verdictBanner" class="alert-box" style="font-weight:700;"></div>
+        <div class="progress-wrap" id="progressBar3"></div>
+
+        <div style="margin-top:14px;">
+          <div class="form-row" style="justify-content:space-between;">
+            <strong id="newWordsTitle">🔴 Từ chưa thuộc trong bài (0):</strong>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <button class="btn-outline btn-sm" data-i18n="btn_copy_new" onclick="VocabUI.copyNewWords()">📋 Copy từ chưa thuộc</button>
+              <button class="btn-outline btn-sm" data-i18n="btn_sel_all" onclick="VocabUI.toggleSelectAllNew()">☑️ Chọn tất cả</button>
+              <button class="btn-primary btn-sm" data-i18n="btn_mark_sel" onclick="VocabUI.markSelectedNewAsKnown()">🟢 Đã chọn → Đã biết</button>
+              <button class="btn-ok btn-sm" data-i18n="btn_mark_all" onclick="VocabUI.markAllNewInTextAsKnown()">⚡ Tất cả → Đã biết</button>
+            </div>
+          </div>
+          <div id="newWordsGrid" class="word-grid"></div>
         </div>
-        <div class="progress-bar"><div id="coverageFill" class="progress-fill" style="width:0%;">0%</div></div>
-        <div id="coverageSummary" style="font-size:12px; margin-bottom:8px; font-weight:600;"></div>
-        <div id="unknownChipsBox" class="word-chips"></div>
+
+        <div style="margin-top:16px;">
+          <div class="form-row" style="justify-content:space-between;">
+            <strong id="ignWordsTitle">⚪ Từ chưa có trong kho (0):</strong>
+            <input type="text" id="filterIgnInput" data-i18n-ph="flt_unlisted_ph" placeholder="Lọc từ..." oninput="VocabUI.renderReadingLists()" style="padding:4px 8px; font-size:0.85rem;" />
+          </div>
+          <div class="mode-bar">
+            <span style="font-size:0.85rem; font-weight:700; color:var(--navy, #002D62);" data-i18n="lbl_click_mode">👆 Bấm vào từ để:</span>
+            <label><input type="radio" name="ignClickMode" value="extra_new" checked /> <span data-i18n="mode_ext_new">+ Ngoài danh sách (Chưa thuộc)</span></label>
+            <label><input type="radio" name="ignClickMode" value="extra_known" /> <span data-i18n="mode_ext_known">+ Ngoài danh sách (Đã biết)</span></label>
+            <label><input type="radio" name="ignClickMode" value="stop" /> <span data-i18n="mode_stop">🚫 Bỏ qua vĩnh viễn</span></label>
+          </div>
+          <div id="ignWordsGrid" class="word-grid"></div>
+        </div>
       </div>
     </div>
   </div>
 
   <script src="libs/pdf.min.js"></script>
   <script src="libs/mammoth.browser.min.js"></script>
-  <script src="drive-sync.js?v=4.0"></script>
+  <script src="drive-sync.js?v=4.1"></script>
 </body>
 </html>
