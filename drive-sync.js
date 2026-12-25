@@ -1,14 +1,27 @@
 /* =========================================================
-   ENGLISH PROGRAM - NHẠC TRƯỞNG & AUTO DRIVE SYNC (V2.2)
+   ENGLISH PROGRAM - XƯƠNG SỐNG HỆ THỐNG & MASTER SYNC (V3.0)
    ========================================================= */
+(function () {
+  const origDocAdd = document.addEventListener.bind(document);
+  document.addEventListener = function (type, fn, opts) {
+    if (type === 'DOMContentLoaded' && document.readyState !== 'loading') {
+      setTimeout(fn, 0);
+      return;
+    }
+    return origDocAdd(type, fn, opts);
+  };
+})();
+
 window.DriveSync = (function () {
-  const APP_VERSION = '2.2';
+  const APP_VERSION = '3.0';
+  const MASTER_FILE_NAME = 'English_Program_Master_DB.json';
   const CID_PART1 = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk';
   const CLIENT_ID = CID_PART1 + '.apps.googleusercontent.com';
   const API_ROOT = 'https://' + 'www.googleapis' + '.com';
   const SCOPES = API_ROOT + '/auth/drive.file';
   const GSI_URL = 'https://' + 'accounts.google' + '.com/gsi/client';
-  const STORE_KEY = 'ep_gdrive_auth_v22';
+  const STORE_KEY = 'ep_gdrive_auth_v30';
+  const MASTER_CACHE_KEY = 'ep_master_db_mirror_v30';
 
   let tokenClient = null;
   let accessToken = null;
@@ -26,17 +39,22 @@ window.DriveSync = (function () {
   }
 
   function saveAuthStore(patch) {
-    const cur = getAuthStore();
-    localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign(cur, patch)));
+    localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign(getAuthStore(), patch)));
   }
 
   function isTokenValid() {
     const st = getAuthStore();
-    if (st.token && st.exp && st.exp > Date.now()) {
-      accessToken = st.token;
-      return true;
-    }
+    if (st.token && st.exp && st.exp > Date.now()) { accessToken = st.token; return true; }
     return false;
+  }
+
+  function getMasterMirror() {
+    try { return JSON.parse(localStorage.getItem(MASTER_CACHE_KEY) || '{"modules":{}}'); }
+    catch (e) { return { modules: {} }; }
+  }
+
+  function saveMasterMirror(db) {
+    localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify(db));
   }
 
   async function fetchAndSaveUserEmail() {
@@ -46,9 +64,7 @@ window.DriveSync = (function () {
       const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
       if (res.ok) {
         const data = await res.json();
-        if (data.user && data.user.emailAddress) {
-          saveAuthStore({ email: data.user.emailAddress });
-        }
+        if (data.user && data.user.emailAddress) saveAuthStore({ email: data.user.emailAddress });
       }
     } catch (e) {}
   }
@@ -112,8 +128,8 @@ window.DriveSync = (function () {
     tokenClient.requestAccessToken({ prompt: st.email ? '' : 'consent', hint: st.email || undefined });
   }
 
-  async function findDriveFileId(fileName) {
-    const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
+  async function findMasterFileId() {
+    const q = encodeURIComponent(`name='${MASTER_FILE_NAME}' and trashed=false`);
     const url = `${API_ROOT}/drive/v3/files?q=${q}&fields=files(id,name)`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     if (res.status === 401) { accessToken = null; saveAuthStore({ token: '', exp: 0 }); throw new Error('401'); }
@@ -121,15 +137,15 @@ window.DriveSync = (function () {
     return (data.files && data.files.length > 0) ? data.files[0].id : null;
   }
 
-  async function downloadDriveJson(fileId) {
+  async function downloadJson(fileId) {
     const url = `${API_ROOT}/drive/v3/files/${fileId}?alt=media`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     return await res.json();
   }
 
-  async function uploadDriveJson(fileId, fileName, payloadObj) {
-    const metadata = { name: fileName, mimeType: 'application/json' };
-    const boundary = '-------english_program_sync_boundary';
+  async function uploadJson(fileId, payloadObj) {
+    const metadata = { name: MASTER_FILE_NAME, mimeType: 'application/json' };
+    const boundary = '-------english_program_master_sync';
     const body =
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
       `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(payloadObj)}\r\n` +
@@ -142,40 +158,52 @@ window.DriveSync = (function () {
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
       body
     });
-    if (!res.ok) throw new Error('Lỗi ghi dữ liệu Drive');
+    if (!res.ok) throw new Error('Lỗi ghi Master DB lên Drive');
   }
 
   async function syncNow(isInitialPull = false) {
     if (!accessToken || !activeConfig) return;
     try {
-      const { fileName, getLocalData, applyRemoteData } = activeConfig;
-      const localObj = getLocalData();
-      const localTs = Number(localObj.lastUpdated || 0);
-      const fileId = await findDriveFileId(fileName);
+      const modKey = activeConfig.moduleKey || activeConfig.fileName;
+      const localMod = activeConfig.getLocalData();
+      const localTs = Number(localMod.lastUpdated || 0);
+      const mirror = getMasterMirror();
+      const fileId = await findMasterFileId();
+      const remoteDb = fileId ? await downloadJson(fileId) : { version: APP_VERSION, modules: {} };
+      remoteDb.modules = remoteDb.modules || {};
 
-      if (!fileId) {
-        localObj.lastUpdated = localTs || Date.now();
-        await uploadDriveJson(null, fileName, localObj);
-        setStatus('✅ Đã lưu bản đầu lên Drive');
-        return;
-      }
+      Object.keys(mirror.modules || {}).forEach((k) => {
+        if (!remoteDb.modules[k] || Number(mirror.modules[k].lastUpdated || 0) > Number(remoteDb.modules[k].lastUpdated || 0)) {
+          remoteDb.modules[k] = mirror.modules[k];
+        }
+      });
 
-      const remoteObj = await downloadDriveJson(fileId);
-      const remoteTs = Number(remoteObj.lastUpdated || 0);
+      const remoteMod = remoteDb.modules[modKey];
+      const remoteTs = remoteMod ? Number(remoteMod.lastUpdated || 0) : 0;
+      let needUpload = !fileId;
 
       if (remoteTs > localTs) {
         if (!isInitialPull && localTs > 0) {
-          const ok = confirm('⚠️ PHÁT HIỆN BẢN MỚI HƠN TRÊN GOOGLE DRIVE!\n• [OK]: Tải bản mới từ Drive về máy này.\n• [Cancel]: Giữ bản trên máy này và ghi đè lên Drive.');
-          if (!ok) { localObj.lastUpdated = Date.now(); await uploadDriveJson(fileId, fileName, localObj); setStatus('✅ Đã cập nhật lên Drive'); return; }
+          const ok = confirm('⚠️ CÓ DỮ LIỆU MỚI HƠN TRÊN GOOGLE DRIVE!\n• [OK]: Tải bản mới từ Drive về máy này.\n• [Cancel]: Giữ bản trên máy này và ghi đè lên Drive.');
+          if (!ok) {
+            localMod.lastUpdated = Date.now();
+            remoteDb.modules[modKey] = localMod;
+            needUpload = true;
+          } else {
+            activeConfig.applyRemoteData(remoteMod);
+          }
+        } else {
+          activeConfig.applyRemoteData(remoteMod);
         }
-        applyRemoteData(remoteObj);
-        setStatus('✅ Đã tải bản mới từ Drive');
-      } else if (localTs > remoteTs) {
-        await uploadDriveJson(fileId, fileName, localObj);
-        setStatus('✅ Đã đồng bộ lên Drive');
-      } else {
-        setStatus('✅ Đã tự đồng bộ Drive');
+      } else if (localTs > remoteTs || (!remoteMod && localTs > 0)) {
+        localMod.lastUpdated = localTs || Date.now();
+        remoteDb.modules[modKey] = localMod;
+        needUpload = true;
       }
+
+      saveMasterMirror(remoteDb);
+      if (needUpload) await uploadJson(fileId, remoteDb);
+      setStatus('✅ Đã đồng bộ Master DB');
     } catch (err) {
       if (err.message === '401' && trySilentRefresh()) return;
       setStatus(err.message === '401' ? '☁️ Drive: Hết phiên, bấm nối lại' : '⚠️ Lỗi đồng bộ Drive');
@@ -183,10 +211,16 @@ window.DriveSync = (function () {
   }
 
   function scheduleAutoPush() {
+    if (activeConfig) {
+      const modKey = activeConfig.moduleKey || activeConfig.fileName;
+      const mirror = getMasterMirror();
+      mirror.modules[modKey] = activeConfig.getLocalData();
+      saveMasterMirror(mirror);
+    }
     if (!isTokenValid() && !trySilentRefresh()) return;
-    setStatus('⏳ Đang chờ lưu Drive...');
+    setStatus('⏳ Đang chờ lưu Master DB...');
     clearTimeout(autoPushTimer);
-    autoPushTimer = setTimeout(() => syncNow(false), 2500);
+    autoPushTimer = setTimeout(() => syncNow(false), 2000);
   }
 
   function loadModules(list) {
@@ -198,6 +232,17 @@ window.DriveSync = (function () {
       document.body.appendChild(s);
     })), Promise.resolve());
   }
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORE_KEY && activeConfig && isTokenValid()) syncNow(true);
+    if (e.key === MASTER_CACHE_KEY && activeConfig) {
+      const modKey = activeConfig.moduleKey || activeConfig.fileName;
+      const mirror = getMasterMirror();
+      const cached = mirror.modules[modKey];
+      const curTs = Number(activeConfig.getLocalData().lastUpdated || 0);
+      if (cached && Number(cached.lastUpdated || 0) > curTs) activeConfig.applyRemoteData(cached);
+    }
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && activeConfig) {
