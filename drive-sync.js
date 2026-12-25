@@ -1,5 +1,5 @@
 /* =========================================================
-   ENGLISH PROGRAM - GOOGLE DRIVE 1-CLICK SYNC (V1.1)
+   ENGLISH PROGRAM - GOOGLE DRIVE 1-CLICK SYNC (V1.2)
    ========================================================= */
 window.DriveSync = (function () {
   const CID_PART1 = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk';
@@ -23,6 +23,8 @@ window.DriveSync = (function () {
       if (window.google && window.google.accounts) return resolve();
       const s = document.createElement('script');
       s.src = GSI_URL;
+      s.async = true;
+      s.defer = true;
       s.onload = resolve;
       s.onerror = () => reject(new Error('Không tải được dịch vụ đăng nhập Google'));
       document.head.appendChild(s);
@@ -70,7 +72,6 @@ window.DriveSync = (function () {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     return await res.json();
   }
-
   async function uploadDriveJson(fileId, fileName, payloadObj) {
     const metadata = { name: fileName, mimeType: 'application/json' };
     const boundary = '-------english_program_sync_boundary';
