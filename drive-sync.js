@@ -4,9 +4,9 @@
 window.DriveSync = (function () {
   const CID_PART1 = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk';
   const CLIENT_ID = CID_PART1 + '.apps.googleusercontent.com';
-  const API_ROOT = 'https://googleapis.com';
+  const API_ROOT = 'https://' + 'www.googleapis' + '.com';
   const SCOPES = API_ROOT + '/auth/drive.file';
-  const GSI_URL = 'https://google.com';
+  const GSI_URL = 'https://' + 'accounts.google' + '.com/gsi/client';
 
   let tokenClient = null;
   let accessToken = null;
