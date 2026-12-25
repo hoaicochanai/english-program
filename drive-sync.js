@@ -1,14 +1,14 @@
 /* =========================================================
-   ENGLISH PROGRAM - NHẠC TRƯỞNG & AUTO DRIVE SYNC (V2.1)
+   ENGLISH PROGRAM - NHẠC TRƯỞNG & AUTO DRIVE SYNC (V2.2)
    ========================================================= */
 window.DriveSync = (function () {
-  const APP_VERSION = '2.1';
+  const APP_VERSION = '2.2';
   const CID_PART1 = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk';
   const CLIENT_ID = CID_PART1 + '.apps.googleusercontent.com';
   const API_ROOT = 'https://' + 'www.googleapis' + '.com';
   const SCOPES = API_ROOT + '/auth/drive.file';
   const GSI_URL = 'https://' + 'accounts.google' + '.com/gsi/client';
-  const TOKEN_KEY = 'ep_google_drive_session_v2';
+  const STORE_KEY = 'ep_gdrive_auth_v22';
 
   let tokenClient = null;
   let accessToken = null;
@@ -20,22 +20,37 @@ window.DriveSync = (function () {
     if (el) el.textContent = msg;
   }
 
-  function saveSession(token, expiresInSec) {
-    const exp = Date.now() + Math.max(60, (Number(expiresInSec) || 3500) - 120) * 1000;
-    localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp }));
+  function getAuthStore() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); }
+    catch (e) { return {}; }
   }
 
-  function loadSession() {
+  function saveAuthStore(patch) {
+    const cur = getAuthStore();
+    localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign(cur, patch)));
+  }
+
+  function isTokenValid() {
+    const st = getAuthStore();
+    if (st.token && st.exp && st.exp > Date.now()) {
+      accessToken = st.token;
+      return true;
+    }
+    return false;
+  }
+
+  async function fetchAndSaveUserEmail() {
+    if (!accessToken) return;
     try {
-      const raw = localStorage.getItem(TOKEN_KEY);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      return (data && data.token && data.exp > Date.now()) ? data.token : null;
-    } catch (e) { return null; }
-  }
-
-  function hasEverConnected() {
-    return !!localStorage.getItem(TOKEN_KEY);
+      const url = `${API_ROOT}/drive/v3/about?fields=user(emailAddress)`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user && data.user.emailAddress) {
+          saveAuthStore({ email: data.user.emailAddress });
+        }
+      }
+    } catch (e) {}
   }
 
   function loadGsiScript() {
@@ -46,16 +61,21 @@ window.DriveSync = (function () {
       s.async = true;
       s.defer = true;
       s.onload = resolve;
-      s.onerror = () => reject(new Error('Không tải được Google GIS'));
+      s.onerror = () => reject(new Error('GIS load error'));
       document.head.appendChild(s);
     });
   }
 
+  function trySilentRefresh() {
+    const st = getAuthStore();
+    if (!tokenClient || !st.email) return false;
+    tokenClient.requestAccessToken({ prompt: 'none', hint: st.email });
+    return true;
+  }
   async function init(cfg) {
     activeConfig = cfg;
-    const cachedToken = loadSession();
-    if (cachedToken) {
-      accessToken = cachedToken;
+    const valid = isTokenValid();
+    if (valid) {
       setStatus('🔄 Đang tự đồng bộ...');
       syncNow(true);
     } else {
@@ -69,32 +89,34 @@ window.DriveSync = (function () {
         scope: SCOPES,
         callback: async (resp) => {
           if (resp.error) {
-            setStatus('☁️ Drive: Chưa kết nối');
+            if (!isTokenValid()) setStatus('☁️ Drive: Chưa kết nối');
             return;
           }
           accessToken = resp.access_token;
-          saveSession(accessToken, resp.expires_in);
+          const exp = Date.now() + Math.max(60, (Number(resp.expires_in) || 3500) - 180) * 1000;
+          saveAuthStore({ token: accessToken, exp });
+          await fetchAndSaveUserEmail();
           setStatus('🔄 Đang đồng bộ...');
           await syncNow(true);
         }
       });
-      if (!cachedToken && hasEverConnected()) {
-        tokenClient.requestAccessToken({ prompt: '' });
-      }
+      if (!valid) trySilentRefresh();
     } catch (e) {
-      if (!cachedToken) setStatus('☁️ Drive: Offline');
+      if (!valid) setStatus('☁️ Drive: Offline');
     }
   }
+
   function connect() {
     if (!tokenClient) return alert('Đang khởi tạo kết nối Google, vui lòng thử lại sau 2 giây!');
-    tokenClient.requestAccessToken({ prompt: (accessToken || hasEverConnected()) ? '' : 'consent' });
+    const st = getAuthStore();
+    tokenClient.requestAccessToken({ prompt: st.email ? '' : 'consent', hint: st.email || undefined });
   }
 
   async function findDriveFileId(fileName) {
     const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
     const url = `${API_ROOT}/drive/v3/files?q=${q}&fields=files(id,name)`;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-    if (res.status === 401) { accessToken = null; localStorage.removeItem(TOKEN_KEY); throw new Error('401'); }
+    if (res.status === 401) { accessToken = null; saveAuthStore({ token: '', exp: 0 }); throw new Error('401'); }
     const data = await res.json();
     return (data.files && data.files.length > 0) ? data.files[0].id : null;
   }
@@ -155,12 +177,13 @@ window.DriveSync = (function () {
         setStatus('✅ Đã tự đồng bộ Drive');
       }
     } catch (err) {
-      setStatus(err.message === '401' ? '☁️ Drive: Hết phiên, bấm để nối lại' : '⚠️ Lỗi đồng bộ Drive');
+      if (err.message === '401' && trySilentRefresh()) return;
+      setStatus(err.message === '401' ? '☁️ Drive: Hết phiên, bấm nối lại' : '⚠️ Lỗi đồng bộ Drive');
     }
   }
 
   function scheduleAutoPush() {
-    if (!accessToken) return;
+    if (!isTokenValid() && !trySilentRefresh()) return;
     setStatus('⏳ Đang chờ lưu Drive...');
     clearTimeout(autoPushTimer);
     autoPushTimer = setTimeout(() => syncNow(false), 2500);
@@ -175,6 +198,13 @@ window.DriveSync = (function () {
       document.body.appendChild(s);
     })), Promise.resolve());
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && activeConfig) {
+      if (isTokenValid()) syncNow(true);
+      else trySilentRefresh();
+    }
+  });
 
   return { init, connect, syncNow, scheduleAutoPush, loadModules };
 })();
