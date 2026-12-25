@@ -1,5 +1,5 @@
 /* =========================================================
-   step-extra.js (V4.3.1 – THỐNG KÊ, GIÁO TRÌNH ETA, TIMELINE & ĐIỀU PHỐI)
+   step-extra.js (V4.3.2 – THỐNG KÊ, GIÁO TRÌNH ETA, TIMELINE & ĐIỀU PHỐI)
    ========================================================= */
 window.StepApp = (function () {
   const C = window.StepCore;
@@ -720,8 +720,7 @@ window.StepApp = (function () {
     },
     closeBulkModal: () => { document.getElementById('bulkModal').classList.add('hidden'); },
     submitBulkLessons: () => {
-      const rawVal = document.getElementById('bulkTextarea').value || '';
-      const lines = rawVal.split('\n').map(x => x.replace(/\r/g, '').trim()).filter(Boolean);
+      const lines = (document.getElementById('bulkTextarea').value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
       if (!lines.length) return alert(C.t('Vui lòng dán ít nhất 1 dòng tên bài học!', 'Paste at least 1 lesson title!'));
       const est = Number(document.getElementById('bulkEstRounds').value) || 3;
       const ph = document.getElementById('bulkPhaseSelect').value;
@@ -816,7 +815,7 @@ window.StepApp = (function () {
     moveSlot: (i, d) => { const a = appState.slots; [a[i], a[i + d]] = [a[i + d], a[i]]; saveState(false); renderAll(); },
     delSlot: (i) => { if (confirm(C.t('Xóa Slot này?', 'Delete slot?'))) { appState.slots.splice(i, 1); saveState(false); renderAll(); } },
     exportJSON: () => {
-      const stamp = EP.formatDateVN().replace(/\//g, '-');
+      const stamp = EP.formatDateVN().split('/').join('-');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 'V4.3', exportedAt: stamp, ...appState }, null, 2)], { type: 'application/json' }));
       a.download = `Step_Tracker_V4.3_${stamp}.json`;
