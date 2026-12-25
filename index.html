@@ -3,166 +3,155 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Program Hub - V4.2</title>
-  <link rel="stylesheet" href="style.css?v=4.2" />
+  <title>English Program Hub - V4.3</title>
+  <link rel="stylesheet" href="style.css?v=4.3" />
   <style>
     .hub-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 16px;
-      margin-top: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+      margin-top: 18px;
     }
     .hub-card {
-      background: var(--bg-page, #FFFFFF);
+      background: #FFFFFF;
       border: 1px solid var(--border-color, #B3B3B3);
-      border-top: 5px solid var(--navy, #002D62);
       border-radius: 10px;
-      padding: 18px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 12px;
-      box-shadow: 0 2px 6px rgba(0, 45, 98, 0.06);
+      gap: 14px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
     }
     .hub-card h2 {
-      font-size: 1.1rem;
+      margin: 0;
+      font-size: 18px;
       color: var(--navy, #002D62);
-      margin-bottom: 6px;
     }
     .hub-card p {
-      font-size: 0.88rem;
-      color: var(--text-sub, #1A1A1A);
-      line-height: 1.5;
+      margin: 0;
+      color: #1A1A1A;
+      font-size: 13.5px;
+      line-height: 1.55;
     }
-    .hub-badge {
+    .hub-tag {
       display: inline-block;
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 5px;
       background: var(--bg-input, #E6E6E6);
       color: var(--navy, #002D62);
-      border: 1px solid var(--border-color, #B3B3B3);
-      margin-bottom: 8px;
+      font-weight: 700;
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      width: fit-content;
     }
-    .hub-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 8px;
-    }
-    .hub-link-btn {
-      display: inline-block;
-      text-decoration: none;
+    .hub-btn {
+      display: block;
+      text-align: center;
       background: var(--navy, #002D62);
       color: #FFFFFF;
+      text-decoration: none;
       font-weight: 700;
-      font-size: 0.88rem;
-      padding: 9px 14px;
-      border-radius: 6px;
-      text-align: center;
-      flex: 1;
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 14px;
     }
-    .hub-link-btn:hover {
-      background: #001f44;
+    .hub-btn:hover {
+      opacity: 0.92;
     }
-    .hidden { display: none !important; }
   </style>
 </head>
-<body>
+<body data-module="home">
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>🎓 ENGLISH PROGRAM HUB V4.2</h1>
+      <h1>🎓 ENGLISH PROGRAM HUB V4.3</h1>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
       <button class="btn-header btn-sm" onclick="DriveSync.connect()">☁️ Đồng bộ Google Drive</button>
-      <button class="btn-header btn-sm" onclick="document.getElementById('hubGuide').classList.toggle('hidden')">📖 Hướng dẫn sử dụng</button>
+      <button class="btn-header btn-sm" onclick="toggleHomeGuide()">📖 Hướng dẫn sử dụng</button>
       <button class="btn-header btn-sm" onclick="exportMasterDB()">⬇️ Export Master DB (.json)</button>
-      <button class="btn-ok btn-sm" onclick="document.getElementById('importMasterFile').click()">⬆️ Import Master DB (.json)</button>
-      <input type="file" id="importMasterFile" accept=".json" class="hidden" onchange="importMasterDB(event)" />
+      <button class="btn-ok btn-sm" onclick="document.getElementById('impMasterFile').click()">⬆️ Import Master DB (.json)</button>
+      <input type="file" id="impMasterFile" accept=".json" style="display:none;" onchange="importMasterDB(event)" />
     </div>
   </header>
 
   <div class="container">
-    <div class="guide-box hidden" id="hubGuide">
+    <div id="homeGuideBox" class="guide-box" style="display:none;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <strong>📖 Hướng Dẫn Hệ Thống Hợp Nhất English Program V4.2</strong>
-        <button class="btn-outline btn-sm" onclick="document.getElementById('hubGuide').classList.add('hidden')">✖ Đóng</button>
+        <h3>📖 Hướng dẫn sử dụng & Đồng bộ English Program Hub V4.3</h3>
+        <button class="btn-outline btn-sm" onclick="toggleHomeGuide()">✖ Đóng</button>
       </div>
-      <ul style="padding-left:18px; line-height:1.6;">
-        <li><strong>Cơ sở dữ liệu hợp nhất (Master DB):</strong> Toàn bộ dữ liệu của 3 công cụ được lưu chung trong <code>English_Program_Master_DB.json</code> và tự động đồng bộ 1 chạm lên Google Drive.</li>
-        <li><strong>Phiên bản V4.2 mới nhất:</strong> Nâng cấp <strong>Trợ Lý Ôn Tập Thông Minh (Review Tracker)</strong> với lịch ôn linh hoạt theo từng giáo trình (Cuối tuần T7/CN hoặc Trong tuần 1–7 ngày / Full tuần) và giao diện song ngữ Việt/Anh.</li>
-        <li><strong>Sao lưu an toàn:</strong> Bạn có thể dùng nút <strong>⬇️ Export Master DB (.json)</strong> ngay tại trang chủ để sao lưu toàn bộ dữ liệu của cả 3 phân hệ chỉ trong 1 file duy nhất.</li>
+      <ul>
+        <li><b>1. Cơ sở dữ liệu hợp nhất (Master DB):</b> Cả 3 công cụ dùng chung một kho dữ liệu <code>English_Program_Master_DB.json</code> trên Google Drive và trình duyệt Microsoft Edge.</li>
+        <li><b>2. Đồng bộ 1 chạm:</b> Bấm <b>☁️ Đồng bộ Google Drive</b> 1 lần duy nhất; hệ thống tự động lưu phiên đăng nhập và đồng bộ ngầm khi chuyển qua lại giữa các công cụ.</li>
+        <li><b>3. Sao lưu thủ công (.json):</b> Dùng nút <b>Export / Import Master DB (.json)</b> để tải bản sao lưu toàn bộ 3 công cụ về máy tính bất cứ lúc nào.</li>
       </ul>
     </div>
 
     <div class="hub-grid">
       <div class="hub-card">
-        <div>
-          <span class="hub-badge">V4.0 • Quản lý Thời gian & Bài học</span>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <span class="hub-tag">V4.3 · Quản Lý Thời Gian &amp; Bài Học</span>
           <h2>⏱️ Step Tracker (Tiến Độ Học Tập)</h2>
-          <p>Theo dõi thời lượng học theo Block 30 phút (5/6 thời gian thực học), mục tiêu 15h/tuần, lộ trình 16 tuần + 6 tuần khởi động và tiến độ từng video bài giảng.</p>
+          <p>Theo dõi thời lượng học theo Block 30 phút (5/6 thời gian thực học), chuyển nhánh học linh hoạt (Original ⇄ Flow ⇄ Power), đồng hồ Pomodoro 25p, thống kê tháng &amp; nhật ký hành trình tự động.</p>
         </div>
-        <div class="hub-actions">
-          <a class="hub-link-btn" href="step.html?v=4.2">🚀 Mở Step Tracker</a>
-        </div>
+        <a class="hub-btn" href="step.html?v=4.3">🚀 Mở Step Tracker V4.3</a>
       </div>
 
       <div class="hub-card">
-        <div>
-          <span class="hub-badge">V4.2 • Mới Nâng Cấp Siêu Việt</span>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <span class="hub-tag">V4.2 · Trợ Lý Ôn Tập Thông Minh</span>
           <h2>🗓️ Review Tracker (Trợ Lý Ôn Tập)</h2>
-          <p>Xếp lịch ôn thông minh chung suất theo nhóm giáo trình. Tự do chọn <strong>Cuối tuần (T7 / CN / Cả 2)</strong> hoặc <strong>Trong tuần (1 → 7 ngày / Full tuần)</strong>, hỗ trợ song ngữ Việt–Anh.</p>
+          <p>Xếp lịch ôn thông minh chung suất theo nhóm giáo trình. Tự do chọn <b>Cuối tuần (T7 / CN / Cả 2)</b> hoặc <b>Trong tuần (1 → 7 ngày / Full tuần)</b>, hỗ trợ song ngữ Việt–Anh.</p>
         </div>
-        <div class="hub-actions">
-          <a class="hub-link-btn" href="review.html?v=4.2">🚀 Mở Review Tracker V4.2</a>
-        </div>
+        <a class="hub-btn" href="review.html?v=4.3">🚀 Mở Review Tracker V4.2</a>
       </div>
 
       <div class="hub-card">
-        <div>
-          <span class="hub-badge">V4.1 • Phân Tích 95/5 Oxford</span>
-          <h2>📚 95/5 Vocab Tracker (Từ Vựng)</h2>
-          <p>Phân tích tỷ lệ phủ từ vựng ≥90% từ file TXT, PDF, DOCX; tách từ gốc (lemmatization), quản lý Kho từ cốt lõi & Kho từ bỏ qua, hỗ trợ song ngữ Việt–Anh.</p>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <span class="hub-tag">V4.1 · Phân Tích 95/5 Oxford</span>
+          <h2>📖 95/5 Vocab Tracker (Từ Vựng)</h2>
+          <p>Phân tích tỷ lệ phủ từ vựng ≥90% từ file TXT, PDF, DOCX; tách từ gốc (lemmatization), quản lý Kho từ cốt lõi &amp; Kho từ bỏ qua, hỗ trợ song ngữ Việt–Anh.</p>
         </div>
-        <div class="hub-actions">
-          <a class="hub-link-btn" href="vocab.html?v=4.2">🚀 Mở 95/5 Vocab Tracker</a>
-        </div>
+        <a class="hub-btn" href="vocab.html?v=4.3">🚀 Mở 95/5 Vocab Tracker</a>
       </div>
     </div>
   </div>
 
-  <script src="drive-sync.js?v=4.2"></script>
+  <script src="drive-sync.js?v=4.3"></script>
   <script>
+    function toggleHomeGuide() {
+      const el = document.getElementById('homeGuideBox');
+      if (el) el.style.display = el.style.display === 'block' ? 'none' : 'block';
+    }
     function exportMasterDB() {
-      const db = EP.getMasterDB();
+      const db = EP.loadMasterDB();
       const stamp = EP.formatDateVN().replace(/\//g, '-');
-      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `English_Program_Master_DB_V4.2_${stamp}.json`;
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
+      a.download = `English_Program_Master_DB_${stamp}.json`;
       a.click();
     }
-
-    function importMasterDB(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (e) {
+    function importMasterDB(e) {
+      const f = e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = ev => {
         try {
-          const parsed = JSON.parse(e.target.result);
-          if (!parsed || typeof parsed.modules !== 'object') {
-            throw new Error('Không đúng chuẩn Master DB');
+          const parsed = JSON.parse(ev.target.result);
+          if (parsed && parsed.modules && typeof parsed.modules === 'object') {
+            EP.saveMasterDB(parsed);
+            if (window.DriveSync) DriveSync.syncNow();
+            alert('✅ Nhập Master DB thành công!');
+          } else {
+            alert('❌ File JSON không đúng cấu trúc Master DB!');
           }
-          EP.saveMasterDB(parsed, false);
-          alert('✅ Đã khôi phục toàn bộ Master DB V4.2 thành công!');
         } catch (err) {
-          alert('❌ File JSON không đúng định dạng English_Program_Master_DB!');
+          alert('❌ File JSON không hợp lệ!');
         }
-        event.target.value = '';
+        e.target.value = '';
       };
-      reader.readAsText(file);
+      r.readAsText(f);
     }
   </script>
 </body>
