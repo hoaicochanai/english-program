@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Step Tracker V2.0 – Lộ Trình 200 Giờ & Chấm Block</title>
-  <link rel="stylesheet" href="style.css?v=1.0" />
+  <title>English Step Tracker V2.1 – Lộ Trình 200 Giờ & Chấm Block</title>
+  <link rel="stylesheet" href="style.css?v=2.1" />
   <style>
     .block-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .blk { width: 32px; height: 32px; border: 1px solid var(--border-color); border-radius: 5px; background: var(--bg-input); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
@@ -19,7 +19,7 @@
 <body>
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>⏱️ ENGLISH STEP TRACKER V2.0</h1>
+      <h1>⏱️ ENGLISH STEP TRACKER V2.1</h1>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
@@ -34,12 +34,12 @@
 
   <div class="container">
     <div id="guidePanel" class="guide-box">
-      <h3>📖 Hướng dẫn sử dụng Lộ Trình Step Tracker V2.0</h3>
+      <h3>📖 Hướng dẫn sử dụng Lộ Trình Step Tracker V2.1</h3>
       <ul>
         <li><b>1. Quy tắc tính giờ thực học (5/6):</b> Mỗi 1 Block dài 30 phút (gồm 25 phút học tập trung + 5 phút nghỉ giải lao), hệ thống tự tính thành <b>25 phút thực học (5/6 giờ)</b> để phản ánh đúng thời lượng tiếp thu thực tế.</li>
         <li><b>2. Chấm Block hàng ngày:</b> Bấm trực tiếp vào các ô số <b>1 → 11</b> ở từng ngày để đánh dấu hoàn thành Block. Nhập tên bài học (Flow, Coach Chad, Mini-Story...) vào ô ghi chú của ngày đó.</li>
         <li><b>3. Cột mốc kiểm tra 200 giờ:</b> Thanh tiến độ tự động cộng dồn tổng giờ thực học hướng tới mốc <b>200 giờ</b> làm bài kiểm tra đánh giá trình độ.</li>
-        <li><b>4. Đồng bộ Google Drive & Sao lưu:</b> Bấm <b>☁️ Đồng bộ Google Drive</b> để tự động lưu và đồng bộ tiến độ qua lại giữa các máy tính.</li>
+        <li><b>4. Đồng bộ tự động 1 chạm:</b> Chỉ cần đăng nhập Google Drive 1 lần duy nhất, hệ thống tự lưu phiên và đồng bộ ngầm mỗi khi mở lại trang hoặc chuyển tab.</li>
       </ul>
     </div>
 
@@ -79,9 +79,7 @@
     </div>
   </div>
 
-  <script src="drive-sync.js?v=1.2"></script>
-  <script src="step-core.js?v=2.0"></script>
-  <script src="step-main.js?v=2.0"></script>
-  <script src="step-extra.js?v=2.0"></script>
+  <script src="drive-sync.js?v=2.1"></script>
+  <script>DriveSync.loadModules(['step-core.js', 'step-main.js', 'step-extra.js']);</script>
 </body>
 </html>
