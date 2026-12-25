@@ -3,91 +3,83 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Step Tracker V2.0 – Quản Lý Giờ Học & Lộ Trình</title>
+  <title>English Step Tracker V2.0 – Lộ Trình 200 Giờ & Chấm Block</title>
   <link rel="stylesheet" href="style.css?v=1.0" />
   <style>
-    .audit-pill { background: #16a34a; color: #FFFFFF; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600; }
-    .audit-pill.warn { background: #dc2626; }
-    .nav-tabs { display: flex; gap: 6px; background: var(--bg-input); padding: 8px 16px; border-bottom: 1px solid var(--border-color); flex-wrap: wrap; }
-    .nav-btn { border: 1px solid var(--border-color); background: #FFFFFF; color: var(--navy); padding: 6px 13px; border-radius: 6px; cursor: pointer; font-weight: 600; }
-    .nav-btn.active { background: var(--navy); color: #FFFFFF; border-color: var(--navy); }
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; }
-    .banner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 12px; }
-    .active-card { background: #FFFFFF; border: 1px solid var(--border-color); border-left: 4px solid var(--navy); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-    .prog-link { color: var(--navy); font-weight: 700; cursor: pointer; text-decoration: underline; font-size: 12px; }
-    .progress-track { width: 100%; height: 7px; background: var(--bg-input); border-radius: 4px; overflow: hidden; }
-    .progress-fill { height: 100%; background: var(--navy); transition: 0.3s; }
-    .kpi-sub { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
-    .badge { padding: 2px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; display: inline-block; }
-    .st-Good { background: #dcfce7; color: #166534; }
-    .st-Bad { background: #fee2e2; color: #991b1b; }
-    .st-Inprocess { background: #fef9c3; color: #854d0e; }
-    .st-Ignore { background: #E6E6E6; color: #4B5563; }
-    .cell-slot { cursor: pointer; user-select: none; min-width: 74px; font-weight: 600; text-align: center; }
-    .today-row { outline: 2px solid #f97316; background: #fff7ed !important; }
-    .today-empty { background: #fef08a; }
-    .chart-bars { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding-top: 20px; border-bottom: 1px solid var(--border-color); }
-    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-    .bar-fill { width: 70%; max-width: 34px; background: var(--navy); border-radius: 4px 4px 0 0; }
-    .bar-fill.hit { background: #16a34a; }
-    .bar-val { font-size: 10px; font-weight: 700; margin-bottom: 2px; }
-    .bar-lbl { font-size: 10px; color: var(--text-sub); margin-top: 4px; }
-    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; background: var(--bg-input); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); }
+    .block-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .blk { width: 32px; height: 32px; border: 1px solid var(--border-color); border-radius: 5px; background: var(--bg-input); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+    .blk.done { background: var(--navy); color: #FFFFFF; border-color: var(--navy); }
+    .day-row { border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; margin-bottom: 8px; background: #FFFFFF; }
+    .day-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+    .toolbar-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .milestone-bar { width: 100%; height: 22px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; margin-top: 6px; }
+    .milestone-fill { height: 100%; background: var(--navy); color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; transition: width 0.3s; }
   </style>
 </head>
 <body>
   <header class="app-header">
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>📘 ENGLISH STEP TRACKER V2.0</h1>
-      <span id="auditBadge" class="audit-pill">✓ Dữ liệu đồng bộ 100%</span>
+      <h1>⏱️ ENGLISH STEP TRACKER V2.0</h1>
       <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
     </div>
     <div class="header-actions">
       <button class="btn-header btn-sm" onclick="DriveSync.connect()">☁️ Đồng bộ Google Drive</button>
       <button class="btn-header btn-sm" onclick="toggleGuide()">📖 Hướng dẫn sử dụng</button>
-      <span style="font-size:12px;">📅 Xem tại ngày:</span>
-      <input type="date" id="asOfDateInput" onchange="changeAsOfDate(this.value)" style="padding:3px 6px; font-size:12px;" />
-      <button class="btn-header btn-sm" onclick="resetAsOfDate()">Hôm nay</button>
-      <button class="btn-header btn-sm" id="btnUndo" onclick="undoLastAction()" disabled>↩️ Hoàn tác</button>
-      <button class="btn-header btn-sm" onclick="exportJSON()">⬇️ Xuất JSON</button>
-      <button class="btn-ok btn-sm" onclick="document.getElementById('impFile').click()">⬆️ Nhập JSON</button>
-      <input type="file" id="impFile" accept=".json" style="display:none" onchange="importJSON(event)" />
-      <button class="btn-danger btn-sm" onclick="resetBlankTemplate()">🔄 Làm trắng Template</button>
+      <button class="btn-header btn-sm" onclick="exportStepJSON()">⬇️ Xuất JSON</button>
+      <button class="btn-ok btn-sm" onclick="document.getElementById('impStepFile').click()">⬆️ Nhập JSON</button>
+      <input type="file" id="impStepFile" accept=".json" style="display:none" onchange="importStepJSON(event)" />
+      <button class="btn-danger btn-sm" onclick="resetStepTemplate()">🔄 Làm trắng Template</button>
     </div>
   </header>
 
-  <div class="container" style="padding-bottom:0;">
+  <div class="container">
     <div id="guidePanel" class="guide-box">
-      <h3>📖 Hướng dẫn sử dụng & Đồng bộ hệ thống English Step Tracker V2.0</h3>
+      <h3>📖 Hướng dẫn sử dụng Lộ Trình Step Tracker V2.0</h3>
       <ul>
-        <li><b>1. Đồng bộ đa máy tính (Google Drive):</b> Bấm <b>☁️ Đồng bộ Google Drive</b> để tự động lưu và kéo tiến độ mới nhất qua lại giữa 2–3 máy tính (tự kiểm tra <code>lastUpdated</code> chống ghi đè ngược).</li>
-        <li><b>2. Ghi nhận giờ học (Weekly Log):</b> Click trực tiếp vào từng ô Slot (hoặc rê chuột và bấm phím tắt <b>1</b>: Good, <b>2</b>: Inprocess, <b>3</b>: Bad, <b>4</b>: Ignore, <b>0</b>: Xóa).</li>
-        <li><b>3. Quản lý Giáo trình & Giai đoạn:</b> Theo dõi tiến độ từng khóa (Pronunciation, Effortless, Coach Chad...) và bấm <b>Xong & Sang bài kế</b> ngay trên Dashboard.</li>
-        <li><b>4. Sao lưu & Chia sẻ cộng đồng (.json):</b> Bấm <b>Xuất JSON</b> để tải file dự phòng, hoặc bấm <b>Làm trắng Template</b> để tạo bản trống chia sẻ cho người khác.</li>
+        <li><b>1. Quy tắc tính giờ thực học (5/6):</b> Mỗi 1 Block dài 30 phút (gồm 25 phút học tập trung + 5 phút nghỉ giải lao), hệ thống tự tính thành <b>25 phút thực học (5/6 giờ)</b> để phản ánh đúng thời lượng tiếp thu thực tế.</li>
+        <li><b>2. Chấm Block hàng ngày:</b> Bấm trực tiếp vào các ô số <b>1 → 11</b> ở từng ngày để đánh dấu hoàn thành Block. Nhập tên bài học (Flow, Coach Chad, Mini-Story...) vào ô ghi chú của ngày đó.</li>
+        <li><b>3. Cột mốc kiểm tra 200 giờ:</b> Thanh tiến độ tự động cộng dồn tổng giờ thực học hướng tới mốc <b>200 giờ</b> làm bài kiểm tra đánh giá trình độ.</li>
+        <li><b>4. Đồng bộ Google Drive & Sao lưu:</b> Bấm <b>☁️ Đồng bộ Google Drive</b> để tự động lưu và đồng bộ tiến độ qua lại giữa các máy tính.</li>
       </ul>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Tổng Block đã hoàn thành</div>
+        <div class="kpi-val" id="kpiTotalBlocks">0 block</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tổng giờ thực học (25p/block)</div>
+        <div class="kpi-val" id="kpiNetHours" style="color:var(--navy);">0.0 giờ</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tiến độ mốc kiểm tra 200 giờ</div>
+        <div class="kpi-val" id="kpiMilestonePct" style="color:#16a34a;">0%</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>🎯 Thanh Tiến Độ Chinh Phục 200 Giờ Thực Học</h2>
+        <span id="milestoneText" style="font-size:12px; font-weight:700; color:var(--navy);">0.0 / 200 giờ</span>
+      </div>
+      <div class="milestone-bar"><div id="milestoneFill" class="milestone-fill" style="width:0%;">0%</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>📅 Nhật Ký Chấm Block Hàng Ngày</h2>
+        <div class="toolbar-row">
+          <input type="date" id="newDayDate" />
+          <button class="btn-primary btn-sm" onclick="addStudyDay()">➕ Thêm ngày học</button>
+          <button class="btn-outline btn-sm" onclick="generateWeekDays()">📆 Tạo nhanh 7 ngày</button>
+        </div>
+      </div>
+      <div id="daysListBox"></div>
     </div>
   </div>
 
-  <div class="nav-tabs">
-    <button class="nav-btn active" onclick="switchTab('dash', this)">📊 Dashboard & Mốc 200h</button>
-    <button class="nav-btn" onclick="switchTab('log', this)">📅 Weekly Log</button>
-    <button class="nav-btn" onclick="switchTab('stats', this)">📈 Thống Kê Chương Trình</button>
-    <button class="nav-btn" onclick="switchTab('lessons', this)">📚 Giáo Trình & Giai Đoạn</button>
-    <button class="nav-btn" onclick="switchTab('timeline', this)">🚩 Dòng Thời Gian (Timeline)</button>
-    <button class="nav-btn" onclick="switchTab('settings', this)">⚙️ Cài Đặt & Slots</button>
-  </div>
-
-  <div class="container">
-    <div id="tab-dash" class="tab-pane active"></div>
-    <div id="tab-log" class="tab-pane"></div>
-    <div id="tab-stats" class="tab-pane"></div>
-    <div id="tab-lessons" class="tab-pane"></div>
-    <div id="tab-timeline" class="tab-pane"></div>
-    <div id="tab-settings" class="tab-pane"></div>
-  </div>
-
-  <script src="drive-sync.js?v=1.1"></script>
+  <script src="drive-sync.js?v=1.2"></script>
   <script src="step-core.js?v=2.0"></script>
   <script src="step-main.js?v=2.0"></script>
   <script src="step-extra.js?v=2.0"></script>
