@@ -1,11 +1,10 @@
 /* ==========================================================================
-   REVIEW TRACKER V5 - SPACED REPETITION & SMART LOAD BALANCING ENGINE
-   - Separates Daily Review Dispatcher (with Any-Date Inspector) & Deck Overview
-   - Deck Filter Pills
-   - Option 4A: Daily Review Cap + Smart Load Balancing
-   - Idea 4: Overdue Catch-Up Queue with 1-click Reschedule from Today
-   - Symmetric CRUD (Add / Edit / Delete 2-step confirm / Move Up-Down)
-   - Session Audit Undo Stack (named actions, up to 25 steps)
+   REVIEW TRACKER V5.2 - SPACED REPETITION & HIERARCHICAL MULTI-DECK ENGINE
+   - Preserves 100% V5 SM-2 engine, Daily Dispatcher, Overdue Queue & Undo
+   - Upgrades Khối 1: Parent -> Child decks, Multi-deck checkboxes, custom
+     active decks/day, max lessons/deck/day, daily cap & target rounds/lesson
+   - Remembers last selected deck when adding new review items
+   - Strict real-calendar DD/MM/YYYY date validation
    ========================================================================== */
 
 (function () {
@@ -13,19 +12,25 @@
 
   const MAX_UNDO = 25;
   let undoStack = [];
-  let selectedDeckId = 'all';
   let inspectedDateISO = EP_Core.todayISO();
 
   /* ========================================================================
-     1. DEFAULT BLANK TEMPLATE & DATA NORMALIZATION
+     1. DEFAULT TEMPLATE, NORMALIZATION & AUTO-MIGRATION (V5.0 -> V5.2)
      ======================================================================== */
   function createDefaultReviewState() {
     return {
       settings: {
-        dailyCap: 4
+        maxActiveDecks: 3,
+        maxPerDeckPerDay: 2,
+        dailyCap: 4,
+        targetRounds: 5,
+        lastSelectedDeckId: 'deck_default'
       },
+      parentDecks: [
+        { id: 'pdeck_general', name: 'General English' }
+      ],
       decks: [
-        { id: 'deck_default', name: 'General English' }
+        { id: 'deck_default', parentId: 'pdeck_general', name: 'General Course', selected: true }
       ],
       items: []
     };
@@ -38,19 +43,35 @@
       EP_Core.saveMasterDB(db, true);
     }
     const st = db.review;
-    if (!st.settings || typeof st.settings !== 'object') st.settings = { dailyCap: 4 };
-    if (!Number.isFinite(Number(st.settings.dailyCap)) || Number(st.settings.dailyCap) < 1) {
-      st.settings.dailyCap = 4;
+    if (!st.settings || typeof st.settings !== 'object') st.settings = {};
+    st.settings.maxActiveDecks = Math.max(1, Number(st.settings.maxActiveDecks || 3));
+    st.settings.maxPerDeckPerDay = Math.max(1, Number(st.settings.maxPerDeckPerDay || 2));
+    st.settings.dailyCap = Math.max(1, Number(st.settings.dailyCap || 4));
+    st.settings.targetRounds = Math.max(1, Number(st.settings.targetRounds || 5));
+
+    if (!Array.isArray(st.parentDecks) || st.parentDecks.length === 0) {
+      st.parentDecks = [{ id: 'pdeck_general', name: 'General English' }];
     }
     if (!Array.isArray(st.decks) || st.decks.length === 0) {
-      st.decks = [{ id: 'deck_default', name: 'General English' }];
+      st.decks = [{ id: 'deck_default', parentId: st.parentDecks[0].id, name: 'General Course', selected: true }];
+    }
+    const defaultParentId = st.parentDecks[0].id;
+    st.decks.forEach((d) => {
+      if (!d.parentId || !st.parentDecks.some((p) => p.id === d.parentId)) {
+        d.parentId = defaultParentId;
+      }
+      if (d.selected === undefined) d.selected = true;
+    });
+
+    if (!st.settings.lastSelectedDeckId || !st.decks.some((d) => d.id === st.settings.lastSelectedDeckId)) {
+      st.settings.lastSelectedDeckId = st.decks[0].id;
     }
     if (!Array.isArray(st.items)) st.items = [];
 
-    // Normalize legacy date formats to strict local YYYY-MM-DD
+    const targetRounds = st.settings.targetRounds;
     st.items.forEach((it) => {
       if (!it.id) it.id = 'rev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      if (!it.deckId) it.deckId = st.decks[0].id;
+      if (!it.deckId || !st.decks.some((d) => d.id === it.deckId)) it.deckId = st.decks[0].id;
       if (it.nextReview) {
         const parsed = EP_Core.parseVNDateToISO(it.nextReview) || it.nextReview.slice(0, 10);
         it.nextReview = parsed;
@@ -60,6 +81,7 @@
       it.rep = Number(it.rep || 0);
       it.interval = Number(it.interval || 1);
       it.ef = Number(it.ef || 2.5);
+      it.completed = Boolean(it.completed || it.rep >= targetRounds);
     });
 
     return st;
@@ -105,16 +127,26 @@
   }
 
   /* ========================================================================
-     2. OPTION 4A: SMART LOAD BALANCING & SM-2 SCHEDULER
+     2. MULTI-CONSTRAINT SMART LOAD BALANCING & SM-2 SCHEDULER
      ======================================================================== */
-  function countItemsOnDate(items, targetISO, excludeItemId) {
-    return items.filter((it) => !it.completed && it.id !== excludeItemId && it.nextReview === targetISO).length;
+  function canFitOnDate(st, targetISO, deckId, excludeItemId) {
+    const dayItems = st.items.filter((it) => !it.completed && it.id !== excludeItemId && it.nextReview === targetISO);
+    if (dayItems.length >= Number(st.settings.dailyCap || 4)) return false;
+
+    const deckCount = dayItems.filter((it) => it.deckId === deckId).length;
+    if (deckCount >= Number(st.settings.maxPerDeckPerDay || 2)) return false;
+
+    const distinctDecks = new Set(dayItems.map((it) => it.deckId));
+    if (!distinctDecks.has(deckId) && distinctDecks.size >= Number(st.settings.maxActiveDecks || 3)) {
+      return false;
+    }
+    return true;
   }
 
-  function findBalancedDate(items, preferredISO, dailyCap, excludeItemId) {
+  function findBalancedDate(st, preferredISO, deckId, excludeItemId) {
     let candidate = preferredISO;
-    for (let i = 0; i < 90; i++) {
-      if (countItemsOnDate(items, candidate, excludeItemId) < dailyCap) {
+    for (let i = 0; i < 120; i++) {
+      if (canFitOnDate(st, candidate, deckId, excludeItemId)) {
         return candidate;
       }
       candidate = EP_Core.addDaysISO(candidate, 1);
@@ -123,7 +155,6 @@
   }
 
   function computeNextSM2(item, quality) {
-    // quality: 4 = Easy/Good, 3 = Hard, 1 = Forgot (Reset)
     let rep = Number(item.rep || 0);
     let interval = Number(item.interval || 1);
     let ef = Number(item.ef || 2.5);
@@ -152,13 +183,22 @@
     const item = st.items[idx];
     const nextStats = computeNextSM2(item, quality);
     const baseDate = EP_Core.todayISO();
-    const rawNextISO = EP_Core.addDaysISO(baseDate, nextStats.interval);
-    const balancedISO = findBalancedDate(st.items, rawNextISO, st.settings.dailyCap, item.id);
+    const targetRounds = Number(st.settings.targetRounds || 5);
 
     item.rep = nextStats.rep;
     item.interval = nextStats.interval;
     item.ef = nextStats.ef;
     item.lastReviewed = baseDate;
+
+    if (item.rep >= targetRounds && quality >= 3) {
+      item.completed = true;
+      commitReviewState(st, `Hoàn tất chu kỳ "${item.title}" (${item.rep}/${targetRounds} vòng)`);
+      EP_Core.showToast(`🏆 Chúc mừng! Bài "${item.title}" đã đạt ${item.rep}/${targetRounds} vòng mục tiêu!`);
+      return;
+    }
+
+    const rawNextISO = EP_Core.addDaysISO(baseDate, nextStats.interval);
+    const balancedISO = findBalancedDate(st, rawNextISO, item.deckId, item.id);
     item.nextReview = balancedISO;
 
     const qLabel = quality === 4 ? 'Nhớ tốt' : (quality === 3 ? 'Hơi khó' : 'Quên - ôn lại');
@@ -173,10 +213,9 @@
     if (dayItems.length <= cap) return;
 
     const overflow = dayItems.slice(cap);
-    let nextDay = EP_Core.addDaysISO(inspectedDateISO, 1);
+    const nextDay = EP_Core.addDaysISO(inspectedDateISO, 1);
     overflow.forEach((it) => {
-      const target = findBalancedDate(st.items, nextDay, cap, it.id);
-      it.nextReview = target;
+      it.nextReview = findBalancedDate(st, nextDay, it.deckId, it.id);
     });
 
     commitReviewState(st, `Dời ${overflow.length} bài quá tải ngày ${EP_Core.formatVNDate(inspectedDateISO)}`);
@@ -186,12 +225,12 @@
   function rescheduleAllOverdue() {
     const st = getReviewState();
     const today = EP_Core.todayISO();
-    const cap = Number(st.settings.dailyCap || 4);
-    const overdueItems = st.items.filter((it) => !it.completed && it.nextReview < today);
+    const selectedSet = getSelectedDeckSet(st);
+    const overdueItems = st.items.filter((it) => !it.completed && selectedSet.has(it.deckId) && it.nextReview < today);
     if (!overdueItems.length) return;
 
     overdueItems.forEach((it) => {
-      it.nextReview = findBalancedDate(st.items, today, cap, it.id);
+      it.nextReview = findBalancedDate(st, today, it.deckId, it.id);
     });
 
     commitReviewState(st, `Lên lịch lại ${overdueItems.length} bài quá hạn`);
@@ -199,33 +238,54 @@
   }
 
   /* ========================================================================
-     3. RENDERING SECTIONS
+     3. RENDERING SECTIONS (HIERARCHICAL PARENT -> CHILD MULTI-SELECT)
      ======================================================================== */
-  function getDeckName(st, deckId) {
+  function getSelectedDeckSet(st) {
+    return new Set(st.decks.filter((d) => d.selected).map((d) => d.id));
+  }
+
+  function getDeckFullLabel(st, deckId) {
     const d = st.decks.find((x) => x.id === deckId);
-    return d ? d.name : 'General';
+    if (!d) return 'General';
+    const p = st.parentDecks.find((x) => x.id === d.parentId);
+    return p ? `${p.name} ➔ ${d.name}` : d.name;
   }
 
   function renderDeckFilterBar(st) {
     const bar = document.getElementById('rev-deck-filter-bar');
     if (!bar) return;
-    if (selectedDeckId !== 'all' && !st.decks.some((d) => d.id === selectedDeckId)) {
-      selectedDeckId = 'all';
-    }
 
-    const totalAll = st.items.length;
-    let html = `<button type="button" class="pill-btn ${selectedDeckId === 'all' ? 'active' : ''}" data-deck="all">📚 Tất cả các bộ (${totalAll})</button>`;
+    bar.innerHTML = st.parentDecks.map((parent) => {
+      const children = st.decks.filter((d) => d.parentId === parent.id);
+      if (!children.length) return '';
 
-    st.decks.forEach((d) => {
-      const cnt = st.items.filter((it) => it.deckId === d.id).length;
-      html += `<button type="button" class="pill-btn ${selectedDeckId === d.id ? 'active' : ''}" data-deck="${d.id}">${escapeHTML(d.name)} (${cnt})</button>`;
-    });
+      const childChecks = children.map((d) => {
+        const cnt = st.items.filter((it) => it.deckId === d.id && !it.completed).length;
+        return `
+          <label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1.5px solid ${d.selected ? 'var(--navy)' : 'var(--border-color)'};background:${d.selected ? 'var(--navy-tint)' : 'var(--white)'};font-size:0.82rem;font-weight:600;cursor:pointer;">
+            <input type="checkbox" data-deck-chk="${d.id}" ${d.selected ? 'checked' : ''} />
+            <span>${escapeHTML(d.name)}</span>
+            <span class="badge badge-navy" style="padding:1px 6px;">${cnt}</span>
+          </label>`;
+      }).join('');
 
-    bar.innerHTML = html;
-    bar.querySelectorAll('.pill-btn').forEach((btn) => {
-      btn.onclick = () => {
-        selectedDeckId = btn.getAttribute('data-deck');
-        renderAll();
+      return `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--border-light);border-radius:8px;background:var(--white);">
+          <span class="badge badge-navy" style="font-size:0.78rem;">📁 ${escapeHTML(parent.name)}</span>
+          ${childChecks}
+        </div>`;
+    }).join('');
+
+    bar.querySelectorAll('[data-deck-chk]').forEach((chk) => {
+      chk.onchange = () => {
+        const did = chk.getAttribute('data-deck-chk');
+        const cur = getReviewState();
+        const deck = cur.decks.find((x) => x.id === did);
+        if (deck) {
+          deck.selected = Boolean(chk.checked);
+          if (deck.selected) cur.settings.lastSelectedDeckId = deck.id;
+          commitReviewState(cur, null);
+        }
       };
     });
   }
@@ -237,9 +297,12 @@
     if (!sec || !wrap) return;
 
     const today = EP_Core.todayISO();
+    const selectedSet = getSelectedDeckSet(st);
+    const targetRounds = Number(st.settings.targetRounds || 5);
+
     const list = st.items.filter((it) => {
       if (it.completed) return false;
-      if (selectedDeckId !== 'all' && it.deckId !== selectedDeckId) return false;
+      if (!selectedSet.has(it.deckId)) return false;
       return it.nextReview < today;
     }).sort((a, b) => a.nextReview.localeCompare(b.nextReview));
 
@@ -251,14 +314,14 @@
     sec.style.display = 'block';
     countEl.textContent = String(list.length);
 
-    let rows = list.map((it) => {
+    const rows = list.map((it) => {
       const lateDays = EP_Core.diffDaysISO(it.nextReview, today);
       return `
         <tr>
-          <td><span class="badge badge-navy">${escapeHTML(getDeckName(st, it.deckId))}</span></td>
+          <td><span class="badge badge-navy">${escapeHTML(getDeckFullLabel(st, it.deckId))}</span></td>
           <td><b>${escapeHTML(it.title)}</b></td>
           <td><span class="badge badge-bad">Trễ ${lateDays} ngày (${EP_Core.formatVNDate(it.nextReview)})</span></td>
-          <td>Vòng ${it.rep}</td>
+          <td>Vòng ${it.rep}/${targetRounds}</td>
           <td>
             <div class="crud-actions">
               <button type="button" class="btn btn-good btn-xs" data-act="rev-good" data-id="${it.id}">✓ Nhớ tốt</button>
@@ -273,10 +336,10 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Bộ giáo trình</th>
+            <th>Bộ Cha ➔ Bộ Con</th>
             <th>Tên bài học</th>
             <th>Mức trễ hạn</th>
-            <th>Lần ôn</th>
+            <th>Vòng ôn</th>
             <th>Xử lý ngay</th>
           </tr>
         </thead>
@@ -296,24 +359,29 @@
 
     const today = EP_Core.todayISO();
     const cap = Number(st.settings.dailyCap || 4);
+    const maxDecks = Number(st.settings.maxActiveDecks || 3);
+    const targetRounds = Number(st.settings.targetRounds || 5);
     const isToday = inspectedDateISO === today;
+    const selectedSet = getSelectedDeckSet(st);
 
     const dayItems = st.items.filter((it) => {
       if (it.completed) return false;
-      if (selectedDeckId !== 'all' && it.deckId !== selectedDeckId) return false;
+      if (!selectedSet.has(it.deckId)) return false;
       return it.nextReview === inspectedDateISO;
     });
 
-    const isOverCap = dayItems.length > cap;
+    const activeDeckCount = new Set(dayItems.map((it) => it.deckId)).size;
+    const isOverCap = dayItems.length > cap || activeDeckCount > maxDecks;
+
     const dateTag = isToday
       ? `<span class="badge badge-navy">📍 HÔM NAY (${EP_Core.formatVNDate(inspectedDateISO)})</span>`
       : `<span class="badge badge-warn">🔍 ĐANG KIỂM TRA NGÀY: ${EP_Core.formatVNDate(inspectedDateISO)}</span>`;
 
     const capTag = isOverCap
-      ? `<span class="badge badge-bad">⚠️ Quá tải: ${dayItems.length}/${cap} bài</span>`
-      : `<span class="badge badge-good">✅ Tải trọng: ${dayItems.length}/${cap} bài</span>`;
+      ? `<span class="badge badge-bad">⚠️ Tải trọng: ${dayItems.length}/${cap} bài · ${activeDeckCount}/${maxDecks} bộ</span>`
+      : `<span class="badge badge-good">✅ Tải trọng: ${dayItems.length}/${cap} bài · ${activeDeckCount}/${maxDecks} bộ</span>`;
 
-    const pushBtn = isOverCap
+    const pushBtn = dayItems.length > cap
       ? `<button type="button" id="btn-push-overflow" class="btn btn-warn btn-xs">⏩ Dời ${dayItems.length - cap} bài dư sang ngày kế tiếp</button>`
       : '';
 
@@ -328,18 +396,18 @@
     if (btnPush) btnPush.onclick = pushExcessFromInspectedDate;
 
     if (!dayItems.length) {
-      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Không có bài ôn tập nào vào ngày <b>${EP_Core.formatVNDate(inspectedDateISO)}</b>.</div>`;
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Không có bài ôn tập nào thuộc các bộ đã tick vào ngày <b>${EP_Core.formatVNDate(inspectedDateISO)}</b>.</div>`;
       return;
     }
 
     const rows = dayItems.map((it) => `
       <tr>
-        <td><span class="badge badge-navy">${escapeHTML(getDeckName(st, it.deckId))}</span></td>
+        <td><span class="badge badge-navy">${escapeHTML(getDeckFullLabel(st, it.deckId))}</span></td>
         <td>
           <b>${escapeHTML(it.title)}</b>
           ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);">${escapeHTML(it.note)}</div>` : ''}
         </td>
-        <td>Vòng ${it.rep} · Cách ${it.interval} ngày</td>
+        <td>Vòng <b>${it.rep}/${targetRounds}</b> · Cách ${it.interval} ngày</td>
         <td>
           <div class="crud-actions">
             <button type="button" class="btn btn-good btn-xs" data-act="rev-good" data-id="${it.id}">✓ Nhớ tốt</button>
@@ -354,7 +422,7 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Bộ giáo trình</th>
+            <th>Bộ Cha ➔ Bộ Con</th>
             <th>Tên bài học</th>
             <th>Chu kỳ SM-2</th>
             <th>Đánh giá ôn tập</th>
@@ -370,9 +438,12 @@
     const wrap = document.getElementById('rev-all-items-wrap');
     if (!wrap) return;
 
-    const filtered = st.items.filter((it) => selectedDeckId === 'all' || it.deckId === selectedDeckId);
+    const selectedSet = getSelectedDeckSet(st);
+    const targetRounds = Number(st.settings.targetRounds || 5);
+    const filtered = st.items.filter((it) => selectedSet.has(it.deckId));
+
     if (!filtered.length) {
-      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có bài học nào trong danh sách. Bấm <b>➕ Thêm bài ôn mới</b> để bắt đầu.</div>`;
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có bài học nào trong các bộ đang chọn. Bấm <b>➕ Thêm bài ôn mới</b> để bắt đầu.</div>`;
       return;
     }
 
@@ -380,17 +451,22 @@
     const rows = filtered.map((it) => {
       const globalIdx = st.items.findIndex((x) => x.id === it.id);
       let statusBadge = `<span class="badge badge-navy">📅 ${EP_Core.formatVNDate(it.nextReview)}</span>`;
-      if (it.nextReview === today) statusBadge = `<span class="badge badge-warn">📍 Hôm nay (${EP_Core.formatVNDate(it.nextReview)})</span>`;
-      else if (it.nextReview < today) statusBadge = `<span class="badge badge-bad">⚠️ Quá hạn (${EP_Core.formatVNDate(it.nextReview)})</span>`;
+      if (it.completed || it.rep >= targetRounds) {
+        statusBadge = `<span class="badge badge-good">🏆 Hoàn tất chu kỳ (${it.rep}/${targetRounds})</span>`;
+      } else if (it.nextReview === today) {
+        statusBadge = `<span class="badge badge-warn">📍 Hôm nay (${EP_Core.formatVNDate(it.nextReview)})</span>`;
+      } else if (it.nextReview < today) {
+        statusBadge = `<span class="badge badge-bad">⚠️ Quá hạn (${EP_Core.formatVNDate(it.nextReview)})</span>`;
+      }
 
       return `
         <tr>
-          <td><span class="badge badge-navy">${escapeHTML(getDeckName(st, it.deckId))}</span></td>
+          <td><span class="badge badge-navy">${escapeHTML(getDeckFullLabel(st, it.deckId))}</span></td>
           <td>
             <b>${escapeHTML(it.title)}</b>
             ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);">${escapeHTML(it.note)}</div>` : ''}
           </td>
-          <td>Vòng <b>${it.rep}</b> (EF ${it.ef})</td>
+          <td>Vòng <b>${it.rep}/${targetRounds}</b> (EF ${it.ef})</td>
           <td>${statusBadge}</td>
           <td>
             <div class="crud-actions">
@@ -407,10 +483,10 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Bộ giáo trình</th>
+            <th>Bộ Cha ➔ Bộ Con</th>
             <th>Tên bài học</th>
             <th>Tiến độ vòng</th>
-            <th>Ngày ôn kế tiếp</th>
+            <th>Trạng thái / Lịch ôn</th>
             <th>Thao tác (Sửa / Di chuyển / Xóa)</th>
           </tr>
         </thead>
@@ -439,7 +515,7 @@
   }
 
   /* ========================================================================
-     4. CRUD MODALS FOR ITEMS & DECKS
+     4. CRUD MODALS FOR ITEMS & HIERARCHICAL DECKS
      ======================================================================== */
   function openItemModal(editId) {
     const st = getReviewState();
@@ -452,7 +528,9 @@
     const inpRep = document.getElementById('inp-rev-item-rep');
     const inpNote = document.getElementById('inp-rev-item-note');
 
-    selDeck.innerHTML = st.decks.map((d) => `<option value="${d.id}">${escapeHTML(d.name)}</option>`).join('');
+    selDeck.innerHTML = st.decks.map((d) =>
+      `<option value="${d.id}">${escapeHTML(getDeckFullLabel(st, d.id))}</option>`
+    ).join('');
 
     if (editId) {
       const it = st.items.find((x) => x.id === editId);
@@ -467,7 +545,10 @@
     } else {
       titleEl.textContent = '➕ Thêm Bài Ôn Tập Mới';
       hidId.value = '';
-      if (selectedDeckId !== 'all') selDeck.value = selectedDeckId;
+      // Auto-select the last chosen child deck
+      if (st.settings.lastSelectedDeckId && st.decks.some((d) => d.id === st.settings.lastSelectedDeckId)) {
+        selDeck.value = st.settings.lastSelectedDeckId;
+      }
       inpTitle.value = '';
       inpDate.value = EP_Core.formatVNDate(inspectedDateISO || EP_Core.todayISO());
       inpRep.value = '0';
@@ -492,12 +573,17 @@
     }
     const isoDate = EP_Core.parseVNDateToISO(dateVN);
     if (!isoDate) {
-      EP_Core.showToast('Ngày không hợp lệ. Vui lòng nhập đúng định dạng DD/MM/YYYY.');
+      EP_Core.showToast('❌ Ngày không tồn tại trên lịch thực tế! Vui lòng nhập đúng DD/MM/YYYY.');
       return;
     }
 
-    const cap = Number(st.settings.dailyCap || 4);
-    const balancedDate = findBalancedDate(st.items, isoDate, cap, editId || null);
+    // Remember selected child deck for next additions
+    st.settings.lastSelectedDeckId = deckId;
+    const chosenDeck = st.decks.find((d) => d.id === deckId);
+    if (chosenDeck) chosenDeck.selected = true;
+
+    const balancedDate = findBalancedDate(st, isoDate, deckId, editId || null);
+    const targetRounds = Number(st.settings.targetRounds || 5);
 
     if (editId) {
       const it = st.items.find((x) => x.id === editId);
@@ -506,6 +592,7 @@
         it.title = title;
         it.nextReview = balancedDate;
         it.rep = rep;
+        it.completed = rep >= targetRounds;
         it.note = note;
       }
       commitReviewState(st, `Sửa bài "${title}"`);
@@ -518,6 +605,7 @@
         rep,
         interval: rep === 0 ? 1 : 6,
         ef: 2.5,
+        completed: rep >= targetRounds,
         note
       });
       commitReviewState(st, `Thêm bài "${title}"`);
@@ -525,7 +613,7 @@
 
     document.getElementById('rev-item-modal').classList.remove('open');
     if (balancedDate !== isoDate) {
-      EP_Core.showToast(`⚖️ Ngày ${EP_Core.formatVNDate(isoDate)} đã đạt trần ${cap} bài → Tự động xếp sang ${EP_Core.formatVNDate(balancedDate)}.`);
+      EP_Core.showToast(`⚖️ Ngày ${EP_Core.formatVNDate(isoDate)} đã chạm chỉ tiêu → Tự động xếp sang ${EP_Core.formatVNDate(balancedDate)}.`);
     } else {
       EP_Core.showToast(`💾 Đã lưu "${title}" (${EP_Core.formatVNDate(balancedDate)})`);
     }
@@ -559,13 +647,22 @@
 
   function renderDeckCrudModal() {
     const st = getReviewState();
+    const selParent = document.getElementById('sel-new-deck-parent');
+    if (selParent) {
+      selParent.innerHTML = st.parentDecks.map((p) =>
+        `<option value="${p.id}">📁 ${escapeHTML(p.name)}</option>`
+      ).join('');
+    }
+
     const wrap = document.getElementById('rev-deck-crud-list');
     if (!wrap) return;
 
     const rows = st.decks.map((d, idx) => {
+      const parent = st.parentDecks.find((p) => p.id === d.parentId);
       const count = st.items.filter((x) => x.deckId === d.id).length;
       return `
         <tr>
+          <td><span class="badge badge-navy">📁 ${escapeHTML(parent ? parent.name : 'General')}</span></td>
           <td><b>${escapeHTML(d.name)}</b> <span style="color:var(--text-muted);font-size:0.82rem;">(${count} bài)</span></td>
           <td>
             <div class="crud-actions">
@@ -580,7 +677,7 @@
 
     wrap.innerHTML = `
       <table class="data-table">
-        <thead><tr><th>Tên bộ giáo trình</th><th>Thao tác</th></tr></thead>
+        <thead><tr><th>Bộ Cha</th><th>Bộ Con</th><th>Thao tác</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
 
@@ -593,19 +690,31 @@
 
         if (act === 'up' && idx > 0) {
           [cur.decks[idx - 1], cur.decks[idx]] = [cur.decks[idx], cur.decks[idx - 1]];
-          commitReviewState(cur, 'Sắp xếp bộ giáo trình');
+          commitReviewState(cur, 'Sắp xếp Bộ Con');
           renderDeckCrudModal();
         } else if (act === 'down' && idx < cur.decks.length - 1) {
           [cur.decks[idx + 1], cur.decks[idx]] = [cur.decks[idx], cur.decks[idx + 1]];
-          commitReviewState(cur, 'Sắp xếp bộ giáo trình');
+          commitReviewState(cur, 'Sắp xếp Bộ Con');
           renderDeckCrudModal();
         } else if (act === 'edit') {
           const deck = cur.decks.find((x) => x.id === id);
           if (!deck) return;
-          const nextName = prompt('Nhập tên mới cho bộ giáo trình:', deck.name);
+          const nextName = prompt('Nhập tên mới cho Bộ Con:', deck.name);
           if (nextName && nextName.trim()) {
             deck.name = nextName.trim();
-            commitReviewState(cur, `Đổi tên bộ "${deck.name}"`);
+            const parent = cur.parentDecks.find((p) => p.id === deck.parentId);
+            if (parent) {
+              const nextParent = prompt('Tên Bộ Cha (đổi nếu muốn chuyển nhóm):', parent.name);
+              if (nextParent && nextParent.trim() && nextParent.trim() !== parent.name) {
+                let targetP = cur.parentDecks.find((p) => p.name.toLowerCase() === nextParent.trim().toLowerCase());
+                if (!targetP) {
+                  targetP = { id: 'pdeck_' + Date.now(), name: nextParent.trim() };
+                  cur.parentDecks.push(targetP);
+                }
+                deck.parentId = targetP.id;
+              }
+            }
+            commitReviewState(cur, `Sửa bộ "${deck.name}"`);
             renderDeckCrudModal();
           }
         } else if (act === 'del' && cur.decks.length > 1) {
@@ -638,13 +747,17 @@
 
   function renderAll() {
     const st = getReviewState();
-    const capInp = document.getElementById('inp-rev-daily-cap');
-    if (capInp) capInp.value = st.settings.dailyCap;
+    document.getElementById('inp-rev-max-decks').value = st.settings.maxActiveDecks;
+    document.getElementById('inp-rev-per-deck').value = st.settings.maxPerDeckPerDay;
+    document.getElementById('inp-rev-daily-cap').value = st.settings.dailyCap;
+    document.getElementById('inp-rev-target-rounds').value = st.settings.targetRounds;
+
     renderDeckFilterBar(st);
     renderOverdueSection(st);
     renderDailyDispatcher(st);
     renderAllItemsOverview(st);
     updateUndoButton();
+    if (EP_Core.applyLanguageToDOM) EP_Core.applyLanguageToDOM();
   }
 
   /* ========================================================================
@@ -655,9 +768,7 @@
     const inpItemDate = document.getElementById('inp-rev-item-date');
 
     [inpInspect, inpItemDate].forEach((el) => {
-      if (el) {
-        el.addEventListener('input', () => EP_Core.formatVNDateInputMask(el));
-      }
+      if (el) el.addEventListener('input', () => EP_Core.formatVNDateInputMask(el));
     });
 
     if (inpInspect) {
@@ -667,7 +778,7 @@
           inspectedDateISO = parsed;
           renderAll();
         } else {
-          EP_Core.showToast('Định dạng ngày phải là DD/MM/YYYY.');
+          EP_Core.showToast('❌ Ngày không tồn tại trên lịch thực tế! Vui lòng nhập đúng DD/MM/YYYY.');
           inpInspect.value = EP_Core.formatVNDate(inspectedDateISO);
         }
       });
@@ -687,11 +798,25 @@
     };
 
     document.getElementById('btn-save-rev-cap').onclick = () => {
-      const val = Math.max(1, Math.min(30, Number(document.getElementById('inp-rev-daily-cap').value || 4)));
       const st = getReviewState();
-      st.settings.dailyCap = val;
-      commitReviewState(st, `Đặt giới hạn ${val} bài/ngày`);
-      EP_Core.showToast(`💾 Đã lưu giới hạn tối đa ${val} bài ôn/ngày.`);
+      st.settings.maxActiveDecks = Math.max(1, Math.min(20, Number(document.getElementById('inp-rev-max-decks').value || 3)));
+      st.settings.maxPerDeckPerDay = Math.max(1, Math.min(30, Number(document.getElementById('inp-rev-per-deck').value || 2)));
+      st.settings.dailyCap = Math.max(1, Math.min(50, Number(document.getElementById('inp-rev-daily-cap').value || 4)));
+      st.settings.targetRounds = Math.max(1, Math.min(30, Number(document.getElementById('inp-rev-target-rounds').value || 5)));
+      commitReviewState(st, 'Cập nhật chỉ tiêu ôn tập');
+      EP_Core.showToast('💾 Đã lưu chỉ tiêu ôn tập chủ động!');
+    };
+
+    document.getElementById('btn-rev-select-all-decks').onclick = () => {
+      const st = getReviewState();
+      st.decks.forEach((d) => { d.selected = true; });
+      commitReviewState(st, null);
+    };
+
+    document.getElementById('btn-rev-clear-decks').onclick = () => {
+      const st = getReviewState();
+      st.decks.forEach((d) => { d.selected = false; });
+      commitReviewState(st, null);
     };
 
     document.getElementById('btn-reschedule-overdue').onclick = rescheduleAllOverdue;
@@ -707,16 +832,37 @@
     document.getElementById('btn-close-deck-modal').onclick = () => document.getElementById('rev-deck-modal').classList.remove('open');
     document.getElementById('btn-done-deck-modal').onclick = () => document.getElementById('rev-deck-modal').classList.remove('open');
 
-    document.getElementById('btn-add-deck').onclick = () => {
-      const inp = document.getElementById('inp-new-deck-name');
+    document.getElementById('btn-add-parent-deck').onclick = () => {
+      const inp = document.getElementById('inp-new-parent-name');
       const name = inp.value.trim();
       if (!name) return;
       const st = getReviewState();
-      st.decks.push({ id: 'deck_' + Date.now(), name });
+      st.parentDecks.push({ id: 'pdeck_' + Date.now(), name });
       inp.value = '';
-      commitReviewState(st, `Thêm bộ "${name}"`);
+      commitReviewState(st, `Thêm Bộ Cha "${name}"`);
       renderDeckCrudModal();
     };
+
+    document.getElementById('btn-add-deck').onclick = () => {
+      const inp = document.getElementById('inp-new-deck-name');
+      const parentId = document.getElementById('sel-new-deck-parent').value;
+      const name = inp.value.trim();
+      if (!name) return;
+      const st = getReviewState();
+      const newDeck = { id: 'deck_' + Date.now(), parentId, name, selected: true };
+      st.decks.push(newDeck);
+      st.settings.lastSelectedDeckId = newDeck.id;
+      inp.value = '';
+      commitReviewState(st, `Thêm Bộ Con "${name}"`);
+      renderDeckCrudModal();
+    };
+
+    const guideModal = document.getElementById('rev-guide-modal');
+    if (guideModal) {
+      document.getElementById('btn-rev-guide').onclick = () => guideModal.classList.add('open');
+      document.getElementById('btn-close-rev-guide').onclick = () => guideModal.classList.remove('open');
+      document.getElementById('btn-ok-rev-guide').onclick = () => guideModal.classList.remove('open');
+    }
 
     document.getElementById('btn-rev-undo').onclick = performUndo;
 

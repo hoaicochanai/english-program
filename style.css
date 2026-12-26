@@ -1,6 +1,9 @@
 /* ==========================================================================
-   ENGLISH PROGRAM V5 - UNIFIED DESIGN SYSTEM (THEME: PLACEMAKERS NAVY)
-   Harmonious, accessible, high-legibility palette & layout for all modules
+   ENGLISH PROGRAM V5.2 - PLACEMAKERS NAVY COMPACT WORKSPACE
+   - Preserves 100% V5 layout, palette, typography & compact density
+   - Redesigned Weekly Schedule Table (V5.2): Unified Navy Header, Tactile
+     Slot Cards, Quick Program Brush Bar, Clear Daily KPIs & Hover Hotkeys
+   - Supports Collapse/Expand cards, Vocab Pagination & Keyboard Cursor
    ========================================================================== */
 
 :root {
@@ -21,19 +24,19 @@
 
   /* Harmonious Semantic Status Colors */
   --good-bg: #E8F5E9;
-  --good-border: #81C784;
+  --good-border: #66BB6A;
   --good-text: #1B5E20;
 
   --inprocess-bg: #FFF8E1;
-  --inprocess-border: #FFD54F;
+  --inprocess-border: #FFCA28;
   --inprocess-text: #8D5B00;
 
   --bad-bg: #FFEBEE;
-  --bad-border: #E57373;
+  --bad-border: #EF5350;
   --bad-text: #B71C1C;
 
   --ignore-bg: #F1F3F5;
-  --ignore-border: #CED4DA;
+  --ignore-border: #ADB5BD;
   --ignore-text: #495057;
 
   --gold-bg: #FFFBEB;
@@ -69,13 +72,13 @@ html, body {
 .app-header {
   background-color: var(--navy);
   color: var(--white);
-  padding: 14px 20px;
+  padding: 13px 20px;
   border-bottom: 3px solid var(--navy-dark);
   box-shadow: var(--shadow-sm);
 }
 
 .header-inner {
-  max-width: 1360px;
+  max-width: 1380px;
   margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
@@ -93,7 +96,7 @@ html, body {
 
 .header-title {
   margin: 0;
-  font-size: 1.32rem;
+  font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: 0.3px;
   color: var(--white);
@@ -243,7 +246,6 @@ html, body {
   font-size: 0.78rem;
 }
 
-/* Symmetric CRUD Button Group: Add / Edit / Move / Delete */
 .crud-actions {
   display: inline-flex;
   align-items: center;
@@ -281,10 +283,10 @@ html, body {
 }
 
 /* ==========================================================================
-   MAIN CONTAINER, CARDS & GRIDS
+   MAIN CONTAINER, CARDS, COLLAPSIBLE WORKSPACE & GRIDS
    ========================================================================== */
 .container {
-  max-width: 1360px;
+  max-width: 1380px;
   margin: 0 auto;
   padding: 18px 20px 44px;
 }
@@ -307,6 +309,23 @@ html, body {
   padding-bottom: 10px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--border-light);
+}
+
+.card.is-collapsed .card-header {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.card.is-collapsed > :not(.card-header) {
+  display: none !important;
+}
+
+.card-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .card-title {
@@ -500,7 +519,7 @@ html, body {
 }
 
 /* ==========================================================================
-   TABLES (CLEAN WHITE BACKGROUND, CRISP BORDERS, NO NOISY STRIPING)
+   TABLES (CLEAN WHITE BACKGROUND, CRISP BORDERS)
    ========================================================================== */
 .table-wrap {
   width: 100%;
@@ -542,15 +561,63 @@ table.data-table tbody tr:hover td {
   background-color: #F5F8FC;
 }
 
+table.data-table tbody tr.kb-cursor-row td {
+  background-color: #E0ECFF !important;
+  outline: 1.5px solid var(--navy);
+}
+
 /* ==========================================================================
-   WEEKLY LOG SLOT GRID (HARMONIOUS, HIGH-CLARITY, POPOVER READY)
+   WEEKLY SCHEDULE GRID V5.2 (UNIFIED NAVY HEADER + TACTILE SLOT CARDS + BRUSH BAR)
    ========================================================================== */
+.brush-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+}
+
+.brush-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.brush-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-color);
+  background: var(--white);
+  color: var(--text-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.brush-pill.active {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+
 .weekly-grid-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--border-color);
+  border: 1.5px solid var(--navy);
   border-radius: var(--radius-md);
   background: var(--white);
+  box-shadow: var(--shadow-sm);
 }
 
 table.weekly-table {
@@ -560,102 +627,179 @@ table.weekly-table {
   background: var(--white);
 }
 
-table.weekly-table th {
-  background: var(--navy);
-  color: var(--white);
-  padding: 9px 8px;
+table.weekly-table thead th {
+  background-color: var(--navy) !important;
+  color: var(--white) !important;
+  padding: 10px 8px;
   font-size: 0.82rem;
   font-weight: 700;
   text-align: center;
   border-right: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 2px solid var(--navy-dark);
   vertical-align: top;
 }
 
-table.weekly-table th:first-child {
+table.weekly-table thead th:last-child {
+  border-right: none;
+}
+
+table.weekly-table thead th.th-today {
+  background-color: #0A3D7A !important;
+  box-shadow: inset 0 3px 0 #FACC15;
+}
+
+table.weekly-table thead th.th-rest {
+  background-color: #1E3A5F !important;
+}
+
+table.weekly-table thead th:first-child {
   text-align: left;
-  min-width: 165px;
+  min-width: 150px;
+  width: 150px;
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 3;
+  border-right: 2px solid rgba(255, 255, 255, 0.28);
 }
 
-.slot-header-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  margin-right: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+.day-head-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
-table.weekly-table td {
-  padding: 8px 7px;
-  border-bottom: 1px solid var(--border-color);
+.day-head-meta {
+  font-size: 0.74rem;
+  font-weight: 600;
+  opacity: 0.92;
+  margin: 4px 0 6px;
+}
+
+.day-rest-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--white);
+  cursor: pointer;
+}
+
+.day-rest-switch:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.day-rest-switch.is-rest {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: #F59E0B;
+}
+
+table.weekly-table tbody td {
+  padding: 6px;
+  border-bottom: 1px solid var(--border-light);
   border-right: 1px solid var(--border-light);
   background: var(--white);
   text-align: center;
   vertical-align: middle;
 }
 
-table.weekly-table td.day-cell {
+table.weekly-table tbody td:last-child {
+  border-right: none;
+}
+
+table.weekly-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+table.weekly-table tbody td.slot-label-col {
   text-align: left;
-  background: var(--white);
+  padding: 8px 10px;
+  background: var(--bg-subtle);
   border-right: 2px solid var(--border-color);
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--navy);
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 2;
 }
 
-table.weekly-table tr.is-today td.day-cell {
-  background: var(--navy-tint);
-  border-left: 4px solid var(--navy);
+.slot-stt-pill {
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+  padding: 1px 5px;
+  margin-right: 5px;
+  border-radius: 4px;
+  background: var(--navy);
+  color: var(--white);
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
-table.weekly-table tr.is-rest-day td {
-  background: #FAFAFA;
+table.weekly-table tbody td.td-today {
+  background-color: #F8FAFF;
 }
 
-.slot-chip {
+table.weekly-table tbody td.td-rest {
+  background-color: #F8F9FA;
+  color: var(--text-muted);
+}
+
+.slot-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 86px;
-  min-height: 44px;
+  min-height: 50px;
   padding: 5px 6px;
   border-radius: var(--radius-sm);
-  border: 1.5px solid var(--border-color);
+  border: 1.5px dashed #CBD5E1;
   background: var(--white);
   cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 700;
-  transition: transform 0.08s ease, box-shadow 0.12s ease;
+  transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+  user-select: none;
 }
 
-.slot-chip:hover {
+.slot-card:hover {
   transform: translateY(-1px);
+  border-style: solid;
+  border-color: var(--navy);
   box-shadow: var(--shadow-sm);
 }
 
-.slot-chip.st-good {
+.slot-card.st-good {
+  border-style: solid;
   background: var(--good-bg);
   border-color: var(--good-border);
   color: var(--good-text);
 }
 
-.slot-chip.st-inprocess {
+.slot-card.st-inprocess {
+  border-style: solid;
   background: var(--inprocess-bg);
   border-color: var(--inprocess-border);
   color: var(--inprocess-text);
 }
 
-.slot-chip.st-bad {
+.slot-card.st-bad {
+  border-style: solid;
   background: var(--bad-bg);
   border-color: var(--bad-border);
   color: var(--bad-text);
 }
 
-.slot-chip.st-ignore {
+.slot-card.st-ignore {
+  border-style: solid;
   background: var(--ignore-bg);
   border-color: var(--ignore-border);
   color: var(--ignore-text);
@@ -663,14 +807,48 @@ table.weekly-table tr.is-rest-day td {
 
 .slot-prog-tag {
   display: inline-block;
-  font-size: 0.7rem;
-  padding: 1px 6px;
+  color: #FFFFFF;
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 1px 7px;
   border-radius: 4px;
-  margin-bottom: 2px;
-  max-width: 82px;
+  margin-bottom: 3px;
+  max-width: 112px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.slot-st-text {
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.slot-empty-hint {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #94A3B8;
+}
+
+table.weekly-table tfoot td {
+  background: var(--navy-tint);
+  color: var(--navy);
+  font-weight: 700;
+  font-size: 0.8rem;
+  padding: 8px 6px;
+  text-align: center;
+  border-top: 2px solid var(--navy);
+  border-right: 1px solid var(--border-light);
+}
+
+table.weekly-table tfoot td:first-child {
+  text-align: left;
+  padding-left: 10px;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  border-right: 2px solid var(--border-color);
 }
 
 /* One-Click Slot Status Popover */
@@ -681,20 +859,34 @@ table.weekly-table tr.is-rest-day td {
   border: 1.5px solid var(--navy);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
-  padding: 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 168px;
+  gap: 6px;
+  min-width: 225px;
 }
 
-.slot-popover-title {
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--navy);
-  padding: 2px 4px 5px;
-  border-bottom: 1px solid var(--border-light);
+.pop-status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
 }
+
+.pop-status-btn {
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--white);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
+
+.pop-status-btn.st-good { background: var(--good-bg); border-color: var(--good-border); color: var(--good-text); }
+.pop-status-btn.st-inprocess { background: var(--inprocess-bg); border-color: var(--inprocess-border); color: var(--inprocess-text); }
+.pop-status-btn.st-bad { background: var(--bad-bg); border-color: var(--bad-border); color: var(--bad-text); }
+.pop-status-btn.st-ignore { background: var(--ignore-bg); border-color: var(--ignore-border); color: var(--ignore-text); }
 
 /* ==========================================================================
    BADGES, PROGRESS BARS, HEATMAP & TIMELINE
@@ -713,7 +905,7 @@ table.weekly-table tr.is-rest-day td {
 .badge-good { background: var(--good-bg); color: var(--good-text); border-color: var(--good-border); }
 .badge-warn { background: var(--inprocess-bg); color: var(--inprocess-text); border-color: var(--inprocess-border); }
 .badge-bad  { background: var(--bad-bg); color: var(--bad-text); border-color: var(--bad-border); }
-.badge-mute { background: var(--ignore-bg); color: var(--ignore-text); border-color: var(--ignore-border); }
+.badge-mute, .badge-gray { background: var(--ignore-bg); color: var(--ignore-text); border-color: var(--ignore-border); }
 .badge-navy { background: var(--navy-tint); color: var(--navy); border-color: #B9CDE6; }
 .badge-gold { background: var(--gold-bg); color: var(--gold-text); border-color: var(--gold-border); }
 
@@ -732,44 +924,27 @@ table.weekly-table tr.is-rest-day td {
   transition: width 0.25s ease;
 }
 
-.heatmap-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
-  gap: 4px;
+.progress-fill.good {
+  background: #16A34A;
 }
-
-.heatmap-cell {
-  aspect-ratio: 1;
-  border-radius: 4px;
-  border: 1px solid var(--border-light);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.66rem;
-  font-weight: 700;
-}
-
-.hm-0 { background: #F1F5F9; color: #64748B; }
-.hm-1 { background: #DCFCE7; color: #166534; }
-.hm-2 { background: #86EFAC; color: #14532D; }
-.hm-3 { background: #16A34A; color: #FFFFFF; }
 
 .timeline-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-.timeline-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
+.timeline-item {
+  padding: 10px 12px;
   border: 1px solid var(--border-color);
-  border-left: 5px solid var(--gold-border);
+  border-left: 4px solid var(--border-color);
   border-radius: var(--radius-sm);
   background: var(--white);
+}
+
+.timeline-item.reached {
+  border-left-color: var(--gold-border);
+  background: var(--gold-bg);
 }
 
 /* ==========================================================================
