@@ -1,373 +1,445 @@
 (function () {
   'use strict';
 
-  const C = window.EP_Core;
-  const VC = window.EP_VocabCore;
-  if (!C || !VC) return;
+  var currentAnalysis = null;
+  var currentPage = 1;
+  var pageSize = 50;
 
-  let pageSize = 50;
-  let currentAnalysis = null;
-  let currentPage = 1;
+  function VC() {
+    return window.EP_VocabCore;
+  }
 
-  function switchTab(tabName) {
-    document.querySelectorAll('[data-voc-tab]').forEach(btn => {
+  function toast(msg) {
+    if (window.EP_Core && typeof window.EP_Core.showToast === 'function') {
+      window.EP_Core.showToast(msg);
+    } else {
+      alert(msg);
+    }
+  }
+
+  function askConfirm(title, body, onYes, isDanger) {
+    if (window.EP_Core && typeof window.EP_Core.confirmAction === 'function') {
+      window.EP_Core.confirmAction(title, body, onYes, isDanger);
+    } else {
+      var plain = body.replace(/<[^>]+>/g, '');
+      if (window.confirm(title + '
+
+' + plain)) {
+        onYes();
+      }
+    }
+  }
+
+  function switchVocTab(tabName) {
+    document.querySelectorAll('[data-voc-tab]').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-voc-tab') === tabName);
     });
-    document.querySelectorAll('.tab-pane').forEach(pane => {
-      pane.classList.toggle('active', pane.id === `voc-pane-${tabName}`);
+    document.querySelectorAll('.tab-pane').forEach(function (pane) {
+      pane.classList.toggle('active', pane.id === 'voc-pane-' + tabName);
     });
     if (tabName === 'warehouse') {
       renderWarehouses();
     }
   }
 
-  function runAnalysis() {
-    const lang = C.getLang();
-    const raw = (document.getElementById('voc-input-textarea') || {}).value || '';
-    const useLemma = Boolean((document.getElementById('chk-voc-lemmatize') || {}).checked);
+  window.EP_VocabSwitchTab = switchVocTab;
 
-    const tokens = VC.tokenizeText(raw, useLemma);
+  function runAnalysis() {
+    var core = VC();
+    if (!core) return;
+    var ta = document.getElementById('voc-input-textarea');
+    var raw = ta ? ta.value.trim() : '';
+    if (!raw) {
+      toast('Vui lòng dán văn bản hoặc nạp tệp .txt / .pdf / .docx trước!');
+      return;
+    }
+    var useLemma = document.getElementById('chk-voc-lemmatize') ? document.getElementById('chk-voc-lemmatize').checked : true;
+    var tokens = core.tokenizeText(raw, useLemma);
     if (!tokens.length) {
-      C.showToast(lang === 'en' ? 'Please enter or load English text first!' : 'Vui lòng dán văn bản hoặc nạp tệp tiếng Anh trước!');
+      toast('Không tìm thấy từ tiếng Anh hợp lệ trong văn bản.');
       return;
     }
 
-    currentAnalysis = VC.analyzeTokens(tokens);
+    currentAnalysis = core.analyzeTokens(tokens);
     currentPage = 1;
     renderAnalysisResults();
   }
 
   function renderAnalysisResults() {
-    const card = document.getElementById('voc-results-card');
+    var card = document.getElementById('voc-results-card');
     if (!card || !currentAnalysis) return;
     card.style.display = 'block';
 
-    const lang = C.getLang();
-    const res = currentAnalysis;
+    var a = currentAnalysis;
+    var readyPctStr = a.readyPct.toFixed(1);
+    var isReady = a.readyPct >= 95.0;
 
-    const banner = document.getElementById('voc-readiness-banner');
-    const isReady = res.readyPct >= 95;
+    var banner = document.getElementById('voc-readiness-banner');
     if (banner) {
-      banner.innerHTML = lang === 'en'
-        ? `📊 Comprehension Coverage: <span style="color:${isReady ? 'var(--good)' : 'var(--warn)'};">${res.readyPct.toFixed(1)}%</span> ${isReady ? '✅ Ideal 95/5 Zone!' : '⚠️ Below 95% Target'}`
-        : `📊 Độ Phủ Hiểu Văn Bản: <span style="color:${isReady ? 'var(--good)' : 'var(--warn)'};">${res.readyPct.toFixed(1)}%</span> ${isReady ? '✅ Đạt chuẩn 95/5!' : '⚠️ Dưới mức chuẩn 95%'}`;
+      banner.textContent = isReady
+        ? '✅ ĐẠT CHUẨN 95/5 — Độ Phủ Hiểu: ' + readyPctStr + '% (Từ mới: ' + a.unknownPct.toFixed(1) + '%)'
+        : '⚠️ CHƯA ĐẠT 95/5 — Độ Phủ Hiểu: ' + readyPctStr + '% (Cần giảm từ mới từ ' + a.unknownPct.toFixed(1) + '% xuống ≤ 5%)';
+      banner.style.color = isReady ? 'var(--good)' : 'var(--warn)';
     }
 
-    document.getElementById('voc-stat-known').textContent = `${res.knownPct.toFixed(1)}% (${res.knownTokens})`;
-    document.getElementById('voc-stat-ignored').textContent = `${res.ignoredPct.toFixed(1)}% (${res.ignoredTokens})`;
-    document.getElementById('voc-stat-unknown').textContent = `${res.unknownPct.toFixed(1)}% (${res.unknownTokens})`;
+    var elKnown = document.getElementById('voc-stat-known');
+    var elIgn = document.getElementById('voc-stat-ignored');
+    var elUnk = document.getElementById('voc-stat-unknown');
+    if (elKnown) elKnown.textContent = a.knownPct.toFixed(1) + '% (' + a.knownTokens + ' lượt)';
+    if (elIgn) elIgn.textContent = a.ignoredPct.toFixed(1) + '% (' + a.ignoredTokens + ' lượt)';
+    if (elUnk) elUnk.textContent = a.unknownPct.toFixed(1) + '% (' + a.unknownTokens + ' lượt / ' + a.unknownList.length + ' từ gốc)';
 
-    const list = res.unknownList;
-    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+    var totalItems = a.unknownList.length;
+    var totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     if (currentPage > totalPages) currentPage = totalPages;
-    if (currentPage < 1) currentPage = 1;
 
-    const pageInfo = document.getElementById('voc-page-info');
+    var startIdx = (currentPage - 1) * pageSize;
+    var slice = a.unknownList.slice(startIdx, startIdx + pageSize);
+
+    var pageInfo = document.getElementById('voc-page-info');
     if (pageInfo) {
-      pageInfo.textContent = lang === 'en'
-        ? `Page ${currentPage} / ${totalPages} (${list.length} new words)`
-        : `Trang ${currentPage} / ${totalPages} (${list.length} từ mới)`;
+      pageInfo.textContent = 'Trang ' + currentPage + ' / ' + totalPages + ' (' + totalItems + ' từ mới)';
     }
 
-    const prevBtn = document.getElementById('btn-voc-page-prev');
-    const nextBtn = document.getElementById('btn-voc-page-next');
-    if (prevBtn) prevBtn.disabled = currentPage <= 1;
-    if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
-
-    const tbody = document.getElementById('voc-unknown-tbody');
+    var tbody = document.getElementById('voc-unknown-tbody');
     if (!tbody) return;
 
-    if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--good);font-weight:700;padding:16px;">
-        ${lang === 'en' ? '🎉 100% of words are already in Kho 1 or Kho 2!' : '🎉 Tuyệt vời! 100% từ vựng trong tài liệu đều đã nằm trong Kho 1 hoặc Kho 2!'}
-      </td></tr>`;
+    if (!slice.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--good);font-weight:700;">🎉 Tuyệt vời! Không còn từ mới nào chưa có trong Kho!</td></tr>';
       return;
     }
 
-    const startIdx = (currentPage - 1) * pageSize;
-    const slice = list.slice(startIdx, startIdx + pageSize);
-
-    tbody.innerHTML = slice.map((item, i) => {
-      const globalIdx = startIdx + i + 1;
-      const isK1 = item.decision === 'known';
-      const isK2 = item.decision === 'ignored';
-      const rowBg = isK1 ? 'background:#EAFBF0;' : (isK2 ? 'background:#F1F5F9;' : '');
-      return `
-        <tr style="${rowBg}" data-word-row="${item.word}">
-          <td style="color:var(--text-muted);font-weight:600;">${globalIdx}</td>
-          <td style="font-weight:700;font-size:0.95rem;color:var(--navy);">${item.word}</td>
-          <td><span class="badge badge-navy">${item.count}x</span></td>
-          <td>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-xs ${isK1 ? '' : 'btn-outline'}" data-mark-word="${item.word}" data-mark-type="known">
-                ${lang === 'en' ? '✅ Known (Kho 1)' : '✅ Đã biết (Kho 1)'}
-              </button>
-              <button type="button" class="btn btn-xs ${isK2 ? 'btn-danger' : 'btn-subtle'}" data-mark-word="${item.word}" data-mark-type="ignored">
-                ${lang === 'en' ? '⏭️ Ignore (Kho 2)' : '⏭️ Bỏ qua (Kho 2)'}
-              </button>
-            </div>
-          </td>
-        </tr>`;
+    tbody.innerHTML = slice.map(function (item, idx) {
+      var globalIdx = startIdx + idx;
+      var k1Active = item.decision === 'known';
+      var k2Active = item.decision === 'ignored';
+      return '<tr data-unk-row="' + globalIdx + '">' +
+        '<td style="font-weight:700;color:var(--text-muted);">' + (globalIdx + 1) + '</td>' +
+        '<td style="font-weight:800;color:var(--navy);font-size:0.95rem;">' + item.word + '</td>' +
+        '<td><span class="badge badge-navy">' + item.count + ' lần</span></td>' +
+        '<td>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn btn-xs ' + (k1Active ? '' : 'btn-outline') + '" data-mark-known="' + globalIdx + '" style="' + (k1Active ? 'background:var(--good);border-color:var(--good);' : '') + '">✅ Đã biết (Kho 1)</button>' +
+            '<button type="button" class="btn btn-xs ' + (k2Active ? '' : 'btn-subtle') + '" data-mark-ign="' + globalIdx + '" style="' + (k2Active ? 'background:#475569;color:#fff;' : '') + '">⏭️ Bỏ qua (Kho 2)</button>' +
+          '</div>' +
+        '</td>' +
+      '</tr>';
     }).join('');
 
-    tbody.querySelectorAll('[data-mark-word]').forEach(btn => {
-      btn.onclick = () => {
-        const w = btn.getAttribute('data-mark-word');
-        const type = btn.getAttribute('data-mark-type');
-        const target = res.unknownList.find(x => x.word === w);
-        if (!target) return;
-        target.decision = (target.decision === type) ? null : type;
+    tbody.querySelectorAll('[data-mark-known]').forEach(function (btn) {
+      btn.onclick = function () {
+        var idx = Number(btn.getAttribute('data-mark-known'));
+        var item = currentAnalysis.unknownList[idx];
+        if (!item) return;
+        item.decision = item.decision === 'known' ? null : 'known';
+        renderAnalysisResults();
+      };
+    });
+
+    tbody.querySelectorAll('[data-mark-ign]').forEach(function (btn) {
+      btn.onclick = function () {
+        var idx = Number(btn.getAttribute('data-mark-ign'));
+        var item = currentAnalysis.unknownList[idx];
+        if (!item) return;
+        item.decision = item.decision === 'ignored' ? null : 'ignored';
         renderAnalysisResults();
       };
     });
   }
 
-  function saveMarkedWordsV5() {
-    if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
-    const lang = C.getLang();
-    const list = currentAnalysis.unknownList;
+  function commitBatchDecisions() {
+    var core = VC();
+    if (!core || !currentAnalysis) return;
+    var toKnown = [];
+    var toIgn = [];
+    currentAnalysis.unknownList.forEach(function (item) {
+      if (item.decision === 'known') toKnown.push(item.word);
+      else if (item.decision === 'ignored') toIgn.push(item.word);
+    });
 
-    const toKho1 = list.filter(x => x.decision === 'known').map(x => x.word);
-    const toKho2 = list.filter(x => x.decision === 'ignored').map(x => x.word);
-
-    if (!toKho1.length && !toKho2.length) {
-      C.showToast(lang === 'en' ? 'No words marked yet!' : 'Bạn chưa đánh dấu từ nào để lưu!');
+    if (!toKnown.length && !toIgn.length) {
+      toast('Bạn chưa đánh dấu từ nào vào Kho 1 hoặc Kho 2!');
       return;
     }
 
-    const db = VC.ensureVocabState();
-    const k1Set = new Set(db.vocab.knownWords.map(w => w.toLowerCase()));
-    const k2Set = new Set(db.vocab.ignoredWords.map(w => w.toLowerCase()));
+    var db = core.ensureVocabState();
+    var k1 = new Set(db.vocab.knownWords.map(function (w) { return w.toLowerCase(); }));
+    var k2 = new Set(db.vocab.ignoredWords.map(function (w) { return w.toLowerCase(); }));
 
-    toKho1.forEach(w => {
-      k2Set.delete(w);
-      k1Set.add(w);
+    toKnown.forEach(function (w) {
+      k2.delete(w);
+      k1.add(w);
     });
-    toKho2.forEach(w => {
-      k1Set.delete(w);
-      k2Set.add(w);
+    toIgn.forEach(function (w) {
+      k1.delete(w);
+      k2.add(w);
     });
 
-    db.vocab.knownWords = Array.from(k1Set).sort();
-    db.vocab.ignoredWords = Array.from(k2Set).sort();
-    C.saveMasterDB(db);
+    db.vocab.knownWords = Array.from(k1).sort();
+    db.vocab.ignoredWords = Array.from(k2).sort();
+    core.saveDB(db, false);
 
+    toast('Đã lưu ' + toKnown.length + ' từ vào Kho 1 và ' + toIgn.length + ' từ vào Kho 2!');
     runAnalysis();
     renderWarehouses();
-    C.showToast(lang === 'en'
-      ? `Saved ${toKho1.length} to Kho 1 & ${toKho2.length} to Kho 2!`
-      : `Đã lưu ${toKho1.length} từ vào Kho 1 và ${toKho2.length} từ vào Kho 2!`);
   }
 
   function renderWarehouses() {
-    const db = VC.ensureVocabState();
-    const lang = C.getLang();
+    var core = VC();
+    if (!core) return;
+    var db = core.ensureVocabState();
+    var k1 = db.vocab.knownWords.slice().sort();
+    var k2 = db.vocab.ignoredWords.slice().sort();
 
-    const k1All = [...db.vocab.knownWords].sort();
-    const k2All = [...db.vocab.ignoredWords].sort();
+    var t1 = document.getElementById('voc-kho1-title');
+    var t2 = document.getElementById('voc-kho2-title');
+    if (t1) t1.textContent = '✅ Kho 1: Từ Vựng Đã Biết (' + k1.length + ')';
+    if (t2) t2.textContent = '⏭️ Kho 2: Từ Bỏ Qua / Tên Riêng (' + k2.length + ')';
 
-    const title1 = document.getElementById('voc-kho1-title');
-    const title2 = document.getElementById('voc-kho2-title');
-    if (title1) title1.textContent = lang === 'en' ? `✅ Warehouse 1: Known Words (${k1All.length})` : `✅ Kho 1: Từ Vựng Đã Biết (${k1All.length})`;
-    if (title2) title2.textContent = lang === 'en' ? `⏭️ Warehouse 2: Ignored / Names (${k2All.length})` : `⏭️ Kho 2: Từ Bỏ Qua / Tên Riêng (${k2All.length})`;
+    var q1 = (document.getElementById('voc-search-kho1') ? document.getElementById('voc-search-kho1').value : '').trim().toLowerCase();
+    var q2 = (document.getElementById('voc-search-kho2') ? document.getElementById('voc-search-kho2').value : '').trim().toLowerCase();
 
-    const q1 = ((document.getElementById('voc-search-kho1') || {}).value || '').trim().toLowerCase();
-    const q2 = ((document.getElementById('voc-search-kho2') || {}).value || '').trim().toLowerCase();
+    var f1 = q1 ? k1.filter(function (w) { return w.indexOf(q1) !== -1; }) : k1;
+    var f2 = q2 ? k2.filter(function (w) { return w.indexOf(q2) !== -1; }) : k2;
 
-    const list1 = document.getElementById('voc-list-kho1');
-    const list2 = document.getElementById('voc-list-kho2');
+    var list1 = document.getElementById('voc-list-kho1');
+    var list2 = document.getElementById('voc-list-kho2');
 
     if (list1) {
-      const filtered1 = q1 ? k1All.filter(w => w.includes(q1)) : k1All;
-      list1.innerHTML = filtered1.slice(0, 500).map(w => `
-        <span class="badge badge-good" style="display:inline-flex;align-items:center;gap:5px;">
-          ${w}
-          <button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-k1="${w}">×</button>
-        </span>`).join('') || `<span style="color:var(--text-muted);font-size:0.85rem;">${lang === 'en' ? 'Empty' : 'Chưa có từ nào'}</span>`;
+      if (!f1.length) {
+        list1.innerHTML = '<span style="color:var(--text-muted);font-size:0.84rem;padding:8px;">Chưa có từ nào trong Kho 1.</span>';
+      } else {
+        list1.innerHTML = f1.slice(0, 400).map(function (w) {
+          return '<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;background:#EAFBF0;border:1px solid #A7F3D0;border-radius:4px;font-size:0.82rem;font-weight:600;color:var(--good);">' +
+            w +
+            '<button type="button" data-del-k1="' + w + '" style="border:none;background:none;color:var(--bad);cursor:pointer;font-weight:800;padding:0 2px;">×</button>' +
+          '</span>';
+        }).join('') + (f1.length > 400 ? '<span style="font-size:0.8rem;color:var(--text-muted);padding:4px;">...và ' + (f1.length - 400) + ' từ khác (dùng ô tìm kiếm để lọc)</span>' : '');
 
-      list1.querySelectorAll('[data-del-k1]').forEach(btn => {
-        btn.onclick = () => {
-          const word = btn.getAttribute('data-del-k1');
-          const cur = VC.ensureVocabState();
-          cur.vocab.knownWords = cur.vocab.knownWords.filter(x => x !== word);
-          C.saveMasterDB(cur);
-          renderWarehouses();
-        };
-      });
+        list1.querySelectorAll('[data-del-k1]').forEach(function (btn) {
+          btn.onclick = function () {
+            var word = btn.getAttribute('data-del-k1');
+            var latest = core.ensureVocabState();
+            latest.vocab.knownWords = latest.vocab.knownWords.filter(function (x) { return x !== word; });
+            core.saveDB(latest, false);
+            renderWarehouses();
+          };
+        });
+      }
     }
 
     if (list2) {
-      const filtered2 = q2 ? k2All.filter(w => w.includes(q2)) : k2All;
-      list2.innerHTML = filtered2.slice(0, 500).map(w => `
-        <span class="badge badge-navy" style="display:inline-flex;align-items:center;gap:5px;">
-          ${w}
-          <button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-k2="${w}">×</button>
-        </span>`).join('') || `<span style="color:var(--text-muted);font-size:0.85rem;">${lang === 'en' ? 'Empty' : 'Chưa có từ nào'}</span>`;
+      if (!f2.length) {
+        list2.innerHTML = '<span style="color:var(--text-muted);font-size:0.84rem;padding:8px;">Chưa có từ nào trong Kho 2.</span>';
+      } else {
+        list2.innerHTML = f2.slice(0, 400).map(function (w) {
+          return '<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:4px;font-size:0.82rem;font-weight:600;color:#334155;">' +
+            w +
+            '<button type="button" data-del-k2="' + w + '" style="border:none;background:none;color:var(--bad);cursor:pointer;font-weight:800;padding:0 2px;">×</button>' +
+          '</span>';
+        }).join('') + (f2.length > 400 ? '<span style="font-size:0.8rem;color:var(--text-muted);padding:4px;">...và ' + (f2.length - 400) + ' từ khác (dùng ô tìm kiếm để lọc)</span>' : '');
 
-      list2.querySelectorAll('[data-del-k2]').forEach(btn => {
-        btn.onclick = () => {
-          const word = btn.getAttribute('data-del-k2');
-          const cur = VC.ensureVocabState();
-          cur.vocab.ignoredWords = cur.vocab.ignoredWords.filter(x => x !== word);
-          C.saveMasterDB(cur);
-          renderWarehouses();
-        };
-      });
+        list2.querySelectorAll('[data-del-k2]').forEach(function (btn) {
+          btn.onclick = function () {
+            var word = btn.getAttribute('data-del-k2');
+            var latest = core.ensureVocabState();
+            latest.vocab.ignoredWords = latest.vocab.ignoredWords.filter(function (x) { return x !== word; });
+            core.saveDB(latest, false);
+            renderWarehouses();
+          };
+        });
+      }
     }
   }
 
-  function bindEvents() {
-    document.querySelectorAll('[data-voc-tab]').forEach(btn => {
-      btn.onclick = () => switchTab(btn.getAttribute('data-voc-tab'));
+  function runBatchImport() {
+    var core = VC();
+    if (!core) return;
+    var ta = document.getElementById('voc-import-textarea');
+    var raw = ta ? ta.value.trim() : '';
+    if (!raw) {
+      toast('Vui lòng dán danh sách từ vựng cần nạp!');
+      return;
+    }
+    var target = document.getElementById('voc-import-target') ? document.getElementById('voc-import-target').value : 'known';
+    var useLemma = document.getElementById('chk-voc-import-lemma') ? document.getElementById('chk-voc-import-lemma').checked : true;
+
+    var words = raw.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || [];
+    if (!words.length) {
+      toast('Không tìm thấy từ tiếng Anh hợp lệ để nạp.');
+      return;
+    }
+
+    var db = core.ensureVocabState();
+    var k1 = new Set(db.vocab.knownWords.map(function (w) { return w.toLowerCase(); }));
+    var k2 = new Set(db.vocab.ignoredWords.map(function (w) { return w.toLowerCase(); }));
+    var added = 0;
+
+    words.forEach(function (rawW) {
+      var clean = rawW.toLowerCase().replace(/'s$/, '');
+      if (!clean || !/^[a-z]+$/.test(clean)) return;
+      var finalW = useLemma ? core.lemmatizeSingle(clean) : clean;
+      if (target === 'known') {
+        k2.delete(finalW);
+        if (!k1.has(finalW)) {
+          k1.add(finalW);
+          added += 1;
+        }
+      } else {
+        k1.delete(finalW);
+        if (!k2.has(finalW)) {
+          k2.add(finalW);
+          added += 1;
+        }
+      }
     });
 
-    const guideModal = document.getElementById('modal-vocab-guide');
-    const openG = document.getElementById('btn-vocab-guide');
-    if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
-    const closeX = document.getElementById('btn-close-voc-guide-x');
-    const closeOk = document.getElementById('btn-close-voc-guide-ok');
-    if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
-    if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
+    db.vocab.knownWords = Array.from(k1).sort();
+    db.vocab.ignoredWords = Array.from(k2).sort();
+    core.saveDB(db, false);
 
-    const btnAnalyze = document.getElementById('btn-voc-analyze');
-    if (btnAnalyze) btnAnalyze.onclick = runAnalysis;
+    if (ta) ta.value = '';
+    renderWarehouses();
+    toast('Đã nạp thêm ' + added + ' từ mới vào ' + (target === 'known' ? 'Kho 1 (Đã biết)' : 'Kho 2 (Bỏ qua)') + '!');
+  }
 
-    const btnClear = document.getElementById('btn-voc-clear-text');
-    if (btnClear) {
-      btnClear.onclick = () => {
-        document.getElementById('voc-input-textarea').value = '';
-        document.getElementById('voc-results-card').style.display = 'none';
+  function initVocabEvents() {
+    document.querySelectorAll('[data-voc-tab]').forEach(function (btn) {
+      btn.onclick = function () {
+        switchVocTab(btn.getAttribute('data-voc-tab'));
+      };
+    });
+
+    var guideModal = document.getElementById('modal-vocab-guide');
+    var btnGuide = document.getElementById('btn-vocab-guide');
+    if (btnGuide && guideModal) btnGuide.onclick = function () { guideModal.classList.add('open'); };
+    var btnGX = document.getElementById('btn-close-voc-guide-x');
+    var btnGOk = document.getElementById('btn-close-voc-guide-ok');
+    if (btnGX && guideModal) btnGX.onclick = function () { guideModal.classList.remove('open'); };
+    if (btnGOk && guideModal) btnGOk.onclick = function () { guideModal.classList.remove('open'); };
+
+    var fileInp = document.getElementById('input-voc-file');
+    var btnLoadFile = document.getElementById('btn-voc-load-file');
+    if (btnLoadFile && fileInp) {
+      btnLoadFile.onclick = function () { fileInp.click(); };
+      fileInp.onchange = async function () {
+        var file = fileInp.files && fileInp.files[0];
+        if (!file) return;
+        try {
+          toast('Đang đọc nội dung tệp ' + file.name + '...');
+          var text = await VC().extractTextFromFile(file);
+          var ta = document.getElementById('voc-input-textarea');
+          if (ta) ta.value = text;
+          fileInp.value = '';
+          runAnalysis();
+        } catch (err) {
+          toast('Lỗi đọc tệp: ' + (err && err.message ? err.message : 'Không xác định'));
+        }
+      };
+    }
+
+    var btnClearText = document.getElementById('btn-voc-clear-text');
+    if (btnClearText) {
+      btnClearText.onclick = function () {
+        var ta = document.getElementById('voc-input-textarea');
+        if (ta) ta.value = '';
+        var card = document.getElementById('voc-results-card');
+        if (card) card.style.display = 'none';
         currentAnalysis = null;
       };
     }
 
-    const fileBtn = document.getElementById('btn-voc-load-file');
-    const fileInp = document.getElementById('input-voc-file');
-    if (fileBtn && fileInp) {
-      fileBtn.onclick = () => fileInp.click();
-      fileInp.onchange = async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const lang = C.getLang();
-        try {
-          C.showToast(lang === 'en' ? `Reading ${file.name}...` : `Đang đọc nội dung tệp ${file.name}...`);
-          const text = await VC.extractTextFromFile(file);
-          document.getElementById('voc-input-textarea').value = text;
-          runAnalysis();
-        } catch (err) {
-          C.showToast(lang === 'en' ? 'Failed to parse document.' : 'Không thể đọc tệp tài liệu này.');
+    var btnAnalyze = document.getElementById('btn-voc-analyze');
+    if (btnAnalyze) btnAnalyze.onclick = runAnalysis;
+
+    var btnCommit = document.getElementById('btn-voc-commit-batch');
+    if (btnCommit) btnCommit.onclick = commitBatchDecisions;
+
+    var btnCopyUnk = document.getElementById('btn-voc-copy-unknown');
+    if (btnCopyUnk) {
+      btnCopyUnk.onclick = function () {
+        if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
+        var listStr = currentAnalysis.unknownList.map(function (x) { return x.word; }).join('
+');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(listStr).then(function () {
+            toast('Đã sao chép ' + currentAnalysis.unknownList.length + ' từ mới vào bộ nhớ tạm!');
+          });
         }
-        fileInp.value = '';
       };
     }
 
-    const sizeSel = document.getElementById('voc-page-size');
-    if (sizeSel) {
-      sizeSel.onchange = () => {
-        pageSize = Number(sizeSel.value || 50);
+    var selPageSize = document.getElementById('voc-page-size');
+    if (selPageSize) {
+      selPageSize.onchange = function () {
+        pageSize = Number(selPageSize.value) || 50;
         currentPage = 1;
         renderAnalysisResults();
       };
     }
 
-    const prevBtn = document.getElementById('btn-voc-page-prev');
-    const nextBtn = document.getElementById('btn-voc-page-next');
-    if (prevBtn) prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderAnalysisResults(); } };
-    if (nextBtn) nextBtn.onclick = () => { currentPage++; renderAnalysisResults(); };
-
-    const copyBtn = document.getElementById('btn-voc-copy-unknown');
-    if (copyBtn) {
-      copyBtn.onclick = () => {
-        if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
-        const words = currentAnalysis.unknownList.filter(x => !x.decision).map(x => x.word).join('
-');
-        navigator.clipboard.writeText(words).then(() => {
-          C.showToast(C.getLang() === 'en' ? 'Copied unknown words!' : 'Đã sao chép danh sách từ mới vào bộ nhớ tạm!');
-        });
+    var btnPrev = document.getElementById('btn-voc-page-prev');
+    var btnNext = document.getElementById('btn-voc-page-next');
+    if (btnPrev) {
+      btnPrev.onclick = function () {
+        if (currentPage > 1) {
+          currentPage -= 1;
+          renderAnalysisResults();
+        }
+      };
+    }
+    if (btnNext) {
+      btnNext.onclick = function () {
+        if (!currentAnalysis) return;
+        var maxP = Math.max(1, Math.ceil(currentAnalysis.unknownList.length / pageSize));
+        if (currentPage < maxP) {
+          currentPage += 1;
+          renderAnalysisResults();
+        }
       };
     }
 
-    const commitBtn = document.getElementById('btn-voc-commit-batch');
-    if (commitBtn) commitBtn.onclick = saveMarkedWordsV5;
-
-    const s1 = document.getElementById('voc-search-kho1');
-    const s2 = document.getElementById('voc-search-kho2');
+    var s1 = document.getElementById('voc-search-kho1');
+    var s2 = document.getElementById('voc-search-kho2');
     if (s1) s1.oninput = renderWarehouses;
     if (s2) s2.oninput = renderWarehouses;
 
-    const clrK1 = document.getElementById('btn-voc-clear-kho1');
-    if (clrK1) {
-      clrK1.onclick = () => {
-        const lang = C.getLang();
-        C.confirmAction(
-          lang === 'en' ? '⚠️ Clear Kho 1' : '⚠️ Xóa Toàn Bộ Kho 1',
-          lang === 'en' ? 'Delete all words in Kho 1 (Known Words)?' : 'Bạn có chắc muốn xóa sạch toàn bộ từ trong <b>Kho 1 (Từ đã biết)</b>?',
-          () => {
-            const db = VC.ensureVocabState();
-            db.vocab.knownWords = [];
-            C.saveMasterDB(db);
-            renderWarehouses();
-          },
-          true
-        );
+    var btnClearK1 = document.getElementById('btn-voc-clear-kho1');
+    if (btnClearK1) {
+      btnClearK1.onclick = function () {
+        askConfirm('⚠️ Xóa toàn bộ Kho 1?', 'Bạn có chắc muốn xóa sạch tất cả từ vựng đã lưu trong <b>Kho 1</b> không?', function () {
+          var db = VC().ensureVocabState();
+          db.vocab.knownWords = [];
+          VC().saveDB(db, false);
+          renderWarehouses();
+          toast('Đã xóa sạch Kho 1!');
+        }, true);
       };
     }
 
-    const clrK2 = document.getElementById('btn-voc-clear-kho2');
-    if (clrK2) {
-      clrK2.onclick = () => {
-        const lang = C.getLang();
-        C.confirmAction(
-          lang === 'en' ? '⚠️ Clear Kho 2' : '⚠️ Xóa Toàn Bộ Kho 2',
-          lang === 'en' ? 'Delete all words in Kho 2 (Ignored Words)?' : 'Bạn có chắc muốn xóa sạch toàn bộ từ trong <b>Kho 2 (Từ bỏ qua)</b>?',
-          () => {
-            const db = VC.ensureVocabState();
-            db.vocab.ignoredWords = [];
-            C.saveMasterDB(db);
-            renderWarehouses();
-          },
-          true
-        );
+    var btnClearK2 = document.getElementById('btn-voc-clear-kho2');
+    if (btnClearK2) {
+      btnClearK2.onclick = function () {
+        askConfirm('⚠️ Xóa toàn bộ Kho 2?', 'Bạn có chắc muốn xóa sạch tất cả từ vựng trong <b>Kho 2</b> không?', function () {
+          var db = VC().ensureVocabState();
+          db.vocab.ignoredWords = [];
+          VC().saveDB(db, false);
+          renderWarehouses();
+          toast('Đã xóa sạch Kho 2!');
+        }, true);
       };
     }
 
-    const runImp = document.getElementById('btn-voc-run-import');
-    if (runImp) {
-      runImp.onclick = () => {
-        const lang = C.getLang();
-        const target = document.getElementById('voc-import-target').value;
-        const useLemma = document.getElementById('chk-voc-import-lemma').checked;
-        const raw = document.getElementById('voc-import-textarea').value;
-        const matches = raw.toLowerCase().match(/[a-z]+/g) || [];
-        if (!matches.length) {
-          C.showToast(lang === 'en' ? 'No valid English words found.' : 'Không tìm thấy từ tiếng Anh hợp lệ để nạp.');
-          return;
-        }
-        const db = VC.ensureVocabState();
-        const set = new Set((target === 'known' ? db.vocab.knownWords : db.vocab.ignoredWords).map(w => w.toLowerCase()));
-        matches.forEach(w => {
-          const norm = useLemma ? VC.lemmatizeSingle(w) : w;
-          if (norm) set.add(norm);
-        });
-        if (target === 'known') db.vocab.knownWords = Array.from(set).sort();
-        else db.vocab.ignoredWords = Array.from(set).sort();
-
-        C.saveMasterDB(db);
-        document.getElementById('voc-import-textarea').value = '';
-        renderWarehouses();
-        C.showToast(lang === 'en'
-          ? `Imported ${matches.length} words into ${target === 'known' ? 'Kho 1' : 'Kho 2'}!`
-          : `Đã nạp xong vào ${target === 'known' ? 'Kho 1 (Từ đã biết)' : 'Kho 2 (Từ bỏ qua)'}!`);
-      };
-    }
+    var btnRunImport = document.getElementById('btn-voc-run-import');
+    if (btnRunImport) btnRunImport.onclick = runBatchImport;
 
     window.addEventListener('ep-db-updated', renderWarehouses);
-    window.addEventListener('ep-lang-changed', () => {
-      renderAnalysisResults();
-      renderWarehouses();
-    });
+    renderWarehouses();
   }
 
-  bindEvents();
-  renderWarehouses();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initVocabEvents);
+  } else {
+    initVocabEvents();
+  }
 })();
