@@ -3,122 +3,160 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>95/5 Vocab Tracker V5</title>
-  <link rel="stylesheet" href="style.css?v=5" />
-  <!-- Local PDF & DOCX libraries stored in libs/ on GitHub Pages -->
+  <title>95/5 Vocab Tracker V5.1 — Phân Tích &amp; Lọc Từ Vựng Chủ Động</title>
+  <link rel="stylesheet" href="style.css?v=5.1" />
   <script src="libs/pdf.min.js"></script>
   <script src="libs/mammoth.browser.min.js"></script>
 </head>
-<body>
+<body data-module-page="vocab">
   <header class="app-header">
     <div class="header-inner">
       <div class="header-title-group">
-        <h1 class="header-title">📖 95/5 VOCAB TRACKER <span class="version-badge">V5</span></h1>
-        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
+        <a href="index.html?v=5.1" class="btn btn-header btn-sm">⬅️ Trang chủ</a>
+        <h1 class="header-title">📘 95/5 VOCAB TRACKER <span class="version-badge">V5.1</span></h1>
+        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Sẵn sàng</span>
       </div>
       <div class="header-actions">
-        <button type="button" id="btn-voc-undo" class="btn btn-header btn-sm" disabled>↩️ Hoàn tác (0)</button>
-        <button type="button" id="btn-voc-reset" class="btn btn-header btn-sm">🗑️ Làm trắng dữ liệu</button>
+        <button type="button" id="btn-voc-export" class="btn btn-header btn-sm">📥 Export Data (.json)</button>
+        <label class="btn btn-header btn-sm" style="cursor:pointer;">
+          📤 Import Data (.json)
+          <input type="file" id="inp-voc-import" accept=".json,application/json" style="display:none;" />
+        </label>
+        <button type="button" id="btn-voc-guide" class="btn btn-header btn-sm">📖 Hướng dẫn sử dụng</button>
+        <button type="button" id="btn-voc-reset" class="btn btn-danger btn-sm">🗑️ Làm trắng dữ liệu</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- TOP STATS BAR -->
-    <section class="grid-4" style="margin-bottom:16px;">
-      <div class="pulse-item">
-        <div class="pulse-label">Kho 1 · Từ Đã Nắm (Known)</div>
-        <div class="pulse-value" id="stat-voc-known">0 từ</div>
-      </div>
-      <div class="pulse-item">
-        <div class="pulse-label">Kho 2 · Từ Bỏ Qua (Ignored)</div>
-        <div class="pulse-value" id="stat-voc-ignored">0 từ</div>
-      </div>
-      <div class="pulse-item">
-        <div class="pulse-label">Từ Điển Chuẩn Oxford 3000 Core</div>
-        <div class="pulse-value" id="stat-voc-core">0 từ cốt lõi</div>
-      </div>
-      <div class="pulse-item">
-        <div class="pulse-label">Đánh Giá Tài Liệu Hiện Tại</div>
-        <div class="pulse-value" id="stat-voc-readiness">Chưa phân tích</div>
-      </div>
-    </section>
-
-    <!-- BLOCK 1: TEXT / FILE ANALYZER (TXT, PDF, DOCX) -->
-    <section class="card">
+    <!-- KHỐI 1: NHẬP VĂN BẢN HOẶC NẠP TỆP TXT / PDF / DOCX -->
+    <section class="card" id="vocab_card_input">
       <div class="card-header">
-        <h2 class="card-title"><span class="block-tag">Khối 1</span> Phân Tích Tài Liệu Đọc &amp; Nghe Theo Quy Tắc 95/5</h2>
-        <div class="form-row" style="margin:0;">
+        <h2 class="card-title"><span class="block-tag">Khối 1</span> Nhập Tài Liệu Tiếng Anh &amp; Phân Tích 95/5</h2>
+        <div class="crud-actions">
           <label class="btn btn-outline btn-sm" style="cursor:pointer;">
             📂 Nạp tệp (.txt / .pdf / .docx)
-            <input type="file" id="inp-voc-file" accept=".txt,.pdf,.docx" style="display:none;" />
+            <input type="file" id="inp-vocab-doc-file" accept=".txt,.pdf,.docx" style="display:none;" />
           </label>
-          <button type="button" id="btn-voc-clear-text" class="btn btn-subtle btn-sm">🧹 Xóa khung văn bản</button>
+          <button type="button" id="btn-clear-vocab-text" class="btn btn-subtle btn-sm">🧹 Xóa văn bản</button>
+          <button type="button" id="btn-analyze-vocab" class="btn btn-sm">⚡ Phân tích 95/5</button>
         </div>
       </div>
 
-      <textarea id="txt-voc-input" class="textarea" rows="5" style="width:100%;margin-bottom:10px;" placeholder="Dán đoạn văn tiếng Anh hoặc nạp tệp .txt, .pdf, .docx để hệ thống chấm điểm độ phù hợp 95/5..."></textarea>
+      <textarea id="txt-vocab-source" class="textarea" rows="5" style="width:100%;" placeholder="Dán đoạn văn tiếng Anh, phụ đề bài nghe hoặc nạp tệp .txt / .pdf / .docx để kiểm tra mức độ hiểu từ vựng..."></textarea>
 
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
-          <input type="checkbox" id="chk-voc-lemma" checked />
-          <span>Tự động đưa từ về dạng gốc (Lemmatization: walked → walk, isn't → be/not)</span>
-        </label>
-        <button type="button" id="btn-voc-analyze" class="btn">🔍 Phân Tích Chuẩn 95/5</button>
-      </div>
-
-      <!-- READABILITY VERDICT & UNKNOWN WORDS RESULT -->
-      <div id="voc-analysis-result" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light);">
-        <div id="voc-verdict-banner" style="padding:12px 14px;border-radius:8px;margin-bottom:12px;border:1px solid var(--border-color);"></div>
-
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-            <b style="color:var(--navy);">Danh sách từ chưa biết (<span id="voc-unknown-count">0</span> từ):</b>
-            <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.86rem;font-weight:600;cursor:pointer;background:var(--navy-tint);padding:4px 10px;border-radius:999px;">
-              <input type="checkbox" id="chk-voc-core-first" checked />
-              <span>⭐ Ưu tiên từ Oxford 3000 cốt lõi lên đầu (Option 5A)</span>
-            </label>
-          </div>
-          <div class="crud-actions">
-            <button type="button" id="btn-voc-copy-unknown" class="btn btn-outline btn-xs">📋 Sao chép danh sách từ mới</button>
-            <button type="button" id="btn-voc-mark-all-known" class="btn btn-good btn-xs">✓ Đánh dấu tất cả là Đã nắm</button>
-          </div>
+      <!-- KPI BAR -->
+      <div class="grid-4" style="margin-top:12px;">
+        <div class="pulse-item">
+          <div class="pulse-label">Độ phủ hiểu văn bản (Mục tiêu ≥ 95%)</div>
+          <div class="pulse-value" id="voc-kpi-coverage">0.0%</div>
         </div>
-
-        <div id="voc-unknown-table-wrap" class="table-wrap"></div>
+        <div class="pulse-item">
+          <div class="pulse-label">Tổng số từ vựng duy nhất</div>
+          <div class="pulse-value" id="voc-kpi-unique">0 từ</div>
+        </div>
+        <div class="pulse-item">
+          <div class="pulse-label">Kho 1: Từ đã nắm</div>
+          <div class="pulse-value" id="voc-kpi-known">0 từ</div>
+        </div>
+        <div class="pulse-item">
+          <div class="pulse-label">Kho 2: Từ bỏ qua (tên riêng/rác)</div>
+          <div class="pulse-value" id="voc-kpi-ignored">0 từ</div>
+        </div>
       </div>
     </section>
 
-    <!-- BLOCK 2: WORD BANK MANAGEMENT (SYMMETRIC CRUD + CORE WORDLIST IMPORT) -->
-    <section class="card">
+    <!-- KHỐI 2: BẢNG LỌC TỪ VỰNG TẠI CHỖ (PHÂN TRANG 50/100/150 + PHÍM TẮT + LƯU KHO) -->
+    <section class="card" id="vocab_card_filter">
       <div class="card-header">
-        <h2 class="card-title"><span class="block-tag">Khối 2</span> Quản Lý Kho Từ Vựng (Thêm / Sửa / Di Chuyển / Xóa)</h2>
-        <div class="filter-pills">
-          <button type="button" class="pill-btn active" data-bank="known" id="tab-bank-known">✅ Kho 1: Đã nắm</button>
-          <button type="button" class="pill-btn" data-bank="ignored" id="tab-bank-ignored">⊘ Kho 2: Bỏ qua</button>
-          <button type="button" class="pill-btn" data-bank="core" id="tab-bank-core">⭐ Danh mục Oxford 3000 Core</button>
+        <div class="card-title-wrap">
+          <h2 class="card-title"><span class="block-tag">Khối 2</span> Danh Sách Từ Vựng Cần Phân Loại</h2>
+          <span class="badge badge-navy" id="voc-batch-summary">Đã tick: 0 Đã nắm · 0 Bỏ qua</span>
+        </div>
+        <div class="crud-actions">
+          <button type="button" id="btn-copy-unknown-words" class="btn btn-outline btn-sm">📋 Sao chép danh sách từ mới</button>
+          <button type="button" id="btn-commit-vocab-batch" class="btn btn-sm">💾 Lưu kho</button>
         </div>
       </div>
 
-      <div class="form-row">
-        <div class="form-group" style="flex:1;min-width:200px;">
-          <label class="form-label">Thêm nhanh từ vựng (cách nhau bằng dấu phẩy hoặc xuống dòng):</label>
-          <input type="text" id="inp-voc-add-word" class="input" placeholder="Ví dụ: resilient, deploy, architecture..." />
+      <!-- KEYBOARD SHORTCUTS & QUICK BATCH SELECTORS -->
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--bg-subtle);padding:8px 12px;border-radius:8px;margin-bottom:10px;border:1px solid var(--border-light);font-size:0.81rem;">
+        <div>
+          <b>⌨️ Phím tắt tăng tốc:</b>
+          <code>↑ / ↓</code> Di chuyển dòng ·
+          <code>K</code> hoặc <code>1</code> Tick Đã nắm ·
+          <code>I</code> hoặc <code>2</code> Tick Bỏ qua ·
+          <code>U</code> hoặc <code>0</code> Bỏ tick ·
+          <code>Ctrl + Enter</code> Lưu kho
         </div>
-        <button type="button" id="btn-voc-add-word" class="btn">➕ Thêm vào kho đang xem</button>
-        <label class="btn btn-outline btn-sm" style="cursor:pointer;" title="Nạp danh sách từ cốt lõi Oxford 3000 từ tệp .txt">
-          📥 Nạp tệp Oxford 3000 (.txt)
-          <input type="file" id="inp-voc-core-txt" accept=".txt" style="display:none;" />
-        </label>
-        <div class="form-group">
-          <input type="text" id="inp-voc-search" class="input" placeholder="🔎 Tìm từ trong kho..." style="width:190px;" />
+        <div class="crud-actions">
+          <button type="button" id="btn-quick-mark-freq1" class="btn btn-subtle btn-xs">⚡ Tick Đã nắm từ xuất hiện = 1</button>
+          <button type="button" id="btn-quick-unmark-all" class="btn btn-subtle btn-xs">↩️ Xóa toàn bộ tick tạm</button>
         </div>
       </div>
 
-      <div id="voc-bank-table-wrap" class="table-wrap"></div>
+      <!-- PAGINATION CONTROLS (50 / 100 / 150 PER PAGE) -->
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label class="form-label">Hiển thị mỗi trang:</label>
+          <select id="sel-vocab-page-size" class="select" style="padding:4px 8px;">
+            <option value="50" selected>50 từ / trang</option>
+            <option value="100">100 từ / trang</option>
+            <option value="150">150 từ / trang</option>
+          </select>
+          <input type="text" id="inp-vocab-filter-search" class="input" placeholder="🔍 Lọc từ..." style="padding:5px 9px;width:180px;" />
+        </div>
+        <div class="crud-actions" id="voc-pagination-controls"></div>
+      </div>
+
+      <div class="table-wrap" id="voc-analysis-table-wrap"></div>
+    </section>
+
+    <!-- KHỐI 3: QUẢN LÝ KHO TỪ VỰNG (KHO 1 ĐÃ NẮM & KHO 2 BỎ QUA) -->
+    <section class="card" id="vocab_card_banks">
+      <div class="card-header">
+        <div class="card-title-wrap">
+          <h2 class="card-title"><span class="block-tag">Khối 3</span> Quản Lý Kho Từ Vựng Đã Lưu</h2>
+        </div>
+        <div class="filter-pills" id="voc-bank-tabs">
+          <button type="button" class="pill-btn active" data-bank="known">✅ Kho 1: Đã nắm</button>
+          <button type="button" class="pill-btn" data-bank="ignored">⊘ Kho 2: Bỏ qua</button>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <input type="text" id="inp-bank-search" class="input" placeholder="🔍 Tìm từ trong kho..." style="width:240px;" />
+        <div class="crud-actions" id="voc-bank-pagination"></div>
+      </div>
+
+      <div class="table-wrap" id="voc-bank-table-wrap"></div>
     </section>
   </main>
 
-  <script src="drive-sync.js?v=5" data-module="vocab"></script>
+  <!-- MODAL HƯỚNG DẪN SỬ DỤNG -->
+  <div id="vocab-guide-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng 95/5 Vocab Tracker V5.1</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-voc-guide">✖</button>
+      </div>
+      <div style="font-size:0.88rem;line-height:1.6;">
+        <p><b>1. Phân loại tại chỗ — Không làm nhảy dòng:</b></p>
+        <ul>
+          <li>Khi bấm <b>✅ Đã nắm</b> hoặc <b>⊘ Bỏ qua</b> (hoặc dùng phím tắt <code>K</code> / <code>I</code>), từ vựng sẽ được đánh dấu tick ngay tại dòng để bạn kiểm soát toàn bộ trang.</li>
+          <li>Sau khi chọn xong, bấm nút <b>💾 Lưu kho</b>: hệ thống hiện bảng xác nhận tổng hợp — những từ bạn tick <i>Đã nắm</i> vào <b>Kho 1</b>, và toàn bộ các từ còn lại không tick / đánh dấu bỏ qua sẽ tự động chuyển hết vào <b>Kho 2 (Bỏ qua)</b>.</li>
+        </ul>
+        <p><b>2. Phân trang 50 / 100 / 150 từ mỗi trang:</b></p>
+        <ul>
+          <li>Dễ dàng chọn số lượng từ mỗi trang (mặc định 50 từ/trang) để duyệt mượt mà ngay cả với sách hoặc phụ đề dài hàng chục nghìn từ.</li>
+        </ul>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-ok-voc-guide">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="drive-sync.js?v=5.1" data-module="vocab"></script>
 </body>
 </html>

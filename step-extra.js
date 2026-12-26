@@ -1,10 +1,20 @@
 /* ==========================================================================
-   STEP TRACKER V5 - TAB 2 (PHASES, HIERARCHY, COURSES + ARCHIVE 3A + ETA),
-   TAB 3 (TIMELINE, 100H STAGE SPEED, HEATMAP, 200H EXAMS), & TAB 4 (SETTINGS)
+   STEP TRACKER V5.1 - TAB 3 (MILESTONES, HEATMAP IN HOURS/DAYS & 200H EXAMS)
+   AND TAB 4 (GENERAL SETTINGS, PARENT-CHILD GROUPS WITH UNIQUE COLORS,
+   AND REDESIGNED KHỐI 4C USER-ORDERED SLOT LIST)
    ========================================================================== */
 
 (function () {
   'use strict';
+
+  const GOLD_MILESTONES = [
+    { hours: 25, title: 'Mốc 25 giờ — Khởi động kỷ luật', desc: 'Hình thành thói quen học tập đều đặn mỗi ngày.' },
+    { hours: 100, title: 'Mốc 100 giờ — Vượt ngưỡng làm quen', desc: 'Tai bắt đầu nhận diện rõ nhịp điệu và từ vựng cốt lõi.' },
+    { hours: 200, title: 'Mốc 200 giờ — Kỳ thi đánh giá lần 1', desc: 'Kiểm tra năng lực tổng hợp sau 200 giờ thực học.' },
+    { hours: 400, title: 'Mốc 400 giờ — Kỳ thi đánh giá lần 2', desc: 'Củng cố phản xạ nghe – hiểu tự nhiên.' },
+    { hours: 600, title: 'Mốc 600 giờ — Kỳ thi đánh giá lần 3', desc: 'Làm chủ giao tiếp và nghe hiểu chuyên sâu.' },
+    { hours: 1000, title: 'Mốc 1000 giờ — Thành thạo bền vững', desc: 'Hoàn thành cột mốc 1.000 giờ thực học tích lũy.' }
+  ];
 
   function escapeHTML(str) {
     return String(str || '')
@@ -15,747 +25,401 @@
   }
 
   /* ========================================================================
-     TAB SWITCHING
+     TAB 3: TIMELINE MỐC VÀNG, SỔ ĐIỂM THI 200H & HEATMAP (GIỜ + NGÀY)
      ======================================================================== */
-  function initTabs() {
-    const tabBtns = document.querySelectorAll('.tab-btn[data-tab]');
-    tabBtns.forEach((btn) => {
-      btn.onclick = () => {
-        const target = btn.getAttribute('data-tab');
-        tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
-        ['weekly', 'courses', 'timeline', 'settings'].forEach((t) => {
-          const panel = document.getElementById(`tab-panel-${t}`);
-          if (panel) panel.style.display = t === target ? 'block' : 'none';
-        });
-        renderExtraTabs();
-      };
-    });
-  }
-
-  /* ========================================================================
-     TAB 2: 4 PHASES, HIERARCHY SUMMARY, COURSES & LESSONS (ARCHIVE 3A + ETA)
-     ======================================================================== */
-  function renderPhases(st, stats) {
-    const wrap = document.getElementById('step-phases-container');
-    if (!wrap) return;
-
-    wrap.innerHTML = st.phases.map((ph, idx) => {
-      const targetH = Math.max(1, Number(ph.targetHours || 200));
-      const prevH = idx === 0 ? 0 : Number(st.phases[idx - 1].targetHours || 0);
-      const span = Math.max(1, targetH - prevH);
-      const earned = Math.max(0, Math.min(span, stats.totalHours - prevH));
-      const pct = Math.min(100, Math.round((earned / span) * 100));
-
-      return `
-        <div class="pulse-item" style="border-left:4px solid var(--navy);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span class="badge badge-navy">${escapeHTML(ph.code)} · Mốc ${targetH}h</span>
-            <div class="crud-actions">
-              <button type="button" class="crud-btn" data-ph-act="edit" data-idx="${idx}" title="Sửa giai đoạn">✏️</button>
-              <button type="button" class="crud-btn del" data-ph-act="del" data-idx="${idx}" ${st.phases.length <= 1 ? 'disabled' : ''} title="Xóa">🗑️</button>
-            </div>
-          </div>
-          <div style="font-weight:700;color:var(--navy);margin:6px 0 3px;">${escapeHTML(ph.title)}</div>
-          <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px;">${escapeHTML(ph.note || '')}</div>
-          <div style="font-size:0.82rem;font-weight:700;">Tiến độ chặng: ${earned.toFixed(1)} / ${span}h (${pct}%)</div>
-          <div class="progress-track" style="margin-top:5px;"><div class="progress-fill" style="width:${pct}%;"></div></div>
+  function renderTab3(s, analytics) {
+    // Exam scores box
+    const examBox = document.getElementById('exam-scores-box');
+    if (s.examScores.length) {
+      examBox.innerHTML = `
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ngày thi</th>
+                <th>Mốc giờ</th>
+                <th>Điểm số</th>
+                <th>Ghi chú</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${s.examScores.map((ex, idx) => `
+                <tr>
+                  <td>${EP_Core.formatVNDate(ex.date)}</td>
+                  <td><b>${escapeHTML(ex.milestone)}</b></td>
+                  <td><span class="badge badge-navy">${escapeHTML(ex.score)}</span></td>
+                  <td>${escapeHTML(ex.note || '')}</td>
+                  <td><button type="button" class="crud-btn del" data-del-exam="${idx}">🗑️</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>`;
-    }).join('');
-
-    wrap.querySelectorAll('[data-ph-act]').forEach((btn) => {
-      btn.onclick = () => {
-        const act = btn.getAttribute('data-ph-act');
-        const idx = Number(btn.getAttribute('data-idx'));
-        const cur = StepCore.getStepState();
-        const ph = cur.phases[idx];
-        if (!ph) return;
-
-        if (act === 'edit') {
-          const title = prompt('Tên giai đoạn:', ph.title);
-          if (!title || !title.trim()) return;
-          const target = Number(prompt('Mốc giờ tích lũy hoàn thành (giờ):', ph.targetHours) || ph.targetHours);
-          const note = prompt('Mô tả mục tiêu chặng:', ph.note || '') || '';
-          ph.title = title.trim();
-          ph.targetHours = Math.max(10, target);
-          ph.note = note.trim();
-          StepCore.commitStepState(cur, `Sửa giai đoạn ${ph.code}`);
-        } else if (act === 'del' && cur.phases.length > 1) {
-          EP_Core.confirmAction(
-            '🗑️ Xác Nhận Xóa Giai Đoạn',
-            `Xóa giai đoạn <b>${escapeHTML(ph.code)} - ${escapeHTML(ph.title)}</b>?`,
-            () => {
-              cur.phases.splice(idx, 1);
-              StepCore.commitStepState(cur, `Xóa giai đoạn ${ph.code}`);
-            },
-            true
-          );
-        }
-      };
-    });
-  }
-
-  function renderHierarchySummary(st, stats) {
-    const wrap = document.getElementById('step-hierarchy-summary');
-    if (!wrap) return;
-    const minPerBlock = Number(st.netMinutesPerBlock || 25);
-    const parentMap = {};
-
-    st.programs.forEach((p) => {
-      const parentName = (p.parent || 'Chung').trim();
-      if (!parentMap[parentName]) parentMap[parentName] = { blocks: 0, children: [] };
-      const b = stats.programBlocks[p.id] || 0;
-      parentMap[parentName].blocks += b;
-      parentMap[parentName].children.push({ name: p.name, color: p.color, blocks: b });
-    });
-
-    const entries = Object.entries(parentMap);
-    if (!entries.length) {
-      wrap.innerHTML = `<div style="padding:14px;color:var(--text-muted);">Chưa có dữ liệu chương trình học.</div>`;
-      return;
-    }
-
-    const rows = entries.map(([parentName, info]) => {
-      const parentHours = ((info.blocks * minPerBlock) / 60).toFixed(1);
-      const childBadges = info.children.map((c) => {
-        const ch = ((c.blocks * minPerBlock) / 60).toFixed(1);
-        return `<span class="badge" style="background:${c.color};color:#fff;margin:2px 4px 2px 0;">${escapeHTML(c.name)}: ${ch}h (${c.blocks}b)</span>`;
-      }).join('');
-
-      return `
-        <tr>
-          <td><b>${escapeHTML(parentName)}</b></td>
-          <td><b>${parentHours} giờ</b> (${info.blocks} block Good)</td>
-          <td>${childBadges}</td>
-        </tr>`;
-    }).join('');
-
-    wrap.innerHTML = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Nhóm Cha</th>
-            <th>Tổng Thời Gian Tích Lũy</th>
-            <th>Chi Tiết Nhánh Con</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>`;
-  }
-
-  function renderCourses(st, stats) {
-    const wrap = document.getElementById('step-courses-container');
-    if (!wrap) return;
-
-    const archivedCount = st.courses.filter((c) => c.archived).length;
-    const lblArch = document.getElementById('lbl-archived-count');
-    if (lblArch) lblArch.textContent = String(archivedCount);
-
-    const showArchived = document.getElementById('chk-show-archived-courses').checked;
-    const visibleCourses = st.courses.filter((c) => showArchived || !c.archived);
-
-    if (!visibleCourses.length) {
-      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có bộ giáo trình nào đang hiển thị. Bấm <b>➕ Thêm bộ giáo trình</b> để tạo lộ trình bài học.</div>`;
-      return;
-    }
-
-    const minPerBlock = Number(st.netMinutesPerBlock || 25);
-    const weeklyHours = stats.weeklyPaceHours > 0.2 ? stats.weeklyPaceHours : Number(st.weeklyTargetHours || 15);
-
-    wrap.innerHTML = visibleCourses.map((c) => {
-      const realIdx = st.courses.findIndex((x) => x.id === c.id);
-      const phaseObj = st.phases.find((p) => p.id === c.phaseId);
-      const totalLessons = c.lessons.length;
-      const targetTotalRounds = totalLessons * Number(c.estRounds || 5);
-      const doneRounds = c.lessons.reduce((sum, ls) => sum + Number(ls.rounds || 0), 0);
-      const pct = targetTotalRounds > 0 ? Math.min(100, Math.round((doneRounds / targetTotalRounds) * 100)) : 0;
-
-      // 4-column Course ETA calculation (Idea 3)
-      const remainingRounds = Math.max(0, targetTotalRounds - doneRounds);
-      const estHoursLeft = (remainingRounds * minPerBlock) / 60;
-      const weeksLeft = estHoursLeft / Math.max(1, weeklyHours);
-      const etaDate = EP_Core.addDaysISO(EP_Core.todayISO(), Math.ceil(weeksLeft * 7));
-
-      const lessonPills = c.lessons.map((ls, lIdx) => {
-        const isDone = ls.rounds >= c.estRounds;
-        return `
-          <div style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;border:1px solid ${isDone ? 'var(--good-border)' : 'var(--border-color)'};background:${isDone ? 'var(--good-bg)' : 'var(--white)'};font-size:0.8rem;">
-            <span style="font-weight:600;cursor:pointer;" data-ls-act="rename" data-cid="${c.id}" data-lidx="${lIdx}" title="Bấm để đổi tên bài">${escapeHTML(ls.title)}</span>
-            <button type="button" class="crud-btn" style="padding:1px 5px;" data-ls-act="dec" data-cid="${c.id}" data-lidx="${lIdx}">-</button>
-            <b>${ls.rounds}/${c.estRounds}</b>
-            <button type="button" class="crud-btn" style="padding:1px 5px;" data-ls-act="inc" data-cid="${c.id}" data-lidx="${lIdx}">+</button>
-            <button type="button" class="crud-btn del" style="padding:1px 4px;" data-ls-act="del" data-cid="${c.id}" data-lidx="${lIdx}" title="Xóa bài">×</button>
-          </div>`;
-      }).join('');
-
-      return `
-        <div class="card" style="margin-bottom:12px;border-left:5px solid ${c.archived ? 'var(--good-border)' : 'var(--navy)'};background:${c.archived ? '#F9FAFB' : '#FFFFFF'};">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <div>
-              <span class="badge badge-navy">${escapeHTML(c.parent)}</span>
-              ${phaseObj ? `<span class="badge badge-gold">${escapeHTML(phaseObj.code)}</span>` : ''}
-              ${c.archived ? `<span class="badge badge-good">🏆 Đã chinh phục</span>` : ''}
-              <b style="font-size:1.02rem;color:var(--navy);margin-left:6px;">${escapeHTML(c.name)}</b>
-            </div>
-            <div class="crud-actions">
-              <button type="button" class="btn btn-outline btn-xs" data-cact="add-lesson" data-cid="${c.id}">➕ Thêm bài</button>
-              <button type="button" class="btn btn-xs ${c.archived ? 'btn-subtle' : 'btn-good'}" data-cact="toggle-archive" data-cid="${c.id}">
-                ${c.archived ? '↩️ Mở lại bộ' : '🏆 Đã chinh phục'}
-              </button>
-              <button type="button" class="crud-btn" data-cact="up" data-idx="${realIdx}" ${realIdx === 0 ? 'disabled' : ''}>⬆</button>
-              <button type="button" class="crud-btn" data-cact="down" data-idx="${realIdx}" ${realIdx === st.courses.length - 1 ? 'disabled' : ''}>⬇</button>
-              <button type="button" class="crud-btn" data-cact="edit" data-cid="${c.id}">✏️</button>
-              <button type="button" class="crud-btn del" data-cact="del" data-cid="${c.id}">🗑️</button>
-            </div>
-          </div>
-
-          <!-- 4-COLUMN COURSE ETA SUMMARY -->
-          <div class="grid-4" style="margin-bottom:10px;background:var(--bg-subtle);padding:8px 10px;border-radius:6px;font-size:0.82rem;">
-            <div><b>1. Số bài:</b> ${totalLessons} bài (${doneRounds}/${targetTotalRounds} vòng)</div>
-            <div><b>2. Tiến độ:</b> ${pct}% hoàn thành</div>
-            <div><b>3. Thời lượng còn:</b> ~${estHoursLeft.toFixed(1)} giờ</div>
-            <div><b>4. Dự kiến xong:</b> ${remainingRounds === 0 ? '✅ Hoàn tất' : EP_Core.formatVNDate(etaDate)}</div>
-          </div>
-
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            ${lessonPills || '<span style="font-size:0.82rem;color:var(--text-muted);">Chưa có bài học nào. Bấm <b>➕ Thêm bài</b>.</span>'}
-          </div>
-        </div>`;
-    }).join('');
-
-    bindCourseEvents(wrap);
-  }
-
-  function bindCourseEvents(wrap) {
-    wrap.querySelectorAll('[data-cact]').forEach((btn) => {
-      btn.onclick = () => {
-        const act = btn.getAttribute('data-cact');
-        const cid = btn.getAttribute('data-cid');
-        const idx = Number(btn.getAttribute('data-idx'));
-        const cur = StepCore.getStepState();
-        const crs = cur.courses.find((x) => x.id === cid);
-
-        if (act === 'up' && idx > 0) {
-          [cur.courses[idx - 1], cur.courses[idx]] = [cur.courses[idx], cur.courses[idx - 1]];
-          StepCore.commitStepState(cur, 'Sắp xếp bộ giáo trình');
-        } else if (act === 'down' && idx < cur.courses.length - 1) {
-          [cur.courses[idx + 1], cur.courses[idx]] = [cur.courses[idx], cur.courses[idx + 1]];
-          StepCore.commitStepState(cur, 'Sắp xếp bộ giáo trình');
-        } else if (act === 'toggle-archive' && crs) {
-          crs.archived = !crs.archived;
-          StepCore.commitStepState(cur, crs.archived ? `Lưu trữ "${crs.name}"` : `Mở lại "${crs.name}"`);
-        } else if (act === 'add-lesson' && crs) {
-          const title = prompt('Nhập tên bài học mới:', `Lesson ${crs.lessons.length + 1}`);
-          if (title && title.trim()) {
-            crs.lessons.push({ id: 'ls_' + Date.now(), title: title.trim(), rounds: 0 });
-            StepCore.commitStepState(cur, `Thêm bài "${title.trim()}"`);
-          }
-        } else if (act === 'edit' && crs) {
-          openCourseModal(crs.id);
-        } else if (act === 'del' && crs) {
-          EP_Core.confirmAction(
-            '🗑️ Xác Nhận Xóa Bộ Giáo Trình',
-            `Xóa bộ giáo trình <b>${escapeHTML(crs.name)}</b>? (Lưu ý: Giờ học đã ghi trong lịch tuần vẫn được bảo toàn 100%).`,
-            () => {
-              cur.courses = cur.courses.filter((x) => x.id !== cid);
-              StepCore.commitStepState(cur, `Xóa bộ "${crs.name}"`);
-            },
-            true
-          );
-        }
-      };
-    });
-
-    wrap.querySelectorAll('[data-ls-act]').forEach((el) => {
-      el.onclick = () => {
-        const act = el.getAttribute('data-ls-act');
-        const cid = el.getAttribute('data-cid');
-        const lIdx = Number(el.getAttribute('data-lidx'));
-        const cur = StepCore.getStepState();
-        const crs = cur.courses.find((x) => x.id === cid);
-        if (!crs || !crs.lessons[lIdx]) return;
-        const ls = crs.lessons[lIdx];
-
-        if (act === 'inc') {
-          ls.rounds += 1;
-          StepCore.commitStepState(cur, `+1 vòng "${ls.title}"`);
-        } else if (act === 'dec' && ls.rounds > 0) {
-          ls.rounds -= 1;
-          StepCore.commitStepState(cur, `-1 vòng "${ls.title}"`);
-        } else if (act === 'rename') {
-          const next = prompt('Đổi tên bài học:', ls.title);
-          if (next && next.trim()) {
-            ls.title = next.trim();
-            StepCore.commitStepState(cur, `Đổi tên bài "${ls.title}"`);
-          }
-        } else if (act === 'del') {
-          EP_Core.confirmAction(
-            '🗑️ Xóa Bài Học',
-            `Xóa bài <b>${escapeHTML(ls.title)}</b> khỏi bộ ${escapeHTML(crs.name)}?`,
-            () => {
-              crs.lessons.splice(lIdx, 1);
-              StepCore.commitStepState(cur, `Xóa bài "${ls.title}"`);
-            },
-            true
-          );
-        }
-      };
-    });
-  }
-
-  /* ========================================================================
-     TAB 3: TIMELINE MILESTONES, 100H STAGE SPEED, HEATMAP & 200H EXAMS
-     ======================================================================== */
-  function renderTimelineAndHeatmap(st, stats) {
-    const speedBox = document.getElementById('step-stage-speed-box');
-    const listEl = document.getElementById('step-timeline-list');
-    const heatBox = document.getElementById('step-heatmap-box');
-    const examWrap = document.getElementById('step-exams-table-wrap');
-    if (!speedBox || !listEl || !heatBox || !examWrap) return;
-
-    const currentStage100 = Math.floor(stats.totalHours / 100) + 1;
-    speedBox.innerHTML = `
-      <div style="padding:10px 12px;background:var(--navy-tint);border-radius:8px;font-size:0.86rem;">
-        <b>⚡ Chặng 100h hiện tại:</b> Chặng ${currentStage100} (${(currentStage100 - 1) * 100}h ➔ ${currentStage100 * 100}h) ·
-        <b>Tốc độ bình quân:</b> ${stats.weeklyPaceHours.toFixed(1)}h/tuần
-      </div>`;
-
-    const milestones = [50, 100, 200, 300, 400, 500, 600, 800, 1000];
-    listEl.innerHTML = milestones.map((m) => {
-      const reached = stats.totalHours >= m;
-      const isExam = m % 200 === 0;
-      const rem = Math.max(0, m - stats.totalHours);
-      const eta = stats.weeklyPaceHours > 0.1
-        ? EP_Core.formatVNDate(EP_Core.addDaysISO(EP_Core.todayISO(), Math.ceil((rem / stats.weeklyPaceHours) * 7)))
-        : '--/--/----';
-
-      return `
-        <div class="timeline-item ${reached ? 'reached' : ''}">
-          <span class="timeline-dot"></span>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div>
-              <b>Mốc ${m} giờ</b> ${isExam ? '<span class="badge badge-gold">🎓 Mốc Thi Đánh Giá 200h</span>' : ''}
-            </div>
-            <div>
-              ${reached
-                ? '<span class="badge badge-good">✅ Đã chinh phục</span>'
-                : `<span class="badge badge-navy">Còn ${rem.toFixed(1)}h · Dự kiến ${eta}</span>`}
-            </div>
-          </div>
-        </div>`;
-    }).join('');
-
-    // 14-week Heatmap (98 days ending today)
-    const today = EP_Core.todayISO();
-    const cells = [];
-    for (let i = 97; i >= 0; i--) {
-      const d = EP_Core.addDaysISO(today, -i);
-      const g = stats.dailyGoodMap[d] || 0;
-      let bg = '#E6E6E6';
-      if (g >= 8) bg = '#002D62';
-      else if (g >= 5) bg = '#1E56A0';
-      else if (g >= 3) bg = '#4A89DC';
-      else if (g >= 1) bg = '#93C5FD';
-      cells.push(`<div class="heatmap-cell" style="background:${bg};" title="${EP_Core.formatVNDate(d)}: ${g} block Good"></div>`);
-    }
-
-    heatBox.innerHTML = `
-      <div style="font-size:0.84rem;font-weight:700;color:var(--navy);margin-bottom:6px;">🔥 Mật độ thực học 98 ngày gần nhất (14 tuần):</div>
-      <div style="display:grid;grid-template-columns:repeat(14, 14px);gap:4px;">${cells.join('')}</div>`;
-
-    // Exams table
-    if (!st.exams.length) {
-      examWrap.innerHTML = `<div style="padding:14px;color:var(--text-muted);font-size:0.86rem;">Chưa có bản ghi điểm thi mốc 200h. Bấm <b>➕ Ghi điểm thi 200h</b> sau mỗi chặng 200 giờ.</div>`;
-    } else {
-      const rows = st.exams.map((ex, idx) => `
-        <tr>
-          <td><b>Mốc ${ex.milestone}h</b></td>
-          <td>${EP_Core.formatVNDate(ex.date)}</td>
-          <td><b>${escapeHTML(ex.score)}</b></td>
-          <td>${escapeHTML(ex.note || '')}</td>
-          <td>
-            <button type="button" class="crud-btn del" data-ex-del="${idx}">🗑️</button>
-          </td>
-        </tr>`).join('');
-      examWrap.innerHTML = `
-        <table class="data-table">
-          <thead><tr><th>Mốc giờ</th><th>Ngày thi</th><th>Điểm số</th><th>Ghi chú</th><th>Xóa</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>`;
-      examWrap.querySelectorAll('[data-ex-del]').forEach((btn) => {
+      examBox.querySelectorAll('[data-del-exam]').forEach((btn) => {
         btn.onclick = () => {
-          const idx = Number(btn.getAttribute('data-ex-del'));
+          const idx = Number(btn.getAttribute('data-del-exam'));
           const cur = StepCore.getStepState();
-          EP_Core.confirmAction('🗑️ Xóa Kết Quả Thi', 'Xóa bản ghi điểm thi này?', () => {
-            cur.exams.splice(idx, 1);
-            StepCore.commitStepState(cur, 'Xóa điểm thi 200h');
-          }, true);
+          cur.examScores.splice(idx, 1);
+          StepCore.saveStepState(cur);
         };
       });
+    } else {
+      examBox.innerHTML = `<div style="font-size:0.8rem;color:var(--text-muted);">Chưa có bản ghi điểm thi nào. Bấm <b>➕ Ghi điểm thi</b> mỗi khi đạt mốc 200 giờ.</div>`;
     }
+
+    // Gold milestones timeline
+    const tlBox = document.getElementById('milestones-timeline-box');
+    tlBox.innerHTML = GOLD_MILESTONES.map((m) => {
+      const reached = analytics.totalHours >= m.hours;
+      return `
+        <div class="timeline-item ${reached ? 'reached' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b style="color:var(--navy);font-size:0.88rem;">${reached ? '🏆' : '⏳'} ${m.title}</b>
+            <span class="badge ${reached ? 'badge-good' : 'badge-gray'}">
+              ${reached ? 'Đã đạt' : `Còn ${(m.hours - analytics.totalHours).toFixed(1)} giờ`}
+            </span>
+          </div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">${m.desc}</div>
+        </div>`;
+    }).join('');
+
+    // Heatmap & Study Days KPIs (strictly in hours & days, zero "block" mentions)
+    document.getElementById('heatmap-summary-kpis').innerHTML = `
+      <div class="pulse-item">
+        <div class="pulse-label">Tổng số giờ thực học</div>
+        <div class="pulse-value">${analytics.totalHours.toFixed(1)} giờ</div>
+      </div>
+      <div class="pulse-item">
+        <div class="pulse-label">Tổng số ngày có học</div>
+        <div class="pulse-value">${analytics.totalStudyDays} ngày</div>
+      </div>`;
+
+    const heatBox = document.getElementById('heatmap-grid-box');
+    const todayISO = EP_Core.todayISO();
+    const netHoursPerGood = s.netMinutesPerBlock / 60;
+    const cells = [];
+
+    for (let offset = 83; offset >= 0; offset--) {
+      const dISO = EP_Core.addDaysISO(todayISO, -offset);
+      const dayLog = s.logs[dISO] || {};
+      let goodCount = 0;
+      Object.values(dayLog).forEach((entry) => {
+        const st = typeof entry === 'string' ? entry : (entry && entry.status);
+        if (st === 'Good') goodCount++;
+      });
+      const hrs = goodCount * netHoursPerGood;
+      let bg = '#F1F5F9';
+      if (hrs > 0 && hrs < 1.5) bg = '#93C5FD';
+      else if (hrs >= 1.5 && hrs < 3.0) bg = '#2563EB';
+      else if (hrs >= 3.0) bg = '#002D62';
+
+      cells.push(`
+        <div title="${EP_Core.formatVNDate(dISO)}: ${hrs.toFixed(1)} giờ"
+             style="width:16px;height:16px;border-radius:3px;background:${bg};border:1px solid #CBD5E1;">
+        </div>`);
+    }
+    heatBox.innerHTML = cells.join('');
   }
 
   /* ========================================================================
-     TAB 4: SETTINGS (PROGRAMS CRUD, SLOTS CRUD, PARAMETERS)
+     TAB 4: SETTINGS (4A GENERAL, 4B PARENT-CHILD GROUPS, 4C USER-ORDERED SLOTS)
      ======================================================================== */
-  function renderSettingsTab(st) {
-    document.getElementById('inp-set-start-date').value = EP_Core.formatVNDate(st.startDate);
-    document.getElementById('inp-set-slot-min').value = st.slotMinutes;
-    document.getElementById('inp-set-net-min').value = st.netMinutesPerBlock;
-    document.getElementById('inp-set-weekly-target').value = st.weeklyTargetHours;
-    document.getElementById('inp-set-low-pct').value = st.lowEnergyPercent;
-    document.getElementById('sel-set-rest-day').value = String(st.fixedRestDay);
+  function renderTab4(s) {
+    // Khối 4A
+    document.getElementById('inp-net-minutes').value = s.netMinutesPerBlock;
+    document.getElementById('sel-default-rest-day').value = String(s.defaultRestDay);
 
-    // Programs CRUD
-    const progWrap = document.getElementById('step-programs-crud-wrap');
-    progWrap.innerHTML = `
-      <table class="data-table">
-        <thead><tr><th>Màu</th><th>Chương trình (Con)</th><th>Nhóm Cha</th><th>Thao tác</th></tr></thead>
-        <tbody>
-          ${st.programs.map((p, idx) => `
-            <tr>
-              <td><span style="display:inline-block;width:18px;height:18px;border-radius:4px;background:${p.color};"></span></td>
-              <td><b>${escapeHTML(p.name)}</b></td>
-              <td>${escapeHTML(p.parent || 'General')}</td>
-              <td>
-                <div class="crud-actions">
-                  <button type="button" class="crud-btn" data-pact="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>⬆</button>
-                  <button type="button" class="crud-btn" data-pact="down" data-idx="${idx}" ${idx === st.programs.length - 1 ? 'disabled' : ''}>⬇</button>
-                  <button type="button" class="crud-btn" data-pact="edit" data-id="${p.id}">✏️</button>
-                  <button type="button" class="crud-btn del" data-pact="del" data-id="${p.id}" ${st.programs.length <= 1 ? 'disabled' : ''}>🗑️</button>
-                </div>
-              </td>
-            </tr>`).join('')}
-        </tbody>
-      </table>`;
+    // Khối 4B: Parent -> Child groups (editable parent & child, guaranteed unique colors)
+    const groupsWrap = document.getElementById('settings-groups-container');
+    groupsWrap.innerHTML = s.parentGroups.map((parentName) => {
+      const children = s.programs.filter((p) => p.parentGroup === parentName);
+      const childHTML = children.map((p) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--border-light);border-radius:6px;background:var(--white);">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="display:inline-block;width:16px;height:16px;border-radius:4px;background:${p.color};border:1px solid #0002;"></span>
+            <b style="font-size:0.86rem;">${escapeHTML(p.name)}</b>
+            <code style="font-size:0.74rem;color:var(--text-muted);">${p.color}</code>
+          </div>
+          <div class="crud-actions">
+            <button type="button" class="crud-btn" data-prog-recolor="${p.id}" title="Đổi sang màu khác không trùng">🎨 Đổi màu</button>
+            <button type="button" class="crud-btn" data-prog-edit="${p.id}" title="Sửa Nhánh Con">✏️</button>
+            <button type="button" class="crud-btn del" data-prog-del="${p.id}" title="Xóa Nhánh Con">🗑️</button>
+          </div>
+        </div>
+      `).join('');
 
-    progWrap.querySelectorAll('[data-pact]').forEach((btn) => {
+      return `
+        <div class="pulse-item" style="margin-bottom:10px;border-left:4px solid var(--navy);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="font-weight:700;color:var(--navy);font-size:0.93rem;">📂 Nhóm Cha: ${escapeHTML(parentName)}</div>
+            <div class="crud-actions">
+              <button type="button" class="btn btn-outline btn-xs" data-parent-add-child="${escapeHTML(parentName)}">➕ Thêm Nhánh Con</button>
+              <button type="button" class="crud-btn" data-parent-rename="${escapeHTML(parentName)}" title="Sửa tên Nhóm Cha">✏️</button>
+              <button type="button" class="crud-btn del" data-parent-del="${escapeHTML(parentName)}" ${s.parentGroups.length <= 1 ? 'disabled' : ''} title="Xóa Nhóm Cha">🗑️</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            ${childHTML || '<div style="font-size:0.8rem;color:var(--text-muted);">Chưa có Nhánh Con nào.</div>'}
+          </div>
+        </div>`;
+    }).join('');
+
+    // Bind 4B parent actions
+    groupsWrap.querySelectorAll('[data-parent-add-child]').forEach((btn) => {
+      btn.onclick = () => addChildProgramPrompt(btn.getAttribute('data-parent-add-child'));
+    });
+
+    groupsWrap.querySelectorAll('[data-parent-rename]').forEach((btn) => {
       btn.onclick = () => {
-        const act = btn.getAttribute('data-pact');
-        const id = btn.getAttribute('data-id');
-        const idx = Number(btn.getAttribute('data-idx'));
+        const oldName = btn.getAttribute('data-parent-rename');
+        const nextName = prompt('Sửa tên Nhóm Cha:', oldName);
+        if (!nextName || !nextName.trim() || nextName.trim() === oldName) return;
+        const clean = nextName.trim();
         const cur = StepCore.getStepState();
-
-        if (act === 'up' && idx > 0) {
-          [cur.programs[idx - 1], cur.programs[idx]] = [cur.programs[idx], cur.programs[idx - 1]];
-          StepCore.commitStepState(cur, 'Sắp xếp chương trình');
-        } else if (act === 'down' && idx < cur.programs.length - 1) {
-          [cur.programs[idx + 1], cur.programs[idx]] = [cur.programs[idx], cur.programs[idx + 1]];
-          StepCore.commitStepState(cur, 'Sắp xếp chương trình');
-        } else if (act === 'edit') {
-          openProgModal(id);
-        } else if (act === 'del' && cur.programs.length > 1) {
-          const p = cur.programs.find((x) => x.id === id);
-          EP_Core.confirmAction('🗑️ Xóa Chương Trình', `Xóa chương trình <b>${escapeHTML(p.name)}</b>?`, () => {
-            cur.programs = cur.programs.filter((x) => x.id !== id);
-            StepCore.commitStepState(cur, `Xóa chương trình "${p.name}"`);
-          }, true);
-        }
+        const idx = cur.parentGroups.indexOf(oldName);
+        if (idx >= 0) cur.parentGroups[idx] = clean;
+        cur.programs.forEach((p) => { if (p.parentGroup === oldName) p.parentGroup = clean; });
+        cur.courses.forEach((c) => { if (c.parentGroup === oldName) c.parentGroup = clean; });
+        StepCore.saveStepState(cur);
       };
     });
 
-    // Slots CRUD
-    const slotWrap = document.getElementById('step-slots-crud-wrap');
-    slotWrap.innerHTML = `
-      <table class="data-table">
-        <thead><tr><th>Tên Slot</th><th>Khung giờ</th><th>Mặc định</th><th>Thao tác</th></tr></thead>
-        <tbody>
-          ${st.slots.map((s, idx) => {
-            const p = st.programs.find((x) => x.id === s.programId);
-            return `
+    groupsWrap.querySelectorAll('[data-parent-del]').forEach((btn) => {
+      btn.onclick = () => {
+        const target = btn.getAttribute('data-parent-del');
+        const cur = StepCore.getStepState();
+        if (cur.parentGroups.length <= 1) return;
+        EP_Core.confirmAction('🗑️ Xóa Nhóm Cha', `Xóa Nhóm Cha <b>${escapeHTML(target)}</b>?`, () => {
+          cur.parentGroups = cur.parentGroups.filter((g) => g !== target);
+          const fallback = cur.parentGroups[0];
+          cur.programs.forEach((p) => { if (p.parentGroup === target) p.parentGroup = fallback; });
+          StepCore.saveStepState(cur);
+        }, true);
+      };
+    });
+
+    // Bind 4B child actions
+    groupsWrap.querySelectorAll('[data-prog-recolor]').forEach((btn) => {
+      btn.onclick = () => {
+        const pid = btn.getAttribute('data-prog-recolor');
+        const cur = StepCore.getStepState();
+        const prog = cur.programs.find((p) => p.id === pid);
+        if (!prog) return;
+        const usedColors = new Set(cur.programs.map((p) => p.color.toUpperCase()));
+        const nextUnique = StepCore.DISTINCT_PALETTE.find((hex) => !usedColors.has(hex.toUpperCase()))
+          || StepCore.getNextUniqueColor(cur, pid);
+        prog.color = nextUnique;
+        StepCore.saveStepState(cur);
+      };
+    });
+
+    groupsWrap.querySelectorAll('[data-prog-edit]').forEach((btn) => {
+      btn.onclick = () => {
+        const pid = btn.getAttribute('data-prog-edit');
+        const cur = StepCore.getStepState();
+        const prog = cur.programs.find((p) => p.id === pid);
+        if (!prog) return;
+        const nextName = prompt('Sửa tên Nhánh Con:', prog.name);
+        if (!nextName || !nextName.trim()) return;
+        prog.name = nextName.trim();
+        StepCore.saveStepState(cur);
+      };
+    });
+
+    groupsWrap.querySelectorAll('[data-prog-del]').forEach((btn) => {
+      btn.onclick = () => {
+        const pid = btn.getAttribute('data-prog-del');
+        const cur = StepCore.getStepState();
+        const prog = cur.programs.find((p) => p.id === pid);
+        if (!prog) return;
+        EP_Core.confirmAction('🗑️ Xóa Nhánh Con', `Xóa Nhánh Con <b>${escapeHTML(prog.name)}</b>?`, () => {
+          cur.programs = cur.programs.filter((p) => p.id !== pid);
+          StepCore.saveStepState(cur);
+        }, true);
+      };
+    });
+
+    // Khối 4C: Redesigned Slot List (ONLY STT, Slot Name, and Personal Order Controls)
+    const slotsWrap = document.getElementById('settings-slots-list');
+    slotsWrap.innerHTML = `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:70px;">STT</th>
+              <th>Tên Slot</th>
+              <th style="width:230px;">Sắp xếp thứ tự &amp; Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${s.slots.map((sl, idx) => `
               <tr>
-                <td><b>${escapeHTML(s.name)}</b></td>
-                <td>${escapeHTML(s.time || '')}</td>
-                <td>${p ? `<span class="badge" style="background:${p.color};color:#fff;">${escapeHTML(p.name)}</span>` : '-'}</td>
+                <td><b>#${idx + 1}</b></td>
+                <td><b>${escapeHTML(sl.name)}</b></td>
                 <td>
                   <div class="crud-actions">
-                    <button type="button" class="crud-btn" data-sact="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>⬆</button>
-                    <button type="button" class="crud-btn" data-sact="down" data-idx="${idx}" ${idx === st.slots.length - 1 ? 'disabled' : ''}>⬇</button>
-                    <button type="button" class="crud-btn" data-sact="edit" data-id="${s.id}">✏️</button>
-                    <button type="button" class="crud-btn del" data-sact="del" data-id="${s.id}" ${st.slots.length <= 1 ? 'disabled' : ''}>🗑️</button>
+                    <button type="button" class="crud-btn" data-slot-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Đưa lên">⬆</button>
+                    <button type="button" class="crud-btn" data-slot-move="down" data-idx="${idx}" ${idx === s.slots.length - 1 ? 'disabled' : ''} title="Đưa xuống">⬇</button>
+                    <button type="button" class="crud-btn" data-slot-rename="${idx}" title="Đổi tên Slot">✏️</button>
+                    <button type="button" class="crud-btn del" data-slot-del="${idx}" ${s.slots.length <= 1 ? 'disabled' : ''} title="Xóa Slot">🗑️</button>
                   </div>
                 </td>
-              </tr>`;
-          }).join('')}
-        </tbody>
-      </table>`;
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>`;
 
-    slotWrap.querySelectorAll('[data-sact]').forEach((btn) => {
+    slotsWrap.querySelectorAll('[data-slot-move]').forEach((btn) => {
       btn.onclick = () => {
-        const act = btn.getAttribute('data-sact');
-        const id = btn.getAttribute('data-id');
         const idx = Number(btn.getAttribute('data-idx'));
+        const dir = btn.getAttribute('data-slot-move');
         const cur = StepCore.getStepState();
+        const swap = dir === 'up' ? idx - 1 : idx + 1;
+        if (swap < 0 || swap >= cur.slots.length) return;
+        const tmp = cur.slots[idx];
+        cur.slots[idx] = cur.slots[swap];
+        cur.slots[swap] = tmp;
+        StepCore.saveStepState(cur);
+      };
+    });
 
-        if (act === 'up' && idx > 0) {
-          [cur.slots[idx - 1], cur.slots[idx]] = [cur.slots[idx], cur.slots[idx - 1]];
-          StepCore.commitStepState(cur, 'Sắp xếp Slot');
-        } else if (act === 'down' && idx < cur.slots.length - 1) {
-          [cur.slots[idx + 1], cur.slots[idx]] = [cur.slots[idx], cur.slots[idx + 1]];
-          StepCore.commitStepState(cur, 'Sắp xếp Slot');
-        } else if (act === 'edit') {
-          openSlotModal(id);
-        } else if (act === 'del' && cur.slots.length > 1) {
-          const s = cur.slots.find((x) => x.id === id);
-          EP_Core.confirmAction('🗑️ Xóa Slot', `Xóa <b>${escapeHTML(s.name)}</b> khỏi danh sách hàng ngày?`, () => {
-            cur.slots = cur.slots.filter((x) => x.id !== id);
-            StepCore.commitStepState(cur, `Xóa ${s.name}`);
-          }, true);
-        }
+    slotsWrap.querySelectorAll('[data-slot-rename]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute('data-slot-rename'));
+        const cur = StepCore.getStepState();
+        const sl = cur.slots[idx];
+        if (!sl) return;
+        const nextName = prompt('Đổi tên Slot:', sl.name);
+        if (!nextName || !nextName.trim()) return;
+        sl.name = nextName.trim();
+        StepCore.saveStepState(cur);
+      };
+    });
+
+    slotsWrap.querySelectorAll('[data-slot-del]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute('data-slot-del'));
+        const cur = StepCore.getStepState();
+        if (cur.slots.length <= 1) return;
+        const sl = cur.slots[idx];
+        EP_Core.confirmAction('🗑️ Xóa Slot', `Xóa <b>${escapeHTML(sl.name)}</b> khỏi danh sách hằng ngày?`, () => {
+          cur.slots.splice(idx, 1);
+          StepCore.saveStepState(cur);
+        }, true);
       };
     });
   }
 
-  /* ========================================================================
-     MODALS FOR PROGRAM, SLOT, COURSE
-     ======================================================================== */
-  function openProgModal(editId) {
-    const st = StepCore.getStepState();
-    const modal = document.getElementById('step-prog-modal');
-    if (editId) {
-      const p = st.programs.find((x) => x.id === editId);
-      if (!p) return;
-      document.getElementById('step-prog-modal-title').textContent = '✏️ Sửa Chương Trình Học';
-      document.getElementById('hid-prog-id').value = p.id;
-      document.getElementById('inp-prog-name').value = p.name;
-      document.getElementById('inp-prog-parent').value = p.parent || '';
-      document.getElementById('inp-prog-color').value = p.color || '#002D62';
-    } else {
-      document.getElementById('step-prog-modal-title').textContent = '➕ Thêm Chương Trình Học';
-      document.getElementById('hid-prog-id').value = '';
-      document.getElementById('inp-prog-name').value = '';
-      document.getElementById('inp-prog-parent').value = 'Effortless English';
-      document.getElementById('inp-prog-color').value = StepCore.suggestNextProgramColor(st);
-    }
-    modal.classList.add('open');
-  }
+  function addChildProgramPrompt(defaultParent) {
+    const cur = StepCore.getStepState();
+    const parentGroup = defaultParent || cur.parentGroups[0];
+    const name = prompt(`Nhập tên Nhánh Con mới thuộc nhóm "${parentGroup}":`, '');
+    if (!name || !name.trim()) return;
 
-  function openSlotModal(editId) {
-    const st = StepCore.getStepState();
-    const modal = document.getElementById('step-slot-modal');
-    const sel = document.getElementById('sel-slot-prog');
-    sel.innerHTML = st.programs.map((p) => `<option value="${p.id}">${escapeHTML(p.name)} (${escapeHTML(p.parent)})</option>`).join('');
-
-    if (editId) {
-      const s = st.slots.find((x) => x.id === editId);
-      if (!s) return;
-      document.getElementById('step-slot-modal-title').textContent = '✏️ Sửa Slot Hàng Ngày';
-      document.getElementById('hid-slot-id').value = s.id;
-      document.getElementById('inp-slot-name').value = s.name;
-      document.getElementById('inp-slot-time').value = s.time || '';
-      sel.value = s.programId || st.programs[0].id;
-    } else {
-      document.getElementById('step-slot-modal-title').textContent = '➕ Thêm Slot Hàng Ngày';
-      document.getElementById('hid-slot-id').value = '';
-      document.getElementById('inp-slot-name').value = `Slot ${st.slots.length + 1}`;
-      document.getElementById('inp-slot-time').value = '';
-    }
-    modal.classList.add('open');
-  }
-
-  function openCourseModal(editId) {
-    const st = StepCore.getStepState();
-    const modal = document.getElementById('step-course-modal');
-    const selPhase = document.getElementById('sel-course-phase');
-    selPhase.innerHTML = st.phases.map((ph) => `<option value="${ph.id}">${escapeHTML(ph.code)} - ${escapeHTML(ph.title)}</option>`).join('');
-
-    if (editId) {
-      const c = st.courses.find((x) => x.id === editId);
-      if (!c) return;
-      document.getElementById('step-course-modal-title').textContent = '✏️ Sửa Bộ Giáo Trình';
-      document.getElementById('hid-course-id').value = c.id;
-      document.getElementById('inp-course-name').value = c.name;
-      document.getElementById('inp-course-parent').value = c.parent || '';
-      selPhase.value = c.phaseId;
-      document.getElementById('inp-course-est-rounds').value = c.estRounds;
-      document.getElementById('grp-course-init-lessons').style.display = 'none';
-    } else {
-      document.getElementById('step-course-modal-title').textContent = '➕ Thêm Bộ Giáo Trình Mới';
-      document.getElementById('hid-course-id').value = '';
-      document.getElementById('inp-course-name').value = '';
-      document.getElementById('inp-course-parent').value = 'Effortless English';
-      document.getElementById('inp-course-est-rounds').value = '5';
-      document.getElementById('inp-course-lesson-count').value = '10';
-      document.getElementById('grp-course-init-lessons').style.display = 'block';
-    }
-    modal.classList.add('open');
+    const uniqueColor = StepCore.getNextUniqueColor(cur, null);
+    cur.programs.push({
+      id: 'prog_' + Date.now(),
+      parentGroup,
+      name: name.trim(),
+      color: uniqueColor
+    });
+    StepCore.saveStepState(cur);
+    EP_Core.showToast(`✅ Đã thêm Nhánh Con "${name.trim()}" với màu riêng biệt ${uniqueColor}`);
   }
 
   function renderExtraTabs() {
-    const st = StepCore.getStepState();
-    const stats = StepCore.computeGlobalStats(st);
-    renderPhases(st, stats);
-    renderHierarchySummary(st, stats);
-    renderCourses(st, stats);
-    renderTimelineAndHeatmap(st, stats);
-    renderSettingsTab(st);
+    const s = StepCore.getStepState();
+    const analytics = StepCore.computeAnalytics(s);
+    renderTab3(s, analytics);
+    renderTab4(s);
+    if (EP_Core.getLang() === 'en') EP_Core.applyLanguageToDOM();
   }
 
   function initStepExtra() {
-    initTabs();
+    document.getElementById('btn-save-general-settings').onclick = () => {
+      const cur = StepCore.getStepState();
+      cur.netMinutesPerBlock = Math.max(1, Number(document.getElementById('inp-net-minutes').value || 25));
+      cur.defaultRestDay = Number(document.getElementById('sel-default-rest-day').value);
+      StepCore.saveStepState(cur);
+      EP_Core.showToast('💾 Đã lưu cài đặt thời lượng & ngày nghỉ!');
+    };
 
-    const inpStart = document.getElementById('inp-set-start-date');
-    if (inpStart) inpStart.addEventListener('input', () => EP_Core.formatVNDateInputMask(inpStart));
+    document.getElementById('btn-add-step-parent').onclick = () => {
+      const name = prompt('Nhập tên Nhóm Cha mới:', '');
+      if (!name || !name.trim()) return;
+      const cur = StepCore.getStepState();
+      if (!cur.parentGroups.includes(name.trim())) {
+        cur.parentGroups.push(name.trim());
+        StepCore.saveStepState(cur);
+      }
+    };
 
-    document.getElementById('btn-save-step-params').onclick = () => {
-      const st = StepCore.getStepState();
-      const parsedStart = EP_Core.parseVNDateToISO(document.getElementById('inp-set-start-date').value);
-      if (!parsedStart) {
-        EP_Core.showToast('Ngày bắt đầu phải đúng định dạng DD/MM/YYYY.');
+    document.getElementById('btn-add-step-program').onclick = () => {
+      const cur = StepCore.getStepState();
+      const parentList = cur.parentGroups.map((g, i) => `${i + 1}. ${g}`).join('\n');
+      const idxRaw = prompt(`Chọn số thứ tự Nhóm Cha:\n${parentList}`, '1');
+      if (!idxRaw) return;
+      const idx = Math.max(0, Math.min(cur.parentGroups.length - 1, Number(idxRaw) - 1));
+      addChildProgramPrompt(cur.parentGroups[idx]);
+    };
+
+    document.getElementById('btn-add-custom-slot').onclick = () => {
+      const cur = StepCore.getStepState();
+      const nextNum = cur.slots.length + 1;
+      const name = prompt('Nhập tên Slot mới:', `Slot ${nextNum}`);
+      if (!name || !name.trim()) return;
+      cur.slots.push({ id: 'slot_' + Date.now(), name: name.trim() });
+      StepCore.saveStepState(cur);
+    };
+
+    document.getElementById('btn-add-exam-score').onclick = () => {
+      const rawDate = prompt('Nhập ngày thi (DD/MM/YYYY):', EP_Core.formatVNDate(EP_Core.todayISO()));
+      if (!rawDate) return;
+      const isoDate = EP_Core.parseVNDateToISO(rawDate);
+      if (!isoDate) {
+        EP_Core.showToast('❌ Ngày thi không hợp lệ theo lịch thực tế! Hãy nhập đúng DD/MM/YYYY.');
         return;
       }
-      st.startDate = parsedStart;
-      st.slotMinutes = Math.max(5, Number(document.getElementById('inp-set-slot-min').value || 30));
-      st.netMinutesPerBlock = Math.max(5, Number(document.getElementById('inp-set-net-min').value || 25));
-      st.weeklyTargetHours = Math.max(1, Number(document.getElementById('inp-set-weekly-target').value || 15));
-      st.lowEnergyPercent = Math.max(20, Math.min(90, Number(document.getElementById('inp-set-low-pct').value || 60)));
-      st.fixedRestDay = Number(document.getElementById('sel-set-rest-day').value);
-
-      StepCore.commitStepState(st, 'Cập nhật tham số Step Tracker');
-      EP_Core.showToast('💾 Đã lưu cấu hình chung & ngày nghỉ cố định!');
-    };
-
-    // Program Modal
-    document.getElementById('btn-open-prog-modal').onclick = () => openProgModal(null);
-    document.getElementById('btn-close-prog-modal').onclick = () => document.getElementById('step-prog-modal').classList.remove('open');
-    document.getElementById('btn-cancel-prog-modal').onclick = () => document.getElementById('step-prog-modal').classList.remove('open');
-    document.getElementById('btn-suggest-prog-color').onclick = () => {
-      const st = StepCore.getStepState();
-      const randHex = '#' + Math.floor(Math.random() * 0x888888 + 0x112233).toString(16).padStart(6, '0');
-      document.getElementById('inp-prog-color').value = randHex || StepCore.suggestNextProgramColor(st);
-    };
-    document.getElementById('btn-save-prog-modal').onclick = () => {
-      const name = document.getElementById('inp-prog-name').value.trim();
-      if (!name) return;
-      const parent = document.getElementById('inp-prog-parent').value.trim() || 'General';
-      const color = document.getElementById('inp-prog-color').value || '#002D62';
-      const editId = document.getElementById('hid-prog-id').value;
-      const st = StepCore.getStepState();
-
-      if (editId) {
-        const p = st.programs.find((x) => x.id === editId);
-        if (p) { p.name = name; p.parent = parent; p.color = color; }
-        StepCore.commitStepState(st, `Sửa chương trình "${name}"`);
-      } else {
-        st.programs.push({ id: 'prog_' + Date.now(), name, parent, color });
-        StepCore.commitStepState(st, `Thêm chương trình "${name}"`);
-      }
-      document.getElementById('step-prog-modal').classList.remove('open');
-    };
-
-    // Slot Modal
-    document.getElementById('btn-open-slot-modal').onclick = () => openSlotModal(null);
-    document.getElementById('btn-close-slot-modal').onclick = () => document.getElementById('step-slot-modal').classList.remove('open');
-    document.getElementById('btn-cancel-slot-modal').onclick = () => document.getElementById('step-slot-modal').classList.remove('open');
-    document.getElementById('btn-save-slot-modal').onclick = () => {
-      const name = document.getElementById('inp-slot-name').value.trim();
-      if (!name) return;
-      const time = document.getElementById('inp-slot-time').value.trim();
-      const programId = document.getElementById('sel-slot-prog').value;
-      const editId = document.getElementById('hid-slot-id').value;
-      const st = StepCore.getStepState();
-
-      if (editId) {
-        const s = st.slots.find((x) => x.id === editId);
-        if (s) { s.name = name; s.time = time; s.programId = programId; }
-        StepCore.commitStepState(st, `Sửa ${name}`);
-      } else {
-        st.slots.push({ id: 'slot_' + Date.now(), name, time, programId });
-        StepCore.commitStepState(st, `Thêm ${name}`);
-      }
-      document.getElementById('step-slot-modal').classList.remove('open');
-    };
-
-    // Course Modal
-    document.getElementById('btn-open-course-modal').onclick = () => openCourseModal(null);
-    document.getElementById('btn-close-course-modal').onclick = () => document.getElementById('step-course-modal').classList.remove('open');
-    document.getElementById('btn-cancel-course-modal').onclick = () => document.getElementById('step-course-modal').classList.remove('open');
-    document.getElementById('btn-save-course-modal').onclick = () => {
-      const name = document.getElementById('inp-course-name').value.trim();
-      if (!name) return;
-      const parent = document.getElementById('inp-course-parent').value.trim() || 'General';
-      const phaseId = document.getElementById('sel-course-phase').value;
-      const estRounds = Math.max(1, Number(document.getElementById('inp-course-est-rounds').value || 5));
-      const editId = document.getElementById('hid-course-id').value;
-      const st = StepCore.getStepState();
-
-      if (editId) {
-        const c = st.courses.find((x) => x.id === editId);
-        if (c) { c.name = name; c.parent = parent; c.phaseId = phaseId; c.estRounds = estRounds; }
-        StepCore.commitStepState(curStateWith(st), `Sửa bộ "${name}"`);
-      } else {
-        const count = Math.max(0, Math.min(200, Number(document.getElementById('inp-course-lesson-count').value || 0)));
-        const lessons = [];
-        for (let i = 1; i <= count; i++) {
-          lessons.push({ id: `ls_${Date.now()}_${i}`, title: `Lesson ${String(i).padStart(2, '0')}`, rounds: 0 });
-        }
-        st.courses.push({
-          id: 'crs_' + Date.now(),
-          name,
-          parent,
-          phaseId,
-          estRounds,
-          archived: false,
-          lessons
-        });
-        StepCore.commitStepState(st, `Thêm bộ "${name}"`);
-      }
-      document.getElementById('step-course-modal').classList.remove('open');
-    };
-
-    function curStateWith(x) { return x; }
-
-    document.getElementById('chk-show-archived-courses').onchange = renderExtraTabs;
-
-    document.getElementById('btn-add-phase').onclick = () => {
-      const st = StepCore.getStepState();
-      const nextNum = st.phases.length + 1;
-      const title = prompt(`Tên Giai đoạn GD${nextNum}:`, `Giai đoạn ${nextNum}`);
-      if (!title || !title.trim()) return;
-      const lastTarget = st.phases.length ? Number(st.phases[st.phases.length - 1].targetHours || 200) : 0;
-      st.phases.push({
-        id: 'gd_' + Date.now(),
-        code: `GD${nextNum}`,
-        title: title.trim(),
-        targetHours: lastTarget + 200,
-        note: ''
-      });
-      StepCore.commitStepState(st, `Thêm giai đoạn GD${nextNum}`);
-    };
-
-    document.getElementById('btn-add-exam').onclick = () => {
-      const milestone = Number(prompt('Mốc giờ thi đánh giá (ví dụ: 200, 400, 600):', '200') || 200);
-      const score = prompt('Kết quả / Điểm số đạt được (ví dụ: TOEIC 550 / Nghe hiểu 85%):', '');
+      const milestone = prompt('Mốc giờ kiểm tra (ví dụ: 200 giờ):', '200 giờ') || '200 giờ';
+      const score = prompt('Điểm số đạt được (ví dụ: TOEIC 550/990):', '');
       if (!score || !score.trim()) return;
-      const note = prompt('Nhận xét / Bài học rút ra:', '') || '';
-      const st = StepCore.getStepState();
-      st.exams.push({
-        milestone,
-        date: EP_Core.todayISO(),
-        score: score.trim(),
-        note: note.trim()
-      });
-      StepCore.commitStepState(st, `Ghi điểm thi mốc ${milestone}h`);
+      const note = prompt('Ghi chú thêm (tùy chọn):', '') || '';
+
+      const cur = StepCore.getStepState();
+      cur.examScores.unshift({ date: isoDate, milestone: milestone.trim(), score: score.trim(), note: note.trim() });
+      StepCore.saveStepState(cur);
+      EP_Core.showToast('🏆 Đã ghi nhận kết quả thi!');
     };
 
-    // Undo & Reset buttons on Header
-    document.getElementById('btn-step-undo').onclick = () => {
-      const label = StepCore.undoStep();
-      if (label) EP_Core.showToast(`↩️ Đã hoàn tác: ${label}`);
+    // Header actions
+    document.getElementById('btn-step-export').onclick = () => EP_Core.exportMasterJSON();
+    document.getElementById('inp-step-import').onchange = (e) => {
+      if (e.target.files && e.target.files[0]) EP_Core.importMasterJSON(e.target.files[0]);
     };
+
+    const guideModal = document.getElementById('step-guide-modal');
+    document.getElementById('btn-step-guide').onclick = () => guideModal.classList.add('open');
+    document.getElementById('btn-close-step-guide').onclick = () => guideModal.classList.remove('open');
+    document.getElementById('btn-ok-step-guide').onclick = () => guideModal.classList.remove('open');
 
     document.getElementById('btn-step-reset').onclick = () => {
       EP_Core.confirmAction(
-        '⚠️ Xác Nhận Làm Trắng Dữ Liệu Step Tracker',
-        'Toàn bộ lịch học tuần, giáo trình và điểm thi sẽ về mặc định trống. Bạn vẫn có thể bấm Hoàn tác ngay sau đó nếu đổi ý.',
+        '⚠️ Xác Nhận Làm Trắng Step Tracker',
+        'Toàn bộ lịch học tuần, giáo trình và các giai đoạn trong Step Tracker sẽ được đặt lại về mẫu trắng.',
         () => {
-          StepCore.commitStepState(StepCore.createDefaultStepState(), 'Làm trắng dữ liệu Step Tracker');
+          const db = EP_Core.getMasterDB();
+          db.step = StepCore.createDefaultStepState();
+          EP_Core.saveMasterDB(db);
+          window.dispatchEvent(new CustomEvent('step-state-changed'));
           EP_Core.showToast('🗑️ Đã làm trắng dữ liệu Step Tracker.');
         },
         true
       );
     };
 
-    window.addEventListener('ep-step-updated', renderExtraTabs);
+    window.addEventListener('step-state-changed', renderExtraTabs);
     window.addEventListener('ep-db-updated', renderExtraTabs);
     renderExtraTabs();
   }
