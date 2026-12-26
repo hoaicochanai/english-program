@@ -3,205 +3,135 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Review Tracker V5.3 — PlaceMakers Navy Compact Workspace</title>
-  <link rel="stylesheet" href="style.css?v=5.3" />
+  <title>Review Tracker V5</title>
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
-<body data-module="review-app.js">
+<body>
   <header class="app-header">
-    <div class="app-title-group">
-      <h1 class="app-title">🗓 REVIEW TRACKER</h1>
-      <span class="version-badge">V5.3</span>
-    </div>
-    <div class="header-actions">
-      <button type="button" class="btn btn-header" id="btnReviewGuide">📖 Hướng dẫn sử dụng</button>
+    <div class="header-inner">
+      <div class="header-title-group">
+        <h1 class="header-title">🗓 REVIEW TRACKER <span class="version-badge">V5</span></h1>
+        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-rev-undo" class="btn btn-header btn-sm" disabled>↩️ Hoàn tác (0)</button>
+        <button type="button" id="btn-rev-reset" class="btn btn-header btn-sm">🗑️ Làm trắng dữ liệu</button>
+      </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- THANH ĐIỀU HƯỚNG KHU VỰC HÀNG NGANG V5.3 -->
-    <nav class="workspace-tabs" id="reviewWorkspaceTabs">
-      <button type="button" class="ws-tab-btn active" data-ws-target="wsReviewToday">🎯 Ôn Tập Hôm Nay &amp; Chấm Điểm SM-2</button>
-      <button type="button" class="ws-tab-btn" data-ws-target="wsReviewPlan">📅 Lập Kế Hoạch &amp; Chia Đều Các Bộ</button>
-      <button type="button" class="ws-tab-btn" data-ws-target="wsReviewLibrary">📚 Kho Giáo Trình &amp; Thêm Bài Học</button>
-      <button type="button" class="ws-tab-btn" data-ws-target="wsReviewBackup">💾 Sao Lưu &amp; Khôi Phục (.JSON)</button>
-    </nav>
-
-    <!-- KHU VỰC 1: ÔN TẬP HÔM NAY & CHẤM ĐIỂM SM-2 -->
-    <section id="wsReviewToday" class="ws-panel">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title" id="lblReviewTodayTitle">🎯 Danh Sách Bài Cần Ôn Tập Hôm Nay</h2>
-          <div class="crud-actions">
-            <span class="badge badge-navy" id="revDueCountBadge">Đến hạn: 0 bài</span>
+    <!-- TOP CONTROLS: DECK FILTER + DAILY CAP SETTING -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="block-tag">Khối 1</span> Bộ Lọc Giáo Trình &amp; Giới Hạn Ôn Tập/Ngày</h2>
+        <div class="form-row" style="margin:0;">
+          <div class="form-group">
+            <label class="form-label" for="inp-rev-daily-cap">Giới hạn bài ôn tối đa/ngày:</label>
+            <input type="number" id="inp-rev-daily-cap" class="input" min="1" max="30" value="4" style="width:92px;" />
           </div>
-        </div>
-        <div id="revTodayWarning" class="muted" style="margin-bottom:10px;"></div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Bộ giáo trình</th>
-                <th>Tên bài học</th>
-                <th>Chu kỳ (Rep)</th>
-                <th>Hạn ôn (DD/MM/YYYY)</th>
-                <th style="width:260px;">Đánh giá độ nhớ (SM-2)</th>
-              </tr>
-            </thead>
-            <tbody id="revDueTbody"></tbody>
-          </table>
+          <button type="button" id="btn-save-rev-cap" class="btn btn-outline btn-sm">💾 Lưu giới hạn</button>
+          <button type="button" id="btn-open-deck-modal" class="btn btn-sm">📚 Quản lý Bộ Giáo Trình</button>
         </div>
       </div>
+      <div id="rev-deck-filter-bar" class="filter-pills"></div>
     </section>
 
-    <!-- KHU VỰC 2: LẬP KẾ HOẠCH PHÂN BỔ ÔN TẬP HÀNG NGÀY -->
-    <section id="wsReviewPlan" class="ws-panel ws-hidden">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">📅 Bộ Lập Kế Hoạch Ôn Tập Tự Động</h2>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="inpPlanStartDate">Ngày bắt đầu (DD/MM/YYYY)</label>
-            <input type="text" id="inpPlanStartDate" data-vn-date="1" style="width:125px;" />
-          </div>
-          <div class="form-group">
-            <label for="inpPlanActiveDecks">Số bộ học song song / ngày</label>
-            <input type="number" id="inpPlanActiveDecks" min="1" max="10" value="2" style="width:110px;" />
-          </div>
-          <div class="form-group">
-            <label for="inpPlanItemsPerDeck">Số bài / bộ / ngày</label>
-            <input type="number" id="inpPlanItemsPerDeck" min="1" max="20" value="2" style="width:110px;" />
-          </div>
-          <div class="form-group">
-            <label for="inpPlanTargetCycles">Số vòng lặp đạt chuẩn</label>
-            <input type="number" id="inpPlanTargetCycles" min="1" max="15" value="5" style="width:110px;" />
-          </div>
-          <button type="button" class="btn btn-sm" id="btnGenerateReviewPlan">⚡ Phân Bổ Lịch Ôn</button>
-        </div>
-
-        <div class="form-group" style="margin-top:10px;">
-          <label>Chọn các bộ giáo trình tham gia kế hoạch:</label>
-          <div id="planDeckCheckboxes" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;"></div>
-        </div>
-        <div id="planPreviewSummary" class="card st-good" style="margin-top:12px; display:none;"></div>
+    <!-- OVERDUE CATCH-UP QUEUE (IDEA 4) -->
+    <section id="rev-overdue-section" class="card" style="display:none;border-left:5px solid var(--bad-border);">
+      <div class="card-header">
+        <h2 class="card-title" style="color:var(--bad-text);">⚠️ Bài Quá Hạn Chưa Ôn (<span id="rev-overdue-count">0</span> bài)</h2>
+        <button type="button" id="btn-reschedule-overdue" class="btn btn-danger btn-sm">🔄 Lên lịch lại toàn bộ từ hôm nay (dàn đều)</button>
       </div>
+      <div id="rev-overdue-list" class="table-wrap"></div>
     </section>
 
-    <!-- KHU VỰC 3: QUẢN LÝ NHÓM, BỘ GIÁO TRÌNH & BÀI HỌC -->
-    <section id="wsReviewLibrary" class="ws-panel ws-hidden">
-      <div class="grid-2">
-        <!-- TẠO NHÓM CHA & BỘ GIÁO TRÌNH CON -->
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">🗂 Nhóm Lớn &amp; Bộ Giáo Trình Con</h2>
-          </div>
-          <div class="form-row">
-            <div class="form-group" style="flex:1;">
-              <label for="inpRevParentName">Tên nhóm lớn (VD: Effortless English)</label>
-              <input type="text" id="inpRevParentName" placeholder="Nhập tên nhóm..." />
-            </div>
-            <button type="button" class="btn btn-sm" id="btnAddRevParent">+ Nhóm lớn</button>
-          </div>
-          <div id="revParentListWrap" style="margin-bottom:12px;"></div>
-
-          <hr style="border:none; border-top:1px solid var(--border-light); margin:12px 0;" />
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="selRevParentForDeck">Thuộc nhóm</label>
-              <select id="selRevParentForDeck"></select>
-            </div>
-            <div class="form-group" style="flex:1;">
-              <label for="inpRevDeckName">Tên bộ giáo trình (VD: Flow Course)</label>
-              <input type="text" id="inpRevDeckName" placeholder="Nhập tên bộ..." />
-            </div>
-            <button type="button" class="btn btn-sm" id="btnAddRevDeck">+ Bộ con</button>
-          </div>
-          <div id="revDeckListWrap"></div>
-        </div>
-
-        <!-- THÊM BÀI HỌC HÀNG LOẠT & DANH SÁCH BÀI TRONG KHO -->
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">📝 Thêm Bài Học Vào Bộ Giáo Trình</h2>
-          </div>
-          <div class="form-row">
-            <div class="form-group" style="flex:1;">
-              <label for="selRevDeckTarget">Chọn bộ giáo trình</label>
-              <select id="selRevDeckTarget"></select>
-            </div>
-            <div class="form-group" style="width:125px;">
-              <label for="inpRevItemDate">Ngày ôn đầu</label>
-              <input type="text" id="inpRevItemDate" data-vn-date="1" />
-            </div>
-          </div>
+    <!-- AREA 1: DATE INSPECTOR & DAILY REVIEW DISPATCHER -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="block-tag">Khu vực 1</span> Bảng Điều Phối Ôn Tập Theo Ngày</h2>
+        <div class="form-row" style="margin:0;align-items:center;">
+          <button type="button" id="btn-rev-prev-day" class="btn btn-subtle btn-sm">◀ Ngày trước</button>
           <div class="form-group">
-            <label for="txtRevBatchItems">Nhập danh sách tên bài (mỗi dòng 1 bài)</label>
-            <textarea id="txtRevBatchItems" rows="4" style="width:100%;" placeholder="Lesson 01 - Greeting&#10;Lesson 02 - Daily Routine..."></textarea>
+            <input type="text" id="inp-rev-inspect-date" class="input input-date-vn" placeholder="DD/MM/YYYY" maxlength="10" />
           </div>
-          <div style="margin-top:8px;">
-            <button type="button" class="btn btn-sm" id="btnAddRevItems">➕ Thêm Vào Kho Ôn Tập</button>
-          </div>
-
-          <hr style="border:none; border-top:1px solid var(--border-light); margin:12px 0;" />
-
-          <div class="card-header">
-            <h3 class="card-title">Danh Sách Bài Học Trong Bộ Đang Chọn</h3>
-            <span class="badge badge-mute" id="revDeckItemCount">0 bài</span>
-          </div>
-          <div class="table-wrap" style="max-height:280px; overflow-y:auto;">
-            <table>
-              <thead>
-                <tr>
-                  <th>Tên bài</th>
-                  <th>Vòng lặp</th>
-                  <th>Lịch ôn</th>
-                  <th style="width:70px;">Xóa</th>
-                </tr>
-              </thead>
-              <tbody id="revAllItemsTbody"></tbody>
-            </table>
-          </div>
+          <button type="button" id="btn-rev-next-day" class="btn btn-subtle btn-sm">Ngày sau ▶</button>
+          <button type="button" id="btn-rev-today" class="btn btn-outline btn-sm">📍 Hôm nay</button>
         </div>
       </div>
+
+      <div id="rev-day-summary-bar" style="margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;"></div>
+      <div id="rev-day-table-wrap" class="table-wrap"></div>
     </section>
 
-    <!-- KHU VỰC 4: SAO LƯU & KHÔI PHỤC (.JSON) -->
-    <section id="wsReviewBackup" class="ws-panel ws-hidden">
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">💾 Sao Lưu &amp; Khôi Phục Dữ Liệu Ôn Tập (.JSON)</h2>
-        </div>
-        <p class="muted">Dữ liệu lịch ôn tập SM-2 được lưu chung trong <span class="mono">English_Program_Master_DB.json</span>.</p>
-        <div class="form-row" style="margin-top:10px;">
-          <button type="button" class="btn" id="btnExportRevJson">⬇️ Export Data (.json)</button>
-          <label class="btn btn-outline" style="cursor:pointer;">
-            ⬆️ Import Data (.json)
-            <input type="file" id="fileImportRevJson" accept=".json" style="display:none;" />
-          </label>
-        </div>
+    <!-- AREA 2: ADD NEW LESSON + COURSE DECK OVERVIEW -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="block-tag">Khu vực 2</span> Tổng Quan Tiến Độ Theo Bộ Giáo Trình &amp; Thêm Bài Mới</h2>
+        <button type="button" id="btn-open-add-item" class="btn btn-sm">➕ Thêm bài ôn mới</button>
       </div>
+      <div id="rev-all-items-wrap" class="table-wrap"></div>
     </section>
   </main>
 
-  <!-- MODAL HƯỚNG DẪN SỬ DỤNG -->
-  <div id="revGuideModal" class="modal-backdrop" style="display:none;">
-    <div class="modal-box">
+  <!-- MODAL: ADD / EDIT REVIEW ITEM -->
+  <div id="rev-item-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;">
       <div class="modal-header">
-        <span>📖 Hướng Dẫn Review Tracker V5.3</span>
-        <button type="button" class="btn btn-xs btn-header" id="btnCloseRevGuideX">✕</button>
+        <h3 class="modal-title" id="rev-item-modal-title">➕ Thêm Bài Ôn Tập Mới</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-item-modal">✖</button>
       </div>
-      <div class="modal-body">
-        <p><strong>1. Thuật toán lặp lại ngắt quãng SM-2:</strong> Mỗi bài sau khi ôn xong sẽ được chấm mức độ nhớ (<em>Quên / Khó / Tốt / Dễ</em>) để tự động tính ngày ôn tiếp theo.</p>
-        <p><strong>2. Bộ lập kế hoạch thông minh:</strong> Giúp chia đều các bài học từ nhiều bộ giáo trình khác nhau theo giới hạn số bài mỗi ngày, tránh dồn ứ bài vào cuối tuần.</p>
-        <p><strong>3. Chuẩn ngày tháng DD/MM/YYYY:</strong> Mọi ngày hẹn ôn đều kiểm tra chính xác theo lịch dương thực tế.</p>
+      <input type="hidden" id="hid-rev-item-id" />
+      <div class="form-group" style="margin-bottom:10px;">
+        <label class="form-label">Thuộc bộ giáo trình:</label>
+        <select id="sel-rev-item-deck" class="select"></select>
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label class="form-label">Tên bài học / Video:</label>
+        <input type="text" id="inp-rev-item-title" class="input" placeholder="Ví dụ: Lesson 05 - A Kiss" />
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:1;">
+          <label class="form-label">Ngày ôn dự kiến (DD/MM/YYYY):</label>
+          <input type="text" id="inp-rev-item-date" class="input input-date-vn" style="width:100%;" placeholder="DD/MM/YYYY" maxlength="10" />
+        </div>
+        <div class="form-group" style="width:130px;">
+          <label class="form-label">Lần ôn hiện tại:</label>
+          <input type="number" id="inp-rev-item-rep" class="input" min="0" value="0" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Ghi chú ôn tập (tùy chọn):</label>
+        <input type="text" id="inp-rev-item-note" class="input" placeholder="Ghi chú trọng tâm..." />
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-sm" id="btnCloseRevGuideOk">Đã hiểu</button>
+        <button type="button" class="btn btn-subtle" id="btn-cancel-item-modal">Hủy</button>
+        <button type="button" class="btn" id="btn-save-item-modal">💾 Lưu bài học</button>
       </div>
     </div>
   </div>
 
-  <script src="drive-sync.js?v=5.3"></script>
+  <!-- MODAL: MANAGE DECKS (ADD / EDIT / DELETE / MOVE) -->
+  <div id="rev-deck-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:560px;">
+      <div class="modal-header">
+        <h3 class="modal-title">📚 Quản Lý Danh Sách Bộ Giáo Trình</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-deck-modal">✖</button>
+      </div>
+      <div class="form-row" style="margin-bottom:14px;">
+        <div class="form-group" style="flex:1;">
+          <label class="form-label">Tên bộ giáo trình mới:</label>
+          <input type="text" id="inp-new-deck-name" class="input" placeholder="Ví dụ: Effortless Flow, Original, Coach Chad..." />
+        </div>
+        <button type="button" id="btn-add-deck" class="btn">➕ Thêm bộ</button>
+      </div>
+      <div id="rev-deck-crud-list" class="table-wrap"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-done-deck-modal">Hoàn tất</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="drive-sync.js?v=5" data-module="review"></script>
 </body>
 </html>
