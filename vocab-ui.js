@@ -1,559 +1,430 @@
-/* =========================================================
-   vocab-ui.js (V4.1 - GIAO DIỆN SONG NGỮ & ĐỌC FILE LIBS)
-   ========================================================= */
-window.VocabUI = (function () {
-  const LANG_KEY = 'english_vocab_tracker_lang';
-  let currentLang = localStorage.getItem(LANG_KEY) || 'vi';
-  let appData = VocabCore.getDefaultData();
-  let undoSnapshot = null;
-  let lastAnalyzedStats = null;
-  let selectedNewWords = new Set();
+/* ==========================================================================
+   95/5 VOCAB TRACKER V5 - UI CONTROLLER & FILE PARSER (TXT / PDF / DOCX)
+   - Reads local libs/pdf.min.js & libs/mammoth.browser.min.js
+   - Displays 95/5 Readability Verdict Card (Option 7)
+   - Core-First Filter toggle (Option 5A) & 1-click Copy Study List (Option 8)
+   - Symmetric Bank CRUD (Add / Edit / Move Up-Down / 2-step Delete)
+   ========================================================================== */
 
-  const I18N = {
-    vi: {
-      date_prefix: 'Ngày',
-      btn_drive: '☁️ Đồng bộ Google Drive',
-      btn_guide: '📖 Hướng dẫn sử dụng',
-      btn_export: '⬇️ Export Data (.json)',
-      btn_import: '⬆️ Import Data (.json)',
-      kpi_total: '📦 Tổng từ trong kho',
-      kpi_known: '🟢 Đã biết (Known)',
-      kpi_new: '🔴 Chưa thuộc (Learning)',
-      kpi_stop: '🚫 Từ bỏ qua',
-      nav_add: '➕ Thêm từ vào kho',
-      nav_bank: '🗂️ Kho từ của tôi',
-      nav_read: '📊 Kiểm tra bài đọc',
-      nav_undo: '↩️ Hoàn tác',
-      add_title: '➕ Thêm từ vào kho',
-      btn_collapse: '✖ Thu gọn',
-      lbl_group: 'Nhóm từ:',
-      grp_3000: 'Cốt lõi 3000 (Oxford)',
-      grp_5000: 'Cốt lõi 5000 (Oxford)',
-      grp_9000: 'Cốt lõi nâng cao (9000+)',
-      grp_extra: 'Từ ngoài danh sách',
-      grp_stop: '🚫 Từ bỏ qua',
-      lbl_status: 'Trạng thái:',
-      st_new: '🔴 Chưa thuộc',
-      st_known: '🟢 Đã biết',
-      opt_lem: '🔄 Đưa về từ gốc (VD: went → go)',
-      btn_load_txt: '📄 Tải file .txt',
-      add_hint: 'Hoặc dán danh sách từ vào ô dưới đây:',
-      add_ph: 'Dán danh sách từ tiếng Anh vào đây (mỗi từ 1 dòng hoặc cách nhau bằng dấu phẩy/khoảng trắng)...',
-      btn_save_words: '➕ Lưu vào kho',
-      bank_title: '🗂️ Kho từ của tôi (A → Z)',
-      search_ph: '🔍 Tìm từ trong kho...',
-      flt_all_grp: 'Tất cả nhóm từ',
-      flt_all_st: 'Mọi trạng thái',
-      btn_clear_db: '🗑️ Xóa dữ liệu...',
-      th_word: 'Từ vựng',
-      th_group: 'Nhóm từ',
-      th_status: 'Trạng thái',
-      th_action: 'Thao tác',
-      read_title: '📊 Kiểm tra bài đọc (Chuẩn 95/5)',
-      btn_upload_doc: '📂 Tải .txt / .pdf / .docx',
-      btn_clear_txt: '🧹 Xóa chữ',
-      read_ph: 'Dán bài đọc hoặc tải file (.txt, .pdf, .docx) vào đây...',
-      btn_analyze: '🔍 Phân tích bài đọc',
-      btn_copy_new: '📋 Copy từ chưa thuộc',
-      btn_sel_all: '☑️ Chọn tất cả',
-      btn_mark_sel: '🟢 Đã chọn → Đã biết',
-      btn_mark_all: '⚡ Tất cả → Đã biết',
-      flt_unlisted_ph: 'Lọc từ...',
-      lbl_click_mode: '👆 Bấm vào từ để:',
-      mode_ext_new: '+ Ngoài danh sách (Chưa thuộc)',
-      mode_ext_known: '+ Ngoài danh sách (Đã biết)',
-      mode_stop: '🚫 Bỏ qua vĩnh viễn'
-    },
-    en: {
-      date_prefix: 'Date',
-      btn_drive: '☁️ Google Drive Sync',
-      btn_guide: '📖 User Guide',
-      btn_export: '⬇️ Export Data (.json)',
-      btn_import: '⬆️ Import Data (.json)',
-      kpi_total: '📦 Total Words',
-      kpi_known: '🟢 Known',
-      kpi_new: '🔴 Learning',
-      kpi_stop: '🚫 Ignored List',
-      nav_add: '➕ Add Words',
-      nav_bank: '🗂️ My Word Bank',
-      nav_read: '📊 Check Reading',
-      nav_undo: '↩️ Undo',
-      add_title: '➕ Add Words to Bank',
-      btn_collapse: '✖ Collapse',
-      lbl_group: 'Word Group:',
-      grp_3000: 'Core 3000 (Oxford)',
-      grp_5000: 'Core 5000 (Oxford)',
-      grp_9000: 'Extended Core (9000+)',
-      grp_extra: 'Personal / Extra Words',
-      grp_stop: '🚫 Ignored List',
-      lbl_status: 'Status:',
-      st_new: '🔴 Learning',
-      st_known: '🟢 Known',
-      opt_lem: '🔄 Base form (e.g., went → go)',
-      btn_load_txt: '📄 Upload .txt',
-      add_hint: 'Or paste your word list below:',
-      add_ph: 'Paste English words here (separated by lines, commas, or spaces)...',
-      btn_save_words: '➕ Save Words',
-      bank_title: '🗂️ My Word Bank (A → Z)',
-      search_ph: '🔍 Search words...',
-      flt_all_grp: 'All Word Groups',
-      flt_all_st: 'All Statuses',
-      btn_clear_db: '🗑️ Clear Data...',
-      th_word: 'Word',
-      th_group: 'Group',
-      th_status: 'Status',
-      th_action: 'Actions',
-      read_title: '📊 Check Reading Coverage (95/5)',
-      btn_upload_doc: '📂 Load .txt / .pdf / .docx',
-      btn_clear_txt: '🧹 Clear Text',
-      read_ph: 'Paste your reading text or upload (.txt, .pdf, .docx) here...',
-      btn_analyze: '🔍 Analyze Reading',
-      btn_copy_new: '📋 Copy Learning Words',
-      btn_sel_all: '☑️ Select All',
-      btn_mark_sel: '🟢 Selected → Known',
-      btn_mark_all: '⚡ All → Known',
-      flt_unlisted_ph: 'Filter words...',
-      lbl_click_mode: '👆 Click a word to:',
-      mode_ext_new: '+ Extra Words (Learning)',
-      mode_ext_known: '+ Extra Words (Known)',
-      mode_stop: '🚫 Ignore Forever'
+(function () {
+  'use strict';
+
+  let activeBank = 'known'; // 'known' | 'ignored' | 'core'
+  let lastAnalysis = null;
+
+  function escapeHTML(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function updateUndoBtn() {
+    const btn = document.getElementById('btn-voc-undo');
+    if (!btn || !window.VocabCore) return;
+    const info = VocabCore.getUndoInfo();
+    if (!info.count) {
+      btn.disabled = true;
+      btn.textContent = '↩️ Hoàn tác (0)';
+    } else {
+      btn.disabled = false;
+      btn.textContent = `↩️ Hoàn tác: ${info.label}`;
     }
-  };
-
-  function getGroupLabel(grp) {
-    const map = {
-      core3000: I18N[currentLang].grp_3000,
-      core5000: I18N[currentLang].grp_5000,
-      core9000: I18N[currentLang].grp_9000,
-      extra: I18N[currentLang].grp_extra
-    };
-    return map[grp] || I18N[currentLang].grp_extra;
   }
 
-  function applyLanguage() {
-    const dict = I18N[currentLang];
-    document.documentElement.lang = currentLang;
-    document.getElementById('btnLangToggle').textContent = currentLang === 'vi' ? '🌐 Tiếng Việt ⇄ EN' : '🌐 English ⇄ VI';
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-      const k = el.getAttribute('data-i18n');
-      if (dict[k]) el.textContent = dict[k];
-    });
-    document.querySelectorAll('[data-i18n-ph]').forEach(el => {
-      const k = el.getAttribute('data-i18n-ph');
-      if (dict[k]) el.placeholder = dict[k];
-    });
-    document.getElementById('todayDisplay').textContent = `${dict.date_prefix}: ${EP.formatDateVN()}`;
-    document.getElementById('guidePanel').innerHTML = currentLang === 'vi' ? `
-      <h3>📖 Hướng dẫn sử dụng 95/5 Vocab Tracker V4.1</h3>
-      <ul>
-        <li><b>1. 4 Nhóm từ chuẩn quốc tế:</b> Gồm <i>Cốt lõi 3000 (Oxford)</i>, <i>Cốt lõi 5000 (Oxford)</i>, <i>Cốt lõi nâng cao (9000+)</i> và <i>Từ ngoài danh sách</i>. Hệ thống tự chống trùng từ cấp thấp lên cấp cao.</li>
-        <li><b>2. Phân tích bài đọc 3 màu (Chuẩn ≥ 95%):</b> Dán bài đọc hoặc tải file <code>.txt / .pdf / .docx</code>. Bấm trực tiếp vào thẻ từ để cập nhật nhanh trạng thái hoặc đưa từ ngoài danh sách vào kho.</li>
-        <li><b>3. Đồng bộ Master DB tự động:</b> Đăng nhập Google Drive 1 lần duy nhất để tự động lưu và đồng bộ kho từ vựng trên mọi máy tính.</li>
-      </ul>` : `
-      <h3>📖 Quick User Guide – 95/5 Vocab Tracker V4.1</h3>
-      <ul>
-        <li><b>1. 4 Standard Word Groups:</b> Includes <i>Core 3000 (Oxford)</i>, <i>Core 5000 (Oxford)</i>, <i>Extended Core (9000+)</i>, and <i>Personal / Extra Words</i> with automatic tier deduplication.</li>
-        <li><b>2. 3-Part Reading Coverage (≥ 95% Target):</b> Paste text or load <code>.txt / .pdf / .docx</code>. Click word chips to mark Known or classify unlisted words in one click.</li>
-        <li><b>3. Master DB Cloud Sync:</b> Sign in to Google Drive once for automatic cross-device vocabulary backup.</li>
-      </ul>`;
-    if (!document.getElementById('manageDrawer').classList.contains('hidden')) renderManageTable();
-    if (lastAnalyzedStats) analyzeReading();
+  function updateTopStats() {
+    const st = VocabCore.getVocabState();
+    document.getElementById('stat-voc-known').textContent = `${st.knownWords.length} từ`;
+    document.getElementById('stat-voc-ignored').textContent = `${st.ignoredWords.length} từ`;
+    document.getElementById('stat-voc-core').textContent = `${st.coreWords.length} từ cốt lõi`;
   }
 
-  function toggleLanguage() {
-    currentLang = currentLang === 'vi' ? 'en' : 'vi';
-    localStorage.setItem(LANG_KEY, currentLang);
-    applyLanguage();
-  }
-
-  function toggleGuide() {
-    document.getElementById('guidePanel').classList.toggle('hidden');
-  }
-
-  function saveAndSync() {
-    EP.saveModuleData('vocab', appData);
-    updateKPIs();
-  }
-
-  function pushUndo() {
-    undoSnapshot = JSON.stringify(appData);
-    document.getElementById('btnUndo').disabled = false;
-  }
-
-  function undoLastAction() {
-    if (!undoSnapshot) return;
-    appData = JSON.parse(undoSnapshot);
-    undoSnapshot = null;
-    document.getElementById('btnUndo').disabled = true;
-    saveAndSync();
-    if (!document.getElementById('manageDrawer').classList.contains('hidden')) renderManageTable();
-    if (lastAnalyzedStats) analyzeReading();
-  }
-
-  function updateKPIs() {
-    const entries = Object.values(appData.words || {});
-    document.getElementById('kpiTotal').textContent = entries.length;
-    document.getElementById('kpiKnown').textContent = entries.filter(x => x.status === 'known').length;
-    document.getElementById('kpiNew').textContent = entries.filter(x => x.status === 'new').length;
-    document.getElementById('kpiStop').textContent = (appData.stopWords || []).length;
-  }
-
-  function toggleDrawer(id, forceState) {
-    const el = document.getElementById(id);
-    const show = (typeof forceState === 'boolean') ? forceState : el.classList.contains('hidden');
-    el.classList.toggle('hidden', !show);
-    const mapBtn = { importDrawer: 'btnToggleImport', manageDrawer: 'btnToggleManage', readingDrawer: 'btnToggleReading' };
-    if (mapBtn[id]) document.getElementById(mapBtn[id]).classList.toggle('active-tab', show);
-    if (show && id === 'manageDrawer') renderManageTable();
-  }
-
-  function loadTxtToImport(ev) {
-    const file = ev.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = e => { document.getElementById('importTextArea').value = e.target.result; };
-    reader.readAsText(file);
-    ev.target.value = '';
-  }
-
-  function processUnifiedImport() {
-    const raw = document.getElementById('importTextArea').value;
-    if (!raw.trim()) return alert(currentLang === 'vi' ? 'Vui lòng nhập hoặc tải file từ trước khi lưu!' : 'Please paste or upload words first!');
-    const grp = document.getElementById('importGroup').value;
-    const st = document.getElementById('importStatus').value;
-    const doLem = document.getElementById('optLemmatize').checked;
-    pushUndo();
-    const { added, updated, skippedHigher, convertedMap } = VocabCore.importTokens(appData, raw, grp, st, doLem);
-    saveAndSync();
-    document.getElementById('importTextArea').value = '';
-    toggleDrawer('importDrawer', false);
-
-    const rep = document.getElementById('importReportBox');
-    let convHtml = '';
-    if (convertedMap.size > 0) {
-      const sample = [...convertedMap.entries()].slice(0, 18).map(([a, b]) => `<code>${a} → ${b}</code>`).join(', ');
-      const lbl = currentLang === 'vi' ? `🔄 Từ đã đưa về gốc (${convertedMap.size}):` : `🔄 Converted to base form (${convertedMap.size}):`;
-      convHtml = `<div style="margin-top:6px;">${lbl} ${sample}${convertedMap.size > 18 ? '...' : ''}</div>`;
+  /* ========================================================================
+     1. FILE EXTRACTOR (TXT, PDF, DOCX)
+     ======================================================================== */
+  async function extractFileText(file) {
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.txt')) {
+      return await file.text();
     }
-    const skipTxt = skippedHigher > 0
-      ? (currentLang === 'vi' ? ` | Bỏ qua <strong>${skippedHigher}</strong> từ đã có ở cấp cốt lõi cao hơn` : ` | Skipped <strong>${skippedHigher}</strong> duplicates in higher core`)
-      : '';
-    rep.innerHTML = currentLang === 'vi'
-      ? `✅ <strong>Đã lưu vào [${getGroupLabel(grp)}]:</strong> Thêm mới <strong>${added}</strong> từ, cập nhật <strong>${updated}</strong> từ${skipTxt}.${convHtml}`
-      : `✅ <strong>Saved to [${getGroupLabel(grp)}]:</strong> Added <strong>${added}</strong>, updated <strong>${updated}</strong>${skipTxt}.${convHtml}`;
-    rep.classList.remove('hidden');
-    if (!document.getElementById('manageDrawer').classList.contains('hidden')) renderManageTable();
-    if (lastAnalyzedStats) analyzeReading();
-  }
-
-  async function handleReadingFile(ev) {
-    const file = ev.target.files[0];
-    if (!file) return;
-    const ext = file.name.split('.').pop().toLowerCase();
-    try {
-      if (ext === 'txt') {
-        document.getElementById('readingInput').value = await file.text();
-      } else if (ext === 'pdf') {
-        if (!window.pdfjsLib) throw new Error(currentLang === 'vi' ? 'Chưa nạp xong thư viện PDF cục bộ (libs/pdf.min.js).' : 'Local PDF library not loaded.');
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
-        const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-        let fullText = '';
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const content = await page.getTextContent();
-          fullText += content.items.map(it => it.str).join(' ') + '\n';
-        }
-        document.getElementById('readingInput').value = fullText;
-      } else if (ext === 'docx') {
-        if (!window.mammoth) throw new Error(currentLang === 'vi' ? 'Chưa nạp xong thư viện Word cục bộ (libs/mammoth.browser.min.js).' : 'Local DOCX library not loaded.');
-        const res = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-        document.getElementById('readingInput').value = res.value;
+    if (name.endsWith('.docx')) {
+      if (!window.mammoth) {
+        throw new Error('Không tìm thấy thư viện libs/mammoth.browser.min.js.');
       }
-      analyzeReading();
-    } catch (err) {
-      alert((currentLang === 'vi' ? 'Lỗi đọc file: ' : 'File error: ') + err.message);
+      const buf = await file.arrayBuffer();
+      const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
+      return res.value || '';
     }
-    ev.target.value = '';
+    if (name.endsWith('.pdf')) {
+      if (!window.pdfjsLib) {
+        throw new Error('Không tìm thấy thư viện libs/pdf.min.js.');
+      }
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
+      const buf = await file.arrayBuffer();
+      const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      let fullText = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        fullText += content.items.map((it) => it.str).join(' ') + '\n';
+      }
+      return fullText;
+    }
+    throw new Error('Chỉ hỗ trợ định dạng .txt, .pdf hoặc .docx.');
   }
 
-  function clearReadingBox() {
-    document.getElementById('readingInput').value = '';
-    document.getElementById('analysisResultArea').classList.add('hidden');
-    lastAnalyzedStats = null;
-    selectedNewWords.clear();
+  /* ========================================================================
+     2. ANALYZE & RENDER 95/5 READABILITY VERDICT
+     ======================================================================== */
+  function runAnalysis() {
+    const text = document.getElementById('txt-voc-input').value.trim();
+    if (!text) {
+      EP_Core.showToast('Vui lòng dán văn bản hoặc nạp tệp trước khi phân tích.');
+      return;
+    }
+    const useLemma = document.getElementById('chk-voc-lemma').checked;
+    const coreFirst = document.getElementById('chk-voc-core-first').checked;
+    lastAnalysis = VocabCore.analyzeText(text, useLemma, coreFirst);
+    renderAnalysisResult();
   }
 
-  function analyzeReading() {
-    const text = document.getElementById('readingInput').value;
-    if (!text.trim()) return alert(currentLang === 'vi' ? 'Vui lòng dán bài đọc hoặc tải file trước!' : 'Please paste text or upload a file first!');
-    const stats = VocabCore.analyzeText(appData, text);
-    if (!stats) return alert(currentLang === 'vi' ? 'Không tìm thấy từ tiếng Anh hợp lệ.' : 'No valid English words found.');
-    lastAnalyzedStats = stats;
-    selectedNewWords = new Set([...selectedNewWords].filter(w => stats.newFreq.has(w)));
+  function renderAnalysisResult() {
+    const sec = document.getElementById('voc-analysis-result');
+    const banner = document.getElementById('voc-verdict-banner');
+    const wrap = document.getElementById('voc-unknown-table-wrap');
+    const countEl = document.getElementById('voc-unknown-count');
+    const statRead = document.getElementById('stat-voc-readiness');
 
-    const { totalTokens, knownTokens, newTokens, ignTokens, pctKnown, pctNew, pctIgn } = stats;
-    const banner = document.getElementById('verdictBanner');
-    const pass = pctKnown >= 95;
-    banner.style.background = pass ? 'var(--known-bg)' : 'var(--new-bg)';
-    banner.style.color = pass ? 'var(--known-text)' : 'var(--new-text)';
-    banner.style.borderColor = pass ? 'var(--known-border)' : 'var(--new-border)';
-    banner.innerHTML = currentLang === 'vi'
-      ? `${pass ? '✅ ĐẠT CHUẨN 95/5 (≥ 95%)' : '⚠️ CHƯA ĐẠT CHUẨN 95/5 (< 95%)'} — Tổng ${totalTokens} lượt từ: 🟢 Đã biết ${pctKnown}% (${knownTokens}) | 🔴 Chưa thuộc ${pctNew}% (${newTokens}) | ⚪ Chưa có trong kho ${pctIgn}% (${ignTokens})`
-      : `${pass ? '✅ 95/5 TARGET REACHED (≥ 95%)' : '⚠️ BELOW 95/5 TARGET (< 95%)'} — Total ${totalTokens} words: 🟢 Known ${pctKnown}% (${knownTokens}) | 🔴 Learning ${pctNew}% (${newTokens}) | ⚪ Unlisted ${pctIgn}% (${ignTokens})`;
-
-    document.getElementById('progressBar3').innerHTML = `
-      <div class="prog-seg prog-known" style="width:${pctKnown}%">${pctKnown >= 8 ? '🟢 ' + pctKnown + '%' : ''}</div>
-      <div class="prog-seg prog-new" style="width:${pctNew}%">${pctNew >= 8 ? '🔴 ' + pctNew + '%' : ''}</div>
-      <div class="prog-seg prog-ign" style="width:${pctIgn}%">${pctIgn >= 8 ? '⚪ ' + pctIgn + '%' : ''}</div>
-    `;
-    document.getElementById('analysisResultArea').classList.remove('hidden');
-    renderReadingLists();
-  }
-
-  function renderReadingLists() {
-    if (!lastAnalyzedStats) return;
-    const { newFreq, ignFreq } = lastAnalyzedStats;
-    const sortedNew = [...newFreq.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    document.getElementById('newWordsTitle').textContent = currentLang === 'vi'
-      ? `🔴 Từ chưa thuộc trong bài (${sortedNew.length} từ):`
-      : `🔴 Learning Words in Text (${sortedNew.length} words):`;
-    document.getElementById('newWordsGrid').innerHTML = sortedNew.length ? sortedNew.map(([w, c]) => {
-      const checked = selectedNewWords.has(w) ? 'checked' : '';
-      return `<span class="word-chip chip-new">
-        <input type="checkbox" ${checked} onchange="VocabUI.toggleSelectNewWord('${w}', this.checked)" />
-        <strong style="cursor:pointer;" onclick="VocabUI.quickSetWordStatus('${w}','known')">${w}</strong>
-        <small>(×${c})</small>
-      </span>`;
-    }).join('') : `<span style="color:var(--known-text); font-weight:600;">${currentLang === 'vi' ? '🎉 Không còn từ chưa thuộc nào trong bài!' : '🎉 All listed words in this text are known!'}</span>`;
-
-    const qIgn = document.getElementById('filterIgnInput').value.toLowerCase().trim();
-    const sortedIgn = [...ignFreq.entries()]
-      .filter(([w]) => !qIgn || w.includes(qIgn))
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    document.getElementById('ignWordsTitle').textContent = currentLang === 'vi'
-      ? `⚪ Từ chưa có trong kho (${sortedIgn.length}/${ignFreq.size} từ):`
-      : `⚪ Unlisted Words (${sortedIgn.length}/${ignFreq.size} words):`;
-    document.getElementById('ignWordsGrid').innerHTML = sortedIgn.length ? sortedIgn.map(([w, c]) =>
-      `<span class="word-chip chip-ign" onclick="VocabUI.handleIgnWordClick('${w}')"><strong>${w}</strong> <small>(×${c})</small></span>`
-    ).join('') : `<span>${currentLang === 'vi' ? 'Không có từ nào phù hợp.' : 'No matching words.'}</span>`;
-  }
-
-  function copyNewWords() {
-    if (!lastAnalyzedStats || lastAnalyzedStats.newFreq.size === 0) return;
-    const words = [...lastAnalyzedStats.newFreq.keys()].join('\n');
-    navigator.clipboard.writeText(words).then(() => {
-      alert(currentLang === 'vi' ? `📋 Đã sao chép ${lastAnalyzedStats.newFreq.size} từ chưa thuộc!` : `📋 Copied ${lastAnalyzedStats.newFreq.size} learning words!`);
-    });
-  }
-
-  function toggleSelectNewWord(w, isChecked) {
-    if (isChecked) selectedNewWords.add(w);
-    else selectedNewWords.delete(w);
-  }
-
-  function toggleSelectAllNew() {
-    if (!lastAnalyzedStats) return;
-    const all = [...lastAnalyzedStats.newFreq.keys()];
-    if (selectedNewWords.size === all.length) selectedNewWords.clear();
-    else selectedNewWords = new Set(all);
-    renderReadingLists();
-  }
-
-  function quickSetWordStatus(w, st) {
-    if (!appData.words[w]) return;
-    pushUndo();
-    appData.words[w].status = st;
-    saveAndSync();
-    analyzeReading();
-  }
-
-  function markSelectedNewAsKnown() {
-    if (selectedNewWords.size === 0) return alert(currentLang === 'vi' ? 'Hãy chọn ít nhất 1 từ trước!' : 'Select at least 1 word first!');
-    pushUndo();
-    selectedNewWords.forEach(w => { if (appData.words[w]) appData.words[w].status = 'known'; });
-    selectedNewWords.clear();
-    saveAndSync();
-    analyzeReading();
-  }
-
-  function markAllNewInTextAsKnown() {
-    if (!lastAnalyzedStats || lastAnalyzedStats.newFreq.size === 0) return;
-    pushUndo();
-    lastAnalyzedStats.newFreq.forEach((_, w) => { if (appData.words[w]) appData.words[w].status = 'known'; });
-    selectedNewWords.clear();
-    saveAndSync();
-    analyzeReading();
-  }
-
-  function handleIgnWordClick(w) {
-    const mode = document.querySelector('input[name="ignClickMode"]:checked').value;
-    pushUndo();
-    if (mode === 'extra_new') appData.words[w] = { status: 'new', group: 'extra' };
-    else if (mode === 'extra_known') appData.words[w] = { status: 'known', group: 'extra' };
-    else if (mode === 'stop') appData.stopWords = [...new Set([...(appData.stopWords || []), w])];
-    saveAndSync();
-    analyzeReading();
-  }
-
-  function renderManageTable() {
-    const q = document.getElementById('searchDbInput').value.toLowerCase().trim();
-    const fGrp = document.getElementById('filterGroup').value;
-    const fSt = document.getElementById('filterStatus').value;
-    const tbody = document.getElementById('manageTableBody');
-
-    if (fGrp === 'stop') {
-      const list = (appData.stopWords || []).filter(w => !q || w.includes(q)).sort();
-      document.getElementById('manageSummary').textContent = currentLang === 'vi'
-        ? `Hiển thị ${list.length} từ bỏ qua:` : `Showing ${list.length} ignored words:`;
-      tbody.innerHTML = list.slice(0, 300).map(w => `<tr>
-        <td><strong>${w}</strong></td>
-        <td>${I18N[currentLang].grp_stop}</td>
-        <td>-</td>
-        <td>
-          <button class="btn-outline btn-sm" onclick="VocabUI.restoreStopWord('${w}')">${currentLang === 'vi' ? '↩️ Khôi phục' : '↩️ Restore'}</button>
-          <button class="btn-danger btn-sm" onclick="VocabUI.deleteStopWord('${w}')">🗑️</button>
-        </td>
-      </tr>`).join('');
+    if (!lastAnalysis || !lastAnalysis.totalTokens) {
+      sec.style.display = 'none';
       return;
     }
 
-    const list = Object.entries(appData.words || {})
-      .filter(([w, info]) => {
-        if (q && !w.includes(q)) return false;
-        if (fGrp !== 'all' && info.group !== fGrp) return false;
-        if (fSt !== 'all' && info.status !== fSt) return false;
-        return true;
-      })
-      .sort((a, b) => a[0].localeCompare(b[0]));
+    sec.style.display = 'block';
+    const r = lastAnalysis;
+    countEl.textContent = String(r.unknownList.length);
+    statRead.textContent = `${r.readinessPct}% (Đã nắm + Bỏ qua)`;
 
-    document.getElementById('manageSummary').textContent = currentLang === 'vi'
-      ? `Hiển thị ${list.length} từ (tối đa 300 dòng đầu):` : `Showing ${list.length} words (first 300 rows):`;
-    const order = ['core3000', 'core5000', 'core9000', 'extra'];
-    tbody.innerHTML = list.slice(0, 300).map(([w, info]) => {
-      const isKnown = info.status === 'known';
-      const nextSt = isKnown ? 'new' : 'known';
-      const nextGrp = order[(order.indexOf(info.group) + 1) % order.length];
-      return `<tr>
-        <td><strong>${w}</strong></td>
-        <td>${getGroupLabel(info.group)}</td>
-        <td>${isKnown ? I18N[currentLang].st_known : I18N[currentLang].st_new}</td>
-        <td style="display:flex; flex-wrap:wrap; gap:5px;">
-          <button class="btn-outline btn-sm" onclick="VocabUI.toggleDbWordStatus('${w}','${nextSt}')">→ ${isKnown ? I18N[currentLang].st_new : I18N[currentLang].st_known}</button>
-          <button class="btn-outline btn-sm" onclick="VocabUI.switchDbGroup('${w}','${nextGrp}')">⇄ ${getGroupLabel(nextGrp)}</button>
-          <button class="btn-danger btn-sm" onclick="VocabUI.deleteDbWord('${w}')">🗑️</button>
-        </td>
-      </tr>`;
-    }).join('');
-  }
+    let verdictStyle = 'background:var(--good-bg);border-color:var(--good-border);color:var(--good-text);';
+    let verdictTitle = '🟢 LÝ TƯỞNG ĐỂ LUYỆN NGHE SÂU / ĐỌC TRÔI CHẢY (CHUẨN ≥ 95%)';
+    let verdictDesc = 'Tài liệu đạt ngưỡng 95/5 hoàn hảo. Bạn có thể nghe lặp và hấp thụ tự nhiên mà không cần tra từ điển nhiều.';
 
-  function toggleDbWordStatus(w, st) {
-    pushUndo();
-    appData.words[w].status = st;
-    saveAndSync();
-    renderManageTable();
-    if (lastAnalyzedStats) analyzeReading();
-  }
-
-  function switchDbGroup(w, grp) {
-    pushUndo();
-    appData.words[w].group = grp;
-    saveAndSync();
-    renderManageTable();
-  }
-
-  function deleteDbWord(w) {
-    pushUndo();
-    delete appData.words[w];
-    saveAndSync();
-    renderManageTable();
-    if (lastAnalyzedStats) analyzeReading();
-  }
-
-  function restoreStopWord(w) {
-    pushUndo();
-    appData.stopWords = (appData.stopWords || []).filter(x => x !== w);
-    appData.words[w] = { status: 'new', group: 'extra' };
-    saveAndSync();
-    renderManageTable();
-  }
-
-  function deleteStopWord(w) {
-    pushUndo();
-    appData.stopWords = (appData.stopWords || []).filter(x => x !== w);
-    saveAndSync();
-    renderManageTable();
-  }
-
-  function safeClearData() {
-    const warnMsg = currentLang === 'vi'
-      ? '⚠️ CẢNH BÁO: Bạn đã sao lưu lên Google Drive hoặc bấm [⬇️ Export Data (.json)] chưa?\n\nNhấn OK để tiếp tục.'
-      : '⚠️ WARNING: Have you backed up to Google Drive or clicked [⬇️ Export Data (.json)]?\n\nClick OK to continue.';
-    if (!confirm(warnMsg)) return;
-    const scopeMsg = currentLang === 'vi'
-      ? 'Chọn phạm vi xóa:\n\n• [OK]: CHỈ XÓA "Từ ngoài danh sách" & "Từ bỏ qua" (Giữ lại 3 nhóm từ cốt lõi).\n• [Cancel / Hủy]: XÓA SẠCH TOÀN BỘ.'
-      : 'Choose clear scope:\n\n• [OK]: Clear ONLY "Extra Words" & "Ignored List" (Keep Core 3000/5000/9000+).\n• [Cancel]: CLEAR EVERYTHING.';
-    const keepCore = confirm(scopeMsg);
-    pushUndo();
-    if (keepCore) {
-      for (const [w, info] of Object.entries(appData.words)) {
-        if (info.group === 'extra') delete appData.words[w];
-      }
-      appData.stopWords = [];
-    } else {
-      appData = VocabCore.getDefaultData();
+    if (r.readinessPct < 85) {
+      verdictStyle = 'background:var(--bad-bg);border-color:var(--bad-border);color:var(--bad-text);';
+      verdictTitle = '🔴 TÀI LIỆU KHÁ NẶNG TỪ MỚI (< 85%)';
+      verdictDesc = 'Nên tách nhóm từ mới bên dưới (ưu tiên từ Oxford 3000 cốt lõi) để học trước khi luyện nghe sâu.';
+    } else if (r.readinessPct < 95) {
+      verdictStyle = 'background:var(--inprocess-bg);border-color:var(--inprocess-border);color:var(--inprocess-text);';
+      verdictTitle = '🟡 VỪA SỨC ĐỂ HỌC TỪ MỚI QUA NGỮ CẢNH (85% – 94.9%)';
+      verdictDesc = 'Bạn đã nắm phần lớn nội dung; chỉ cần lướt qua các từ cốt lõi bên dưới là có thể học mượt mà.';
     }
-    saveAndSync();
-    renderManageTable();
-    if (lastAnalyzedStats) analyzeReading();
+
+    banner.style = `padding:12px 14px;border-radius:8px;margin-bottom:12px;border:1.5px solid;${verdictStyle}`;
+    banner.innerHTML = `
+      <div style="font-weight:700;font-size:0.98rem;margin-bottom:4px;">${verdictTitle}</div>
+      <div style="font-size:0.88rem;margin-bottom:6px;">${verdictDesc}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:0.86rem;font-weight:700;">
+        <span>Tổng số lượt từ: ${r.totalTokens}</span>
+        <span>✅ Đã nắm: ${r.knownPct}% (${r.knownTokens})</span>
+        <span>⊘ Bỏ qua: ${r.ignoredPct}% (${r.ignoredTokens})</span>
+        <span>❓ Chưa biết: ${r.unknownPct}% (${r.unknownTokens} lượt / ${r.unknownList.length} từ gốc)</span>
+      </div>`;
+
+    if (!r.unknownList.length) {
+      wrap.innerHTML = `<div style="padding:16px;text-align:center;color:var(--good-text);font-weight:700;">🎉 Tuyệt vời! Bạn đã nắm 100% từ vựng trong đoạn văn bản này.</div>`;
+      return;
+    }
+
+    const rows = r.unknownList.map((item, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>
+          <b>${escapeHTML(item.word)}</b>
+          ${item.isCore ? `<span class="badge badge-gold" style="margin-left:6px;">⭐ Oxford 3000 Core</span>` : ''}
+        </td>
+        <td>${item.count} lần</td>
+        <td>
+          <div class="crud-actions">
+            <button type="button" class="btn btn-good btn-xs" data-uact="known" data-word="${escapeHTML(item.word)}">✅ Đã nắm (Kho 1)</button>
+            <button type="button" class="btn btn-subtle btn-xs" data-uact="ignore" data-word="${escapeHTML(item.word)}">⊘ Bỏ qua (Kho 2)</button>
+          </div>
+        </td>
+      </tr>`).join('');
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width:52px;">#</th>
+            <th>Từ vựng (Dạng gốc)</th>
+            <th>Tần suất</th>
+            <th>Phân loại vào kho</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    wrap.querySelectorAll('[data-uact]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-uact');
+        const word = btn.getAttribute('data-word');
+        const st = VocabCore.getVocabState();
+        if (act === 'known') {
+          st.knownWords.push(word);
+          st.ignoredWords = st.ignoredWords.filter((w) => w !== word);
+          VocabCore.commitVocabState(st, `Đánh dấu "${word}" là Đã nắm`);
+        } else {
+          st.ignoredWords.push(word);
+          st.knownWords = st.knownWords.filter((w) => w !== word);
+          VocabCore.commitVocabState(st, `Chuyển "${word}" sang Bỏ qua`);
+        }
+        runAnalysis();
+      };
+    });
   }
 
-  function exportJSON() {
-    const stamp = EP.formatDateVN().replace(/\//g, '-');
-    const blob = new Blob([JSON.stringify({ version: 'V4.1', exportedAt: stamp, ...appData }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `English_Vocab_Data_V4.1_${stamp}.json`;
-    a.click();
+  /* ========================================================================
+     3. BANK MANAGEMENT TABLE (SYMMETRIC ADD / EDIT / MOVE / DELETE)
+     ======================================================================== */
+  function getActiveList(st) {
+    if (activeBank === 'ignored') return st.ignoredWords;
+    if (activeBank === 'core') return st.coreWords;
+    return st.knownWords;
   }
 
-  function importJSON(ev) {
-    const file = ev.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = e => {
+  function setActiveList(st, list) {
+    if (activeBank === 'ignored') st.ignoredWords = list;
+    else if (activeBank === 'core') st.coreWords = list;
+    else st.knownWords = list;
+  }
+
+  function renderBankTable() {
+    const wrap = document.getElementById('voc-bank-table-wrap');
+    if (!wrap) return;
+    const st = VocabCore.getVocabState();
+    const list = getActiveList(st);
+    const query = (document.getElementById('inp-voc-search').value || '').trim().toLowerCase();
+    const coreSet = new Set(st.coreWords);
+
+    const filtered = query ? list.filter((w) => w.includes(query)) : list;
+    if (!filtered.length) {
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Kho này đang trống hoặc không có từ khớp từ khóa tìm kiếm.</div>`;
+      return;
+    }
+
+    // Show up to 300 rows per view for fast rendering
+    const slice = filtered.slice(0, 300);
+    const rows = slice.map((w) => {
+      const realIdx = list.indexOf(w);
+      return `
+        <tr>
+          <td>
+            <b>${escapeHTML(w)}</b>
+            ${activeBank !== 'core' && coreSet.has(w) ? `<span class="badge badge-gold" style="margin-left:6px;">⭐ Oxford 3000</span>` : ''}
+          </td>
+          <td>
+            <div class="crud-actions">
+              <button type="button" class="crud-btn" data-bact="up" data-idx="${realIdx}" ${realIdx === 0 ? 'disabled' : ''}>⬆</button>
+              <button type="button" class="crud-btn" data-bact="down" data-idx="${realIdx}" ${realIdx === list.length - 1 ? 'disabled' : ''}>⬇</button>
+              <button type="button" class="crud-btn" data-bact="edit" data-word="${escapeHTML(w)}">✏️ Sửa</button>
+              <button type="button" class="crud-btn del" data-bact="del" data-word="${escapeHTML(w)}">🗑️ Xóa</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    const noteMore = filtered.length > 300
+      ? `<div style="padding:8px 12px;font-size:0.82rem;color:var(--text-muted);background:var(--bg-subtle);">Đang hiển thị 300 / ${filtered.length} từ. Dùng ô tìm kiếm để lọc nhanh từ bất kỳ.</div>`
+      : '';
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Từ vựng (${filtered.length} từ)</th>
+            <th style="width:240px;">Thao tác (Sửa / Di chuyển / Xóa)</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>${noteMore}`;
+
+    wrap.querySelectorAll('[data-bact]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-bact');
+        const word = btn.getAttribute('data-word');
+        const idx = Number(btn.getAttribute('data-idx'));
+        const cur = VocabCore.getVocabState();
+        const arr = [...getActiveList(cur)];
+
+        if (act === 'up' && idx > 0) {
+          [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+          setActiveList(cur, arr);
+          VocabCore.commitVocabState(cur, `Di chuyển từ "${arr[idx - 1]}"`);
+        } else if (act === 'down' && idx < arr.length - 1) {
+          [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]];
+          setActiveList(cur, arr);
+          VocabCore.commitVocabState(cur, `Di chuyển từ "${arr[idx + 1]}"`);
+        } else if (act === 'edit') {
+          const next = prompt('Chỉnh sửa từ vựng:', word);
+          if (next && next.trim()) {
+            const clean = next.trim().toLowerCase();
+            const pos = arr.indexOf(word);
+            if (pos !== -1) arr[pos] = clean;
+            setActiveList(cur, arr);
+            VocabCore.commitVocabState(cur, `Sửa từ "${word}" → "${clean}"`);
+          }
+        } else if (act === 'del') {
+          EP_Core.confirmAction(
+            '🗑️ Xác Nhận Xóa Từ Vựng',
+            `Bạn có chắc chắn muốn xóa từ <b>${escapeHTML(word)}</b> khỏi kho này không?`,
+            () => {
+              const filteredArr = arr.filter((x) => x !== word);
+              setActiveList(cur, filteredArr);
+              VocabCore.commitVocabState(cur, `Xóa từ "${word}"`);
+              EP_Core.showToast(`🗑️ Đã xóa từ "${word}"`);
+            },
+            true
+          );
+        }
+      };
+    });
+  }
+
+  function refreshUI() {
+    updateTopStats();
+    updateUndoBtn();
+    renderBankTable();
+  }
+
+  function initVocabUI() {
+    document.getElementById('btn-voc-analyze').onclick = runAnalysis;
+    document.getElementById('chk-voc-core-first').onchange = () => {
+      if (lastAnalysis) runAnalysis();
+    };
+
+    document.getElementById('btn-voc-clear-text').onclick = () => {
+      document.getElementById('txt-voc-input').value = '';
+      document.getElementById('voc-analysis-result').style.display = 'none';
+      document.getElementById('stat-voc-readiness').textContent = 'Chưa phân tích';
+      lastAnalysis = null;
+    };
+
+    document.getElementById('inp-voc-file').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
       try {
-        pushUndo();
-        appData = VocabCore.migratePayload(JSON.parse(e.target.result));
-        saveAndSync();
-        applyLanguage();
-        alert(currentLang === 'vi' ? '✅ Đã nhập dữ liệu & tự đồng bộ Master DB!' : '✅ Data imported & synced to Master DB!');
+        const text = await extractFileText(file);
+        document.getElementById('txt-voc-input').value = text;
+        EP_Core.showToast(`📂 Đã nạp nội dung từ tệp ${file.name}`);
+        runAnalysis();
       } catch (err) {
-        alert((currentLang === 'vi' ? '❌ File JSON lỗi: ' : '❌ Invalid JSON: ') + err.message);
+        EP_Core.showToast(`⚠️ Lỗi đọc tệp: ${err.message}`);
+      }
+      e.target.value = '';
+    };
+
+    document.getElementById('btn-voc-copy-unknown').onclick = () => {
+      if (!lastAnalysis || !lastAnalysis.unknownList.length) return;
+      const lines = lastAnalysis.unknownList.map((x) => x.word).join('\n');
+      navigator.clipboard.writeText(lines).then(() => {
+        EP_Core.showToast(`📋 Đã sao chép ${lastAnalysis.unknownList.length} từ mới vào bộ nhớ tạm!`);
+      });
+    };
+
+    document.getElementById('btn-voc-mark-all-known').onclick = () => {
+      if (!lastAnalysis || !lastAnalysis.unknownList.length) return;
+      const count = lastAnalysis.unknownList.length;
+      EP_Core.confirmAction(
+        '✅ Xác Nhận Đánh Dấu Đã Nắm Hàng Loạt',
+        `Chuyển toàn bộ <b>${count} từ mới</b> của bài này vào <b>Kho 1: Đã nắm</b>?`,
+        () => {
+          const st = VocabCore.getVocabState();
+          const newWords = lastAnalysis.unknownList.map((x) => x.word);
+          const newSet = new Set(newWords);
+          st.knownWords = st.knownWords.concat(newWords);
+          st.ignoredWords = st.ignoredWords.filter((w) => !newSet.has(w));
+          VocabCore.commitVocabState(st, `Đánh dấu đã nắm ${count} từ`);
+          runAnalysis();
+          EP_Core.showToast(`✅ Đã chuyển ${count} từ vào Kho Đã nắm!`);
+        },
+        false
+      );
+    };
+
+    // Bank switcher pills
+    ['known', 'ignored', 'core'].forEach((b) => {
+      const btn = document.getElementById(`tab-bank-${b}`);
+      if (btn) {
+        btn.onclick = () => {
+          activeBank = b;
+          ['known', 'ignored', 'core'].forEach((k) => {
+            document.getElementById(`tab-bank-${k}`).classList.toggle('active', k === b);
+          });
+          renderBankTable();
+        };
+      }
+    });
+
+    document.getElementById('btn-voc-add-word').onclick = () => {
+      const inp = document.getElementById('inp-voc-add-word');
+      const raw = inp.value.trim();
+      if (!raw) return;
+      const useLemma = document.getElementById('chk-voc-lemma').checked;
+      const words = raw.split(/[\s,;]+/).map((w) => w.trim().toLowerCase()).filter(Boolean)
+        .map((w) => (useLemma ? VocabCore.lemmatizeWord(w) : w));
+      if (!words.length) return;
+
+      const st = VocabCore.getVocabState();
+      const arr = [...getActiveList(st), ...words];
+      setActiveList(st, arr);
+      inp.value = '';
+      VocabCore.commitVocabState(st, `Thêm ${words.length} từ vào kho`);
+      EP_Core.showToast(`➕ Đã thêm ${words.length} từ vào kho.`);
+    };
+
+    document.getElementById('inp-voc-core-txt').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const words = text.split(/[\s,;]+/).map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z][a-z'-]*$/.test(w));
+      const st = VocabCore.getVocabState();
+      st.coreWords = st.coreWords.concat(words);
+      VocabCore.commitVocabState(st, `Nạp ${words.length} từ Oxford 3000 Core`);
+      EP_Core.showToast(`⭐ Đã cập nhật danh mục Oxford 3000 Core (${st.coreWords.length} từ).`);
+      e.target.value = '';
+    };
+
+    document.getElementById('inp-voc-search').oninput = renderBankTable;
+
+    document.getElementById('btn-voc-undo').onclick = () => {
+      const label = VocabCore.undoVocab();
+      if (label) {
+        EP_Core.showToast(`↩️ Đã hoàn tác: ${label}`);
+        if (lastAnalysis) runAnalysis();
       }
     };
-    reader.readAsText(file);
-    ev.target.value = '';
+
+    document.getElementById('btn-voc-reset').onclick = () => {
+      EP_Core.confirmAction(
+        '⚠️ Xác Nhận Làm Trắng Dữ Liệu Vocab Tracker',
+        'Toàn bộ Kho từ đã nắm, Từ bỏ qua và Danh mục Oxford 3000 sẽ được đưa về trống. Bạn vẫn có thể bấm Hoàn tác ngay sau đó nếu đổi ý.',
+        () => {
+          VocabCore.commitVocabState(VocabCore.createDefaultVocabState(), 'Làm trắng dữ liệu Vocab Tracker');
+          EP_Core.showToast('🗑️ Đã làm trắng dữ liệu Vocab Tracker.');
+        },
+        true
+      );
+    };
+
+    window.addEventListener('ep-vocab-updated', refreshUI);
+    window.addEventListener('ep-db-updated', refreshUI);
+    refreshUI();
   }
 
-  EP.registerModule('vocab', {
-    getDefaultData: VocabCore.getDefaultData,
-    migrateOldData: VocabCore.migrateOldData,
-    render: (data) => {
-      appData = (data && data.words) ? data : VocabCore.getDefaultData();
-      applyLanguage();
-      updateKPIs();
-      if (!document.getElementById('manageDrawer').classList.contains('hidden')) renderManageTable();
-      if (lastAnalyzedStats) analyzeReading();
-    }
-  });
-
-  return {
-    toggleLanguage, toggleGuide, toggleDrawer, undoLastAction,
-    loadTxtToImport, processUnifiedImport, handleReadingFile, clearReadingBox,
-    analyzeReading, renderReadingLists, copyNewWords, toggleSelectNewWord,
-    toggleSelectAllNew, quickSetWordStatus, markSelectedNewAsKnown,
-    markAllNewInTextAsKnown, handleIgnWordClick, renderManageTable,
-    toggleDbWordStatus, switchDbGroup, deleteDbWord, restoreStopWord,
-    deleteStopWord, safeClearData, exportJSON, importJSON
-  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initVocabUI);
+  } else {
+    initVocabUI();
+  }
 })();

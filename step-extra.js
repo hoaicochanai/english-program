@@ -1,858 +1,768 @@
-/* =========================================================
-   step-extra.js (V4.3.2 – THỐNG KÊ, GIÁO TRÌNH ETA, TIMELINE & ĐIỀU PHỐI)
-   ========================================================= */
-window.StepApp = (function () {
-  const C = window.StepCore;
-  const M = window.StepMain;
+/* ==========================================================================
+   STEP TRACKER V5 - TAB 2 (PHASES, HIERARCHY, COURSES + ARCHIVE 3A + ETA),
+   TAB 3 (TIMELINE, 100H STAGE SPEED, HEATMAP, 200H EXAMS), & TAB 4 (SETTINGS)
+   ========================================================================== */
 
-  let appState = C.getBlankTemplateState();
-  let undoStack = null;
-  let dirtyCount = 0;
+(function () {
+  'use strict';
 
-  let uiState = {
-    selectedWeekIdx: null,
-    hoveredCell: null,
-    showAllSlots: false,
-    todayFocusOnly: false,
-    filterActiveWeeksOnly: false,
-    selectedLessonProg: 'Pronunciation',
-    lessonSearch: '',
-    lessonStatusFilter: 'ALL',
-    timelineFilter: 'ALL'
-  };
-
-  let pomo = {
-    mode: 'work',
-    secondsLeft: 25 * 60,
-    running: false,
-    timerId: null
-  };
-
-  function markDirty() {
-    dirtyCount++;
-    updateBackupBadge();
+  function escapeHTML(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
-  function resetDirty() {
-    dirtyCount = 0;
-    updateBackupBadge();
+  /* ========================================================================
+     TAB SWITCHING
+     ======================================================================== */
+  function initTabs() {
+    const tabBtns = document.querySelectorAll('.tab-btn[data-tab]');
+    tabBtns.forEach((btn) => {
+      btn.onclick = () => {
+        const target = btn.getAttribute('data-tab');
+        tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        ['weekly', 'courses', 'timeline', 'settings'].forEach((t) => {
+          const panel = document.getElementById(`tab-panel-${t}`);
+          if (panel) panel.style.display = t === target ? 'block' : 'none';
+        });
+        renderExtraTabs();
+      };
+    });
   }
 
-  function updateBackupBadge() {
-    const b = document.getElementById('backupBadge');
-    if (!b) return;
-    if (dirtyCount > 0) {
-      b.classList.remove('hidden');
-      b.textContent = C.t(`💾 Chưa sao lưu: ${dirtyCount}`, `💾 Unsaved: ${dirtyCount}`);
-    } else {
-      b.classList.add('hidden');
-    }
+  /* ========================================================================
+     TAB 2: 4 PHASES, HIERARCHY SUMMARY, COURSES & LESSONS (ARCHIVE 3A + ETA)
+     ======================================================================== */
+  function renderPhases(st, stats) {
+    const wrap = document.getElementById('step-phases-container');
+    if (!wrap) return;
+
+    wrap.innerHTML = st.phases.map((ph, idx) => {
+      const targetH = Math.max(1, Number(ph.targetHours || 200));
+      const prevH = idx === 0 ? 0 : Number(st.phases[idx - 1].targetHours || 0);
+      const span = Math.max(1, targetH - prevH);
+      const earned = Math.max(0, Math.min(span, stats.totalHours - prevH));
+      const pct = Math.min(100, Math.round((earned / span) * 100));
+
+      return `
+        <div class="pulse-item" style="border-left:4px solid var(--navy);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="badge badge-navy">${escapeHTML(ph.code)} · Mốc ${targetH}h</span>
+            <div class="crud-actions">
+              <button type="button" class="crud-btn" data-ph-act="edit" data-idx="${idx}" title="Sửa giai đoạn">✏️</button>
+              <button type="button" class="crud-btn del" data-ph-act="del" data-idx="${idx}" ${st.phases.length <= 1 ? 'disabled' : ''} title="Xóa">🗑️</button>
+            </div>
+          </div>
+          <div style="font-weight:700;color:var(--navy);margin:6px 0 3px;">${escapeHTML(ph.title)}</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px;">${escapeHTML(ph.note || '')}</div>
+          <div style="font-size:0.82rem;font-weight:700;">Tiến độ chặng: ${earned.toFixed(1)} / ${span}h (${pct}%)</div>
+          <div class="progress-track" style="margin-top:5px;"><div class="progress-fill" style="width:${pct}%;"></div></div>
+        </div>`;
+    }).join('');
+
+    wrap.querySelectorAll('[data-ph-act]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-ph-act');
+        const idx = Number(btn.getAttribute('data-idx'));
+        const cur = StepCore.getStepState();
+        const ph = cur.phases[idx];
+        if (!ph) return;
+
+        if (act === 'edit') {
+          const title = prompt('Tên giai đoạn:', ph.title);
+          if (!title || !title.trim()) return;
+          const target = Number(prompt('Mốc giờ tích lũy hoàn thành (giờ):', ph.targetHours) || ph.targetHours);
+          const note = prompt('Mô tả mục tiêu chặng:', ph.note || '') || '';
+          ph.title = title.trim();
+          ph.targetHours = Math.max(10, target);
+          ph.note = note.trim();
+          StepCore.commitStepState(cur, `Sửa giai đoạn ${ph.code}`);
+        } else if (act === 'del' && cur.phases.length > 1) {
+          EP_Core.confirmAction(
+            '🗑️ Xác Nhận Xóa Giai Đoạn',
+            `Xóa giai đoạn <b>${escapeHTML(ph.code)} - ${escapeHTML(ph.title)}</b>?`,
+            () => {
+              cur.phases.splice(idx, 1);
+              StepCore.commitStepState(cur, `Xóa giai đoạn ${ph.code}`);
+            },
+            true
+          );
+        }
+      };
+    });
   }
 
-  function recordUndo() {
-    undoStack = JSON.stringify(appState);
-  }
+  function renderHierarchySummary(st, stats) {
+    const wrap = document.getElementById('step-hierarchy-summary');
+    if (!wrap) return;
+    const minPerBlock = Number(st.netMinutesPerBlock || 25);
+    const parentMap = {};
 
-  function saveState(pushUndo = false) {
-    if (pushUndo && undoStack) {
-      const btn = document.getElementById('btnUndo');
-      if (btn) btn.disabled = false;
-    }
-    markDirty();
-    EP.saveModuleData('step', appState);
-    if (window.DriveSync && typeof window.DriveSync.syncNow === 'function') {
-      resetDirty();
-    }
-  }
+    st.programs.forEach((p) => {
+      const parentName = (p.parent || 'Chung').trim();
+      if (!parentMap[parentName]) parentMap[parentName] = { blocks: 0, children: [] };
+      const b = stats.programBlocks[p.id] || 0;
+      parentMap[parentName].blocks += b;
+      parentMap[parentName].children.push({ name: p.name, color: p.color, blocks: b });
+    });
 
-  function undoLastAction() {
-    if (!undoStack) return;
-    appState = C.normalizeState(JSON.parse(undoStack));
-    undoStack = null;
-    const btn = document.getElementById('btnUndo');
-    if (btn) btn.disabled = true;
-    saveState(false);
-    renderAll();
-  }
-
-  function playGentleChime() {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(660, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.35);
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.8);
-    } catch (e) {}
-  }
-
-  function updatePomoUI() {
-    const clk = document.getElementById('pomoClock');
-    const lbl = document.getElementById('pomoModeLabel');
-    const btn = document.getElementById('pomoStartBtn');
-    if (!clk || !lbl || !btn) return;
-    const mm = String(Math.floor(pomo.secondsLeft / 60)).padStart(2, '0');
-    const ss = String(pomo.secondsLeft % 60).padStart(2, '0');
-    clk.textContent = `${mm}:${ss}`;
-    lbl.textContent = pomo.mode === 'work'
-      ? C.t('⏱️ Phiên Học (25 phút):', '⏱️ Study Block (25 min):')
-      : C.t('☕ Phiên Nghỉ (5 phút):', '☕ Break Time (5 min):');
-    btn.textContent = pomo.running
-      ? C.t('⏸ Tạm dừng', '⏸ Pause')
-      : C.t('▶ Bắt đầu', '▶ Start');
-  }
-
-  function togglePomoBar() {
-    const bar = document.getElementById('pomoBar');
-    if (!bar) return;
-    bar.classList.toggle('hidden');
-    updatePomoUI();
-  }
-
-  function pomoStartPause() {
-    if (pomo.running) {
-      clearInterval(pomo.timerId);
-      pomo.running = false;
-      updatePomoUI();
+    const entries = Object.entries(parentMap);
+    if (!entries.length) {
+      wrap.innerHTML = `<div style="padding:14px;color:var(--text-muted);">Chưa có dữ liệu chương trình học.</div>`;
       return;
     }
-    pomo.running = true;
-    updatePomoUI();
-    pomo.timerId = setInterval(() => {
-      if (pomo.secondsLeft > 0) {
-        pomo.secondsLeft--;
-        updatePomoUI();
-      } else {
-        clearInterval(pomo.timerId);
-        pomo.running = false;
-        playGentleChime();
-        updatePomoUI();
-        alert(pomo.mode === 'work'
-          ? C.t('🎉 Hoàn thành 25 phút học! Hãy nghỉ ngơi 5 phút nhé.', '🎉 25-minute study session complete! Take a 5-minute break.')
-          : C.t('⏰ Hết 5 phút nghỉ! Sẵn sàng cho Block tiếp theo.', '⏰ 5-minute break is over! Ready for the next block.'));
-      }
-    }, 1000);
-  }
 
-  function pomoSwitchMode(mode) {
-    clearInterval(pomo.timerId);
-    pomo.running = false;
-    pomo.mode = mode;
-    pomo.secondsLeft = mode === 'work' ? 25 * 60 : 5 * 60;
-    updatePomoUI();
-  }
+    const rows = entries.map(([parentName, info]) => {
+      const parentHours = ((info.blocks * minPerBlock) / 60).toFixed(1);
+      const childBadges = info.children.map((c) => {
+        const ch = ((c.blocks * minPerBlock) / 60).toFixed(1);
+        return `<span class="badge" style="background:${c.color};color:#fff;margin:2px 4px 2px 0;">${escapeHTML(c.name)}: ${ch}h (${c.blocks}b)</span>`;
+      }).join('');
 
-  function pomoReset() {
-    pomoSwitchMode(pomo.mode);
-  }
-
-  function renderProgramStats(st, stats) {
-    const studyRatio = Math.max(0, (60 - st.settings.breakPerHour) / 60);
-    const topProgs = st.programs.filter(p => !p.group);
-    const allRec = Object.values(stats.progMap).reduce((s, x) => s + x.total, 0) + stats.orphanTotal;
-    const sumBad = Object.values(stats.progMap).reduce((s, x) => s + x.bad, 0);
-    const totComp = (allRec + sumBad) > 0 ? ((allRec / (allRec + sumBad)) * 100).toFixed(1) + '%' : '—';
-
-    const progRows = topProgs.map(p => {
-      const d = stats.progMap[p.name] || { total: 0, bad: 0, recent4: 0, prevW: 0, curW: 0 };
-      const comp = (d.total + d.bad) > 0 ? ((d.total / (d.total + d.bad)) * 100).toFixed(1) + '%' : '—';
-      const pct = allRec > 0 ? ((d.total / allRec) * 100).toFixed(1) : '0.0';
-      const children = st.programs.filter(c => c.group === p.name);
-      const subNote = children.length ? `<div style="font-size:11px;color:#4B5563;">${C.t('Nhánh:', 'Branches:')} ${children.map(c => c.name).join(' + ')}</div>` : '';
-      const stBadge = p.active ? '<span class="badge st-Good">On</span>' : '<span class="badge st-Ignore">Off</span>';
-      return `<tr>
-        <td class="left"><span class="badge" style="${M.getProgStyle(st, p.name)}">${p.name}</span>${subNote}</td>
-        <td><b>${d.total.toFixed(1)}h</b></td>
-        <td>${(d.total * studyRatio).toFixed(1)}h</td>
-        <td style="color:#991b1b;">${d.bad.toFixed(1)}h</td>
-        <td><b>${comp}</b></td>
-        <td>${d.curW.toFixed(1)}h</td>
-        <td>${d.prevW.toFixed(1)}h</td>
-        <td>${(d.recent4 / 4).toFixed(1)}h</td>
-        <td><b>${pct}%</b></td>
-        <td>${stBadge}</td>
-      </tr>`;
+      return `
+        <tr>
+          <td><b>${escapeHTML(parentName)}</b></td>
+          <td><b>${parentHours} giờ</b> (${info.blocks} block Good)</td>
+          <td>${childBadges}</td>
+        </tr>`;
     }).join('');
 
-    const orphanRow = stats.orphanTotal > 0
-      ? `<tr><td class="left"><i>${C.t('Khác (Đã xóa)', 'Other (Archived)')}</i></td><td><b>${stats.orphanTotal.toFixed(1)}h</b></td><td>${(stats.orphanTotal * studyRatio).toFixed(1)}h</td><td colspan="7" class="left">${C.t('Giờ lịch sử bảo toàn', 'Preserved historical hours')}</td></tr>`
-      : '';
-
-    const allCourses = st.programs.filter(p => Array.isArray(st.lessons[p.name]));
-    const subRows = allCourses.map(sb => {
-      const list = st.lessons[sb.name] || [];
-      const done = list.filter(x => x.status === 'Done').length;
-      const rem = list.length - done;
-      const inp = list.find(x => x.status === 'Inprocess');
-      const rounds = list.reduce((s, x) => s + (Number(x.curRound) || 0), 0);
-      const pct = list.length ? Math.round((done / list.length) * 100) : 0;
-
-      let etaStr = '—';
-      if (list.length > 0 && rem === 0) {
-        etaStr = `✅ ${C.t('Đã xong', 'Completed')}`;
-      } else if (rem > 0 && stats.seriousAvg > 0) {
-        const weeksLeft = Math.ceil((rem * 3 * (st.settings.blockMin / 60)) / Math.max(1, stats.seriousAvg));
-        etaStr = C.formatVNDate(C.addDaysStr(stats.todayStr, weeksLeft * 7));
-      }
-
-      return `<tr>
-        <td class="left"><b>${sb.name}</b> ${sb.group ? `<span style="font-size:11px;color:#4B5563;">(${sb.group})</span>` : ''}</td>
-        <td>${list.length}</td>
-        <td>${done}</td>
-        <td>${inp ? inp.title : '—'}</td>
-        <td><b>${pct}%</b></td>
-        <td>${rounds} ${C.t('vòng', 'rounds')}</td>
-        <td><b>${etaStr}</b></td>
-      </tr>`;
-    }).join('');
-
-    document.getElementById('tab-stats').innerHTML = `
-      <div class="panel">
-        <div class="panel-title">
-          <span>📈 ${C.t('Thống Kê Giờ Học Theo Chương Trình', 'Study Hours by Program')}</span>
-          <span class="badge ${stats.isSynced ? 'st-Good' : 'st-Bad'}">${stats.isSynced ? C.t('✓ Khớp 100% Weekly Log', '✓ 100% Synced') : C.t('⚠️ Lệch dữ liệu', '⚠️ Data mismatch')}</span>
-        </div>
-        <table class="step-table">
-          <tr><th class="left">${C.t('Chương trình', 'Program')}</th><th>Total</th><th>Study</th><th>Missed</th><th>Compliance</th><th>${C.t('Tuần này', 'This Wk')}</th><th>${C.t('Tuần trước', 'Prev Wk')}</th><th>${C.t('TB 4 tuần', '4-Wk Avg')}</th><th>%</th><th>Status</th></tr>
-          ${progRows}${orphanRow}
-          <tr style="background:#E6E6E6;font-weight:700;"><td class="left">${C.t('TỔNG CỘNG', 'TOTAL')}</td><td>${allRec.toFixed(1)}h</td><td>${(allRec * studyRatio).toFixed(1)}h</td><td>${sumBad.toFixed(1)}h</td><td>${totComp}</td><td colspan="3"></td><td>100%</td><td></td></tr>
-        </table>
-      </div>
-      <div class="panel">
-        <div class="panel-title"><span>🎯 ${C.t('Tiến Độ & Dự Báo Hoàn Thành Từng Giáo Trình (Course ETA)', 'Course Progress & Completion Forecast (ETA)')}</span></div>
-        <table class="step-table">
-          <tr><th class="left">${C.t('Giáo trình', 'Course')}</th><th>${C.t('Tổng bài', 'Total')}</th><th>${C.t('Đã xong', 'Done')}</th><th>${C.t('Đang học', 'Current')}</th><th>%</th><th>${C.t('Số vòng đã luyện', 'Total Rounds')}</th><th>${C.t('Dự kiến hoàn thành', 'Est. Finish')}</th></tr>
-          ${subRows}
-        </table>
-      </div>`;
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Nhóm Cha</th>
+            <th>Tổng Thời Gian Tích Lũy</th>
+            <th>Chi Tiết Nhánh Con</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
   }
 
-  function renderLessonsAndPhases(st, stats) {
-    const progsWithTab = st.programs.filter(p => Array.isArray(st.lessons[p.name]));
-    if (!progsWithTab.find(p => p.name === uiState.selectedLessonProg) && progsWithTab.length) {
-      uiState.selectedLessonProg = progsWithTab[0].name;
+  function renderCourses(st, stats) {
+    const wrap = document.getElementById('step-courses-container');
+    if (!wrap) return;
+
+    const archivedCount = st.courses.filter((c) => c.archived).length;
+    const lblArch = document.getElementById('lbl-archived-count');
+    if (lblArch) lblArch.textContent = String(archivedCount);
+
+    const showArchived = document.getElementById('chk-show-archived-courses').checked;
+    const visibleCourses = st.courses.filter((c) => showArchived || !c.archived);
+
+    if (!visibleCourses.length) {
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có bộ giáo trình nào đang hiển thị. Bấm <b>➕ Thêm bộ giáo trình</b> để tạo lộ trình bài học.</div>`;
+      return;
     }
-    const allLessonsFlat = Object.values(st.lessons).flat();
 
-    const phaseRows = st.phases.map((ph, idx) => {
-      const phLessons = allLessonsFlat.filter(l => l.phase === ph.id);
-      const done = phLessons.filter(l => l.status === 'Done').length;
-      const rem = phLessons.length - done;
-      const pct = phLessons.length ? Math.round((done / phLessons.length) * 100) : 0;
-      const estDays = stats.seriousAvg > 0 ? Math.ceil((rem * 7) / Math.max(1, progsWithTab.length)) : 0;
-      const estDate = rem === 0 && phLessons.length > 0
-        ? C.t('Đã xong', 'Completed')
-        : (estDays > 0 ? C.formatVNDate(C.addDaysStr(stats.todayStr, estDays)) : C.t('Đang tính', 'Calculating'));
+    const minPerBlock = Number(st.netMinutesPerBlock || 25);
+    const weeklyHours = stats.weeklyPaceHours > 0.2 ? stats.weeklyPaceHours : Number(st.weeklyTargetHours || 15);
 
-      return `<tr>
-        <td class="left"><b>${ph.id}</b></td>
-        <td class="left"><input type="text" value="${ph.name.replace(/"/g, '&quot;')}" onchange="StepApp.updatePhaseName(${idx}, this.value)"></td>
-        <td><b>${done}/${phLessons.length} (${pct}%)</b></td>
-        <td>${estDate}</td>
-        <td>
-          <button class="btn-outline btn-sm" onclick="StepApp.movePhase(${idx},-1)" ${idx === 0 ? 'disabled' : ''}>▲</button>
-          <button class="btn-outline btn-sm" onclick="StepApp.movePhase(${idx},1)" ${idx === st.phases.length - 1 ? 'disabled' : ''}>▼</button>
-          <button class="btn-danger btn-sm" onclick="StepApp.deletePhase(${idx})">${C.t('Xóa', 'Del')}</button>
-        </td>
-      </tr>`;
-    }).join('');
+    wrap.innerHTML = visibleCourses.map((c) => {
+      const realIdx = st.courses.findIndex((x) => x.id === c.id);
+      const phaseObj = st.phases.find((p) => p.id === c.phaseId);
+      const totalLessons = c.lessons.length;
+      const targetTotalRounds = totalLessons * Number(c.estRounds || 5);
+      const doneRounds = c.lessons.reduce((sum, ls) => sum + Number(ls.rounds || 0), 0);
+      const pct = targetTotalRounds > 0 ? Math.min(100, Math.round((doneRounds / targetTotalRounds) * 100)) : 0;
 
-    const rawList = st.lessons[uiState.selectedLessonProg] || [];
-    const progBtns = progsWithTab.map(p => `<button class="btn-sm ${p.name === uiState.selectedLessonProg ? 'btn-primary' : 'btn-outline'}" onclick="StepApp.selectLessonProg('${p.name}')">${p.name} (${(st.lessons[p.name] || []).length})</button>`).join(' ');
-    const phaseOpts = st.phases.map(ph => `<option value="${ph.id}">${ph.id}</option>`).join('');
+      // 4-column Course ETA calculation (Idea 3)
+      const remainingRounds = Math.max(0, targetTotalRounds - doneRounds);
+      const estHoursLeft = (remainingRounds * minPerBlock) / 60;
+      const weeksLeft = estHoursLeft / Math.max(1, weeklyHours);
+      const etaDate = EP_Core.addDaysISO(EP_Core.todayISO(), Math.ceil(weeksLeft * 7));
 
-    const kw = uiState.lessonSearch.trim().toLowerCase();
-    const filteredList = rawList
-      .map((ls, origIdx) => ({ ls, origIdx }))
-      .filter(({ ls }) => {
-        if (kw && !(ls.title || '').toLowerCase().includes(kw)) return false;
-        if (uiState.lessonStatusFilter === 'OVER') return (ls.curRound || 0) > (ls.estRounds || 0);
-        if (uiState.lessonStatusFilter !== 'ALL' && ls.status !== uiState.lessonStatusFilter) return false;
-        return true;
-      });
+      const lessonPills = c.lessons.map((ls, lIdx) => {
+        const isDone = ls.rounds >= c.estRounds;
+        return `
+          <div style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;border:1px solid ${isDone ? 'var(--good-border)' : 'var(--border-color)'};background:${isDone ? 'var(--good-bg)' : 'var(--white)'};font-size:0.8rem;">
+            <span style="font-weight:600;cursor:pointer;" data-ls-act="rename" data-cid="${c.id}" data-lidx="${lIdx}" title="Bấm để đổi tên bài">${escapeHTML(ls.title)}</span>
+            <button type="button" class="crud-btn" style="padding:1px 5px;" data-ls-act="dec" data-cid="${c.id}" data-lidx="${lIdx}">-</button>
+            <b>${ls.rounds}/${c.estRounds}</b>
+            <button type="button" class="crud-btn" style="padding:1px 5px;" data-ls-act="inc" data-cid="${c.id}" data-lidx="${lIdx}">+</button>
+            <button type="button" class="crud-btn del" style="padding:1px 4px;" data-ls-act="del" data-cid="${c.id}" data-lidx="${lIdx}" title="Xóa bài">×</button>
+          </div>`;
+      }).join('');
 
-    const lessonRows = filteredList.map(({ ls, origIdx }) => {
-      const over = (ls.curRound || 0) - (ls.estRounds || 0);
-      const warnHtml = over > 0
-        ? `<span class="badge st-Bad">${C.t(`Vượt (+${over})`, `Over (+${over})`)}</span>`
-        : (ls.curRound > 0 ? `<span class="badge st-Good">${C.t('Đúng nhịp', 'On track')}</span>` : '—');
-      const phSelect = st.phases.map(ph => `<option value="${ph.id}" ${ls.phase === ph.id ? 'selected' : ''}>${ph.id}</option>`).join('');
-      const stSelect = ['Not started', 'Inprocess', 'Done'].map(s => `<option value="${s}" ${ls.status === s ? 'selected' : ''}>${s}</option>`).join('');
-      const doneDateTxt = ls.doneDate ? C.formatVNDate(ls.doneDate) : '—';
-
-      return `<tr>
-        <td>${origIdx + 1}</td>
-        <td class="left"><input type="text" value="${ls.title.replace(/"/g, '&quot;')}" onchange="StepApp.updateLesson('${ls.id}','title',this.value)" style="width:230px;"></td>
-        <td><select onchange="StepApp.updateLesson('${ls.id}','phase',this.value)"><option value="">--</option>${phSelect}</select></td>
-        <td><input type="number" min="1" value="${ls.estRounds}" style="width:55px;" onchange="StepApp.updateLesson('${ls.id}','estRounds',Number(this.value))"></td>
-        <td><b>${ls.curRound || 0}</b> <button class="btn-outline btn-sm" onclick="StepApp.incRound('${ls.id}')">+1</button></td>
-        <td>${warnHtml}</td>
-        <td><select class="st-${ls.status}" onchange="StepApp.updateLesson('${ls.id}','status',this.value)">${stSelect}</select></td>
-        <td>${doneDateTxt}</td>
-        <td><button class="btn-danger btn-sm" onclick="StepApp.delLesson('${ls.id}')">×</button></td>
-      </tr>`;
-    }).join('');
-
-    document.getElementById('tab-lessons').innerHTML = `
-      <div class="panel">
-        <div class="panel-title"><span>🎯 ${C.t('Lộ Trình Các Giai Đoạn Tùy Biến', 'Custom Learning Phases')}</span><button class="btn-primary btn-sm" onclick="StepApp.addPhase()">+ ${C.t('Thêm giai đoạn', 'Add Phase')}</button></div>
-        <table class="step-table">
-          <tr><th class="left">${C.t('Mã', 'Code')}</th><th class="left">${C.t('Tên giai đoạn', 'Phase Name')}</th><th>${C.t('Tiến độ', 'Progress')}</th><th>${C.t('Dự kiến xong', 'Est. Finish')}</th><th>${C.t('Thao tác', 'Actions')}</th></tr>
-          ${phaseRows}
-        </table>
-      </div>
-      <div class="panel">
-        <div class="panel-title">
-          <div>📚 ${C.t('Giáo trình:', 'Course:')} ${progBtns}</div>
-          <button class="btn-primary btn-sm" onclick="StepApp.openBulkModal()">📥 ${C.t('Nhập hàng loạt (Nhiều dòng)', 'Bulk Import Lessons')}</button>
-        </div>
-        <div class="toolbar">
-          <input type="text" id="newLsTitle" placeholder="${C.t('Tên bài học mới...', 'New lesson title...')}" style="width:210px;">
-          <input type="number" id="newLsEst" value="3" min="1" style="width:60px;" title="${C.t('Số vòng dự trù', 'Est. rounds')}">
-          <select id="newLsPhase">${phaseOpts}</select>
-          <button class="btn-primary btn-sm" onclick="StepApp.addLesson()">+ ${C.t('Thêm bài', 'Add')}</button>
-          <span style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap;">
-            <input type="text" placeholder="🔍 ${C.t('Lọc tên bài...', 'Search...')}" value="${uiState.lessonSearch.replace(/"/g, '&quot;')}" oninput="StepApp.setLessonSearch(this.value)" style="width:150px;">
-            <select onchange="StepApp.setLessonStatusFilter(this.value)">
-              <option value="ALL" ${uiState.lessonStatusFilter === 'ALL' ? 'selected' : ''}>${C.t('Tất cả trạng thái', 'All Statuses')}</option>
-              <option value="Inprocess" ${uiState.lessonStatusFilter === 'Inprocess' ? 'selected' : ''}>Inprocess</option>
-              <option value="Not started" ${uiState.lessonStatusFilter === 'Not started' ? 'selected' : ''}>Not started</option>
-              <option value="Done" ${uiState.lessonStatusFilter === 'Done' ? 'selected' : ''}>Done</option>
-              <option value="OVER" ${uiState.lessonStatusFilter === 'OVER' ? 'selected' : ''}>${C.t('Vượt vòng dự trù', 'Over Est. Rounds')}</option>
-            </select>
-          </span>
-        </div>
-        <table class="step-table">
-          <tr><th>#</th><th class="left">${C.t('Tên bài học', 'Lesson Title')}</th><th>${C.t('Giai đoạn', 'Phase')}</th><th>${C.t('Dự trù', 'Est.')}</th><th>${C.t('Hiện tại', 'Current')}</th><th>${C.t('Nhịp độ', 'Pace')}</th><th>${C.t('Trạng thái', 'Status')}</th><th>${C.t('Ngày xong', 'Done Date')}</th><th>${C.t('Xóa', 'Del')}</th></tr>
-          ${lessonRows || `<tr><td colspan="9">${C.t('Không tìm thấy bài học phù hợp', 'No matching lessons')}</td></tr>`}
-        </table>
-      </div>`;
-  }
-
-  function renderTimeline(st, stats) {
-    const events = [];
-    let cumH = 0;
-    const milestones = [50, 100, 150, 200, 300, 400, 500, 600, 800, 1000];
-    let mIdx = 0;
-    const wu = Number(st.settings.warmupWeeks) || 0;
-
-    st.weeks.forEach(w => {
-      const sum = stats.weekSummaries.find(x => x.weekNum === w.weekNum);
-      const wh = sum ? sum.totalH : 0;
-      if ((w.weekNum > wu || st.settings.includeWarmupInTotal) && wh > 0) {
-        cumH += wh;
-        while (mIdx < milestones.length && cumH >= milestones[mIdx]) {
-          events.push({
-            date: w.start,
-            weekLabel: C.getWeekLabel(st, w.weekNum),
-            type: 'milestone',
-            badge: `🏆 ${C.t(`Mốc ${milestones[mIdx]}h`, `${milestones[mIdx]}h Milestone`)}`,
-            badgeCls: 'st-Good',
-            text: C.t(`Cán mốc ${milestones[mIdx]} giờ tích lũy! (Tổng đạt ${cumH.toFixed(1)}h)`, `Reached ${milestones[mIdx]} cumulative hours! (Total ${cumH.toFixed(1)}h)`)
-          });
-          mIdx++;
-        }
-      }
-      if (w.note && w.note.trim()) {
-        events.push({
-          date: w.start,
-          weekLabel: C.getWeekLabel(st, w.weekNum),
-          type: 'note',
-          badge: `📋 ${C.t('Ghi chú tuần', 'Week Note')}`,
-          badgeCls: 'st-Inprocess',
-          text: w.note.trim()
-        });
-      }
-      (w.days || []).forEach(d => {
-        if (d.note && d.note.trim()) {
-          events.push({
-            date: d.date,
-            weekLabel: C.getWeekLabel(st, w.weekNum),
-            type: 'note',
-            badge: `📝 ${C.t('Nhật ký ngày', 'Daily Note')}`,
-            badgeCls: 'st-Inprocess',
-            text: d.note.trim()
-          });
-        }
-      });
-    });
-
-    Object.entries(st.lessons || {}).forEach(([progName, list]) => {
-      (list || []).forEach(ls => {
-        if (ls.status === 'Done' && ls.doneDate) {
-          events.push({
-            date: ls.doneDate,
-            weekLabel: progName,
-            type: 'lesson',
-            badge: `✅ ${C.t('Hoàn thành bài', 'Lesson Done')}`,
-            badgeCls: 'st-Good',
-            text: `[${progName}] ${ls.title} (${ls.curRound || ls.estRounds} ${C.t('vòng', 'rounds')})`
-          });
-        }
-      });
-    });
-
-    (st.customEvents || []).forEach((ev, idx) => {
-      events.push({
-        date: ev.date,
-        weekLabel: ev.tag || C.t('Sự kiện', 'Event'),
-        type: 'custom',
-        customIdx: idx,
-        badge: `📌 ${C.t('Cột mốc riêng', 'Custom Event')}`,
-        badgeCls: 'st-Bad',
-        text: ev.text
-      });
-    });
-
-    events.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    const filtered = uiState.timelineFilter === 'ALL' ? events : events.filter(e => e.type === uiState.timelineFilter);
-
-    const rowsHtml = filtered.map(ev => `<tr>
-      <td><b>${C.formatVNDate(ev.date)}</b></td>
-      <td>${ev.weekLabel}</td>
-      <td><span class="badge ${ev.badgeCls}">${ev.badge}</span></td>
-      <td class="left"><b>${ev.text}</b></td>
-      <td>${ev.type === 'custom' ? `<button class="btn-danger btn-sm" onclick="StepApp.delCustomEvent(${ev.customIdx})">×</button>` : C.t('Tự động', 'Auto')}</td>
-    </tr>`).join('');
-
-    document.getElementById('tab-timeline').innerHTML = `
-      <div class="panel">
-        <div class="panel-title">
-          <span>🚩 ${C.t('Nhật Ký Hành Trình & Cột Mốc Thông Minh (Tự động tổng hợp)', 'Smart Journey Log & Milestones (Auto-Aggregated)')}</span>
-          <div style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button class="btn-sm ${uiState.timelineFilter === 'ALL' ? 'btn-primary' : 'btn-outline'}" onclick="StepApp.setTimelineFilter('ALL')">${C.t('Tất cả', 'All')} (${events.length})</button>
-            <button class="btn-sm ${uiState.timelineFilter === 'milestone' ? 'btn-primary' : 'btn-outline'}" onclick="StepApp.setTimelineFilter('milestone')">🏆 ${C.t('Mốc giờ', 'Hours')}</button>
-            <button class="btn-sm ${uiState.timelineFilter === 'lesson' ? 'btn-primary' : 'btn-outline'}" onclick="StepApp.setTimelineFilter('lesson')">✅ ${C.t('Bài học', 'Lessons')}</button>
-            <button class="btn-sm ${uiState.timelineFilter === 'note' ? 'btn-primary' : 'btn-outline'}" onclick="StepApp.setTimelineFilter('note')">📝 ${C.t('Nhật ký', 'Notes')}</button>
-            <button class="btn-sm ${uiState.timelineFilter === 'custom' ? 'btn-primary' : 'btn-outline'}" onclick="StepApp.setTimelineFilter('custom')">📌 ${C.t('Sự kiện riêng', 'Custom')}</button>
+      return `
+        <div class="card" style="margin-bottom:12px;border-left:5px solid ${c.archived ? 'var(--good-border)' : 'var(--navy)'};background:${c.archived ? '#F9FAFB' : '#FFFFFF'};">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <div>
+              <span class="badge badge-navy">${escapeHTML(c.parent)}</span>
+              ${phaseObj ? `<span class="badge badge-gold">${escapeHTML(phaseObj.code)}</span>` : ''}
+              ${c.archived ? `<span class="badge badge-good">🏆 Đã chinh phục</span>` : ''}
+              <b style="font-size:1.02rem;color:var(--navy);margin-left:6px;">${escapeHTML(c.name)}</b>
+            </div>
+            <div class="crud-actions">
+              <button type="button" class="btn btn-outline btn-xs" data-cact="add-lesson" data-cid="${c.id}">➕ Thêm bài</button>
+              <button type="button" class="btn btn-xs ${c.archived ? 'btn-subtle' : 'btn-good'}" data-cact="toggle-archive" data-cid="${c.id}">
+                ${c.archived ? '↩️ Mở lại bộ' : '🏆 Đã chinh phục'}
+              </button>
+              <button type="button" class="crud-btn" data-cact="up" data-idx="${realIdx}" ${realIdx === 0 ? 'disabled' : ''}>⬆</button>
+              <button type="button" class="crud-btn" data-cact="down" data-idx="${realIdx}" ${realIdx === st.courses.length - 1 ? 'disabled' : ''}>⬇</button>
+              <button type="button" class="crud-btn" data-cact="edit" data-cid="${c.id}">✏️</button>
+              <button type="button" class="crud-btn del" data-cact="del" data-cid="${c.id}">🗑️</button>
+            </div>
           </div>
-        </div>
-        <div class="toolbar">
-          <input type="date" id="tlCustomDate" value="${stats.todayStr}">
-          <input type="text" id="tlCustomTag" placeholder="${C.t('Nhãn (VD: Thi TOEIC)', 'Tag (e.g. Exam)')}" style="width:140px;">
-          <input type="text" id="tlCustomTxt" placeholder="${C.t('Ghi lại sự kiện hoặc cột mốc đáng nhớ...', 'Record memorable milestone...')}" style="width:280px;">
-          <button class="btn-primary btn-sm" onclick="StepApp.addCustomEvent()">+ ${C.t('Thêm sự kiện', 'Add Event')}</button>
-        </div>
-        <table class="step-table">
-          <tr><th>${C.t('Ngày', 'Date')}</th><th>${C.t('Mốc / Giáo trình', 'Week / Course')}</th><th>${C.t('Phân loại', 'Category')}</th><th class="left">${C.t('Nội dung hành trình', 'Journey Detail')}</th><th>${C.t('Nguồn', 'Source')}</th></tr>
-          ${rowsHtml || `<tr><td colspan="5">${C.t('Chưa có sự kiện nào trong mục này', 'No events in this filter')}</td></tr>`}
-        </table>
-      </div>`;
-  }
 
-  function renderSettings(st) {
-    const s = st.settings;
-    const topG = st.programs.filter(p => !p.group);
-    const grpOpts = topG.map(g => `<option value="${g.name}">${C.t('Thuộc nhóm:', 'Group:')} ${g.name}</option>`).join('');
+          <!-- 4-COLUMN COURSE ETA SUMMARY -->
+          <div class="grid-4" style="margin-bottom:10px;background:var(--bg-subtle);padding:8px 10px;border-radius:6px;font-size:0.82rem;">
+            <div><b>1. Số bài:</b> ${totalLessons} bài (${doneRounds}/${targetTotalRounds} vòng)</div>
+            <div><b>2. Tiến độ:</b> ${pct}% hoàn thành</div>
+            <div><b>3. Thời lượng còn:</b> ~${estHoursLeft.toFixed(1)} giờ</div>
+            <div><b>4. Dự kiến xong:</b> ${remainingRounds === 0 ? '✅ Hoàn tất' : EP_Core.formatVNDate(etaDate)}</div>
+          </div>
 
-    const progRows = st.programs.map((p, i) => {
-      const pOpts = topG.filter(g => g.name !== p.name).map(g => `<option value="${g.name}" ${p.group === g.name ? 'selected' : ''}>${g.name}</option>`).join('');
-      return `<tr>
-        <td class="left"><b>${p.name}</b></td>
-        <td><select onchange="StepApp.updateProgGroup(${i}, this.value)"><option value="">${C.t('Độc lập', 'Independent')}</option>${pOpts}</select></td>
-        <td><input type="color" value="${p.color}" onchange="StepApp.updateProgColor(${i}, this.value)"></td>
-        <td><input type="checkbox" ${p.active ? 'checked' : ''} onchange="StepApp.updateProgActive(${i}, this.checked)"> ${p.active ? 'On' : 'Off'}</td>
-        <td><button class="btn-danger btn-sm" onclick="StepApp.delProg(${i})">${C.t('Xóa', 'Del')}</button></td>
-      </tr>`;
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${lessonPills || '<span style="font-size:0.82rem;color:var(--text-muted);">Chưa có bài học nào. Bấm <b>➕ Thêm bài</b>.</span>'}
+          </div>
+        </div>`;
     }).join('');
 
-    const slotRows = st.slots.map((sl, i) => `<tr>
-      <td>Slot ${i + 1}</td>
-      <td class="left"><input type="text" value="${sl.where.replace(/"/g, '&quot;')}" onchange="StepApp.updateSlotWhere(${i}, this.value)"></td>
-      <td><input type="checkbox" ${sl.active ? 'checked' : ''} onchange="StepApp.updateSlotActive(${i}, this.checked)"> ${sl.active ? 'On' : 'Off'}</td>
-      <td>
-        <button class="btn-outline btn-sm" onclick="StepApp.moveSlot(${i},-1)" ${i === 0 ? 'disabled' : ''}>▲</button>
-        <button class="btn-outline btn-sm" onclick="StepApp.moveSlot(${i},1)" ${i === st.slots.length - 1 ? 'disabled' : ''}>▼</button>
-      </td>
-      <td><button class="btn-danger btn-sm" onclick="StepApp.delSlot(${i})">${C.t('Xóa', 'Del')}</button></td>
-    </tr>`).join('');
-
-    document.getElementById('tab-settings').innerHTML = `
-      <div class="panel">
-        <div class="panel-title"><span>⚙️ ${C.t('Cột Mốc Khởi Hành & Tùy Chỉnh Chạy Đà', 'Start Date & Warmup Settings')}</span></div>
-        <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
-          <div><b>📅 ${C.t('Ngày bắt đầu học:', 'Start Date:')}</b> <input type="date" value="${s.startDate}" onchange="StepApp.changeStartDate(this.value)"> <span class="badge st-Good">${C.t('Thứ 2:', 'Mon:')} ${C.formatVNDate(s.startDate)}</span></div>
-          <div><b>🏃 ${C.t('Tuần chạy đà:', 'Warmup wks:')}</b> <input type="number" style="width:58px;" min="0" max="52" value="${s.warmupWeeks}" onchange="StepApp.updateSetting('warmupWeeks', Math.max(0, Number(this.value)))"></div>
-          <div>1 Block (${C.t('phút', 'min')}): <input type="number" style="width:58px;" value="${s.blockMin}" onchange="StepApp.updateSetting('blockMin', Number(this.value))"></div>
-          <div>${C.t('Nghỉ/giờ (phút):', 'Break/hr (min):')} <input type="number" style="width:58px;" value="${s.breakPerHour}" onchange="StepApp.updateSetting('breakPerHour', Number(this.value))"></div>
-          <div>${C.t('Mục tiêu tuần (h):', 'Weekly target (h):')} <input type="number" style="width:58px;" value="${s.weeklyTarget}" onchange="StepApp.updateSetting('weeklyTarget', Number(this.value))"></div>
-        </div>
-      </div>
-      <div class="panel">
-        <div class="panel-title"><span>📘 ${C.t('Quản Lý Chương Trình & Nhánh Kế Thừa', 'Programs & Branch Hierarchy')}</span></div>
-        <div class="toolbar">
-          <input type="text" id="newPName" placeholder="${C.t('Tên chương trình / nhánh mới...', 'New program / branch...')}">
-          <select id="newPGrp"><option value="">-- ${C.t('Độc lập', 'Independent')} --</option>${grpOpts}</select>
-          <input type="color" id="newPCol" value="#dbeafe">
-          <label><input type="checkbox" id="newPLs" checked> ${C.t('Có danh sách bài học', 'Has lesson list')}</label>
-          <button class="btn-primary btn-sm" onclick="StepApp.addProg()">+ ${C.t('Thêm', 'Add')}</button>
-        </div>
-        <table class="step-table">
-          <tr><th class="left">${C.t('Tên', 'Name')}</th><th>${C.t('Thuộc nhóm', 'Parent Group')}</th><th>${C.t('Màu', 'Color')}</th><th>${C.t('Trạng thái', 'Status')}</th><th>${C.t('Xóa', 'Del')}</th></tr>
-          ${progRows}
-        </table>
-      </div>
-      <div class="panel">
-        <div class="panel-title"><span>⏱️ ${C.t('Quản Lý Slots Tự Do', 'Custom Daily Slots')} (${st.slots.filter(x => x.active).length}/${st.slots.length})</span><button class="btn-primary btn-sm" onclick="StepApp.addSlot()">+ ${C.t('Thêm Slot', 'Add Slot')}</button></div>
-        <table class="step-table">
-          <tr><th>#</th><th class="left">${C.t('Khung giờ', 'Time Slot')}</th><th>${C.t('Trạng thái', 'Status')}</th><th>${C.t('Sắp xếp', 'Order')}</th><th>${C.t('Xóa', 'Del')}</th></tr>
-          ${slotRows}
-        </table>
-      </div>`;
+    bindCourseEvents(wrap);
   }
 
-  function renderGuide() {
-    const el = document.getElementById('guidePanel');
-    if (!el) return;
-    el.innerHTML = C.getLang() === 'vi' ? `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <h3>📖 Hướng dẫn sử dụng English Step Tracker V4.3</h3>
-        <button class="btn-outline btn-sm" onclick="StepApp.toggleGuide()">✖ Đóng</button>
-      </div>
-      <ul>
-        <li><b>1. Ghi nhận Weekly Log & Nhật ký ngày:</b> Click vào ô Slot (hoặc rê chuột bấm phím tắt <b>1</b>: Good, <b>2</b>: Inprocess, <b>3</b>: Bad, <b>4</b>: Ignore, <b>0</b>: Xóa). Bấm biểu tượng <b>📝</b> ở cuối mỗi hàng để viết nhật ký nhanh cho ngày đó.</li>
-        <li><b>2. Chuyển nhánh học linh hoạt (Original ⇄ Flow ⇄ Power):</b> Trên thẻ tiến độ đầu Dashboard / Weekly Log, bấm trực tiếp vào các nút <b>🔀 Nhánh học</b> để chuyển qua lại giữa các bộ con bất cứ lúc nào mà vẫn giữ nguyên tiến độ từng bộ.</li>
-        <li><b>3. Nhập bài học hàng loạt & Pomodoro 25p:</b> Dùng nút <b>📥 Nhập hàng loạt</b> trong tab Giáo Trình để dán danh sách video nhiều dòng; bật <b>⏱️ Pomodoro (25:00)</b> trên thanh tiêu đề để đếm ngược phiên học.</li>
-      </ul>` : `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <h3>📖 User Guide – English Step Tracker V4.3</h3>
-        <button class="btn-outline btn-sm" onclick="StepApp.toggleGuide()">✖ Close</button>
-      </div>
-      <ul>
-        <li><b>1. Weekly Log & Daily Notes:</b> Click any slot cell or hover and press <b>1</b>: Good, <b>2</b>: Inprocess, <b>3</b>: Bad, <b>4</b>: Ignore, <b>0</b>: Clear. Click <b>📝</b> on any day row to add a quick daily reflection.</li>
-        <li><b>2. Flexible Branch Switching:</b> Click <b>🔀 Branch</b> buttons on the progress banner to switch freely between sub-courses (e.g., Original ⇄ Flow ⇄ Power) while preserving progress in each.</li>
-        <li><b>3. Bulk Import & 25m Pomodoro:</b> Use <b>📥 Bulk Import Lessons</b> in the Courses tab to paste multi-line video lists, and toggle <b>⏱️ Pomodoro (25:00)</b> on the header bar.</li>
-      </ul>`;
-  }
+  function bindCourseEvents(wrap) {
+    wrap.querySelectorAll('[data-cact]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-cact');
+        const cid = btn.getAttribute('data-cid');
+        const idx = Number(btn.getAttribute('data-idx'));
+        const cur = StepCore.getStepState();
+        const crs = cur.courses.find((x) => x.id === cid);
 
-  function renderAll() {
-    C.applyStaticI18n();
-    renderGuide();
-    updatePomoUI();
-    updateBackupBadge();
-
-    const stats = C.computeStats(appState);
-    if (uiState.selectedWeekIdx === null || uiState.selectedWeekIdx >= appState.weeks.length) {
-      uiState.selectedWeekIdx = Math.max(0, appState.weeks.findIndex(w => w.weekNum === stats.curWeekObj.weekNum));
-    }
-
-    const b = document.getElementById('auditBadge');
-    if (b) {
-      b.textContent = stats.isSynced ? C.t('✓ Đồng bộ 100%', '✓ 100% Synced') : C.t('⚠️ Lệch dữ liệu', '⚠️ Mismatch');
-      b.className = 'audit-pill' + (stats.isSynced ? '' : ' warn');
-    }
-
-    M.renderDashboard(appState, stats, uiState.filterActiveWeeksOnly);
-    M.renderWeeklyLog(appState, stats, uiState);
-    renderProgramStats(appState, stats);
-    renderLessonsAndPhases(appState, stats);
-    renderTimeline(appState, stats);
-    renderSettings(appState);
-  }
-
-  document.addEventListener('keydown', e => {
-    if (!uiState.hoveredCell || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-    const m = { '1': 'Good', '2': 'Inprocess', '3': 'Bad', '4': 'Ignore', '0': '' };
-    if (Object.prototype.hasOwnProperty.call(m, e.key)) {
-      e.preventDefault();
-      recordUndo();
-      const c = appState.weeks[uiState.selectedWeekIdx].days[uiState.hoveredCell.dIdx].cells;
-      if (!m[e.key]) delete c[uiState.hoveredCell.sid];
-      else c[uiState.hoveredCell.sid] = m[e.key];
-      saveState(true);
-      renderAll();
-    }
-  });
-
-  EP.registerModule('step', {
-    getDefaultData: C.getBlankTemplateState,
-    migrateOldData: C.migrateOldData,
-    render: (data) => {
-      appState = C.normalizeState(data);
-      renderAll();
-    }
-  });
-
-  return {
-    toggleLanguage: () => { C.setLang(C.getLang() === 'vi' ? 'en' : 'vi'); renderAll(); },
-    toggleGuide: () => { document.getElementById('guidePanel').classList.toggle('hidden'); },
-    switchTab: (id, btn) => {
-      document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
-      document.getElementById('tab-' + id).classList.add('active');
-      if (btn) btn.classList.add('active');
-    },
-    undoLastAction,
-    togglePomoBar, pomoStartPause, pomoSwitchMode, pomoReset,
-    switchGroupBranch: (grp, branch) => {
-      appState.groupFocus = appState.groupFocus || {};
-      appState.groupFocus[grp] = branch;
-      saveState(false);
-      renderAll();
-    },
-    jumpToLessonProg: (progName) => {
-      uiState.selectedLessonProg = progName;
-      const btn = document.querySelector('.nav-btn[data-tab="lessons"]');
-      StepApp.switchTab('lessons', btn);
-      renderAll();
-    },
-    completeAndAdvance: (progName, lessonId) => {
-      recordUndo();
-      const list = appState.lessons[progName] || [];
-      const idx = list.findIndex(x => x.id === lessonId);
-      if (idx >= 0) {
-        list[idx].status = 'Done';
-        list[idx].doneDate = C.getLocalTodayStr();
-        if (!list[idx].curRound) list[idx].curRound = 1;
-        if (idx + 1 < list.length && list[idx + 1].status === 'Not started') {
-          list[idx + 1].status = 'Inprocess';
-          if (!list[idx + 1].curRound) list[idx + 1].curRound = 1;
-        }
-      }
-      saveState(true);
-      renderAll();
-    },
-    toggleIncludeWarmup: (v) => { appState.settings.includeWarmupInTotal = v; saveState(false); renderAll(); },
-    toggleFilterActiveWeeks: (v) => { uiState.filterActiveWeeksOnly = v; renderAll(); },
-    toggleTodayFocus: (v) => { uiState.todayFocusOnly = v; renderAll(); },
-    toggleShowAllSlots: (v) => { uiState.showAllSlots = v; renderAll(); },
-    selectWeek: (idx) => { uiState.selectedWeekIdx = idx; renderAll(); },
-    navWeek: (delta) => {
-      uiState.selectedWeekIdx = Math.max(0, uiState.selectedWeekIdx + delta);
-      if (uiState.selectedWeekIdx >= appState.weeks.length - 2) {
-        const last = appState.weeks[appState.weeks.length - 1];
-        const nextStart = C.addDaysStr(last.start, 7);
-        appState.weeks.push({ weekNum: last.weekNum + 1, start: nextStart, plan: { ...last.plan }, days: Array.from({ length: 7 }, (_, d) => ({ date: C.addDaysStr(nextStart, d), cells: {}, note: '' })), note: '' });
-      }
-      renderAll();
-    },
-    setHoveredCell: (dIdx, sid) => { uiState.hoveredCell = dIdx === null ? null : { dIdx, sid }; },
-    cycleCellStatus: (dIdx, sid) => {
-      const ord = ['', 'Good', 'Inprocess', 'Bad', 'Ignore'];
-      const cur = appState.weeks[uiState.selectedWeekIdx].days[dIdx].cells[sid] || '';
-      const nxt = ord[(ord.indexOf(cur) + 1) % ord.length];
-      recordUndo();
-      const c = appState.weeks[uiState.selectedWeekIdx].days[dIdx].cells;
-      if (!nxt) delete c[sid]; else c[sid] = nxt;
-      saveState(true);
-      renderAll();
-    },
-    bulkDay: (dIdx, val) => {
-      recordUndo();
-      const c = appState.weeks[uiState.selectedWeekIdx].days[dIdx].cells;
-      appState.slots.forEach(s => { if (s.active) c[s.id] = val; });
-      saveState(true);
-      renderAll();
-    },
-    editDayNote: (dIdx) => {
-      const dayObj = appState.weeks[uiState.selectedWeekIdx].days[dIdx];
-      const val = prompt(C.t(`Nhật ký ngày ${C.formatVNDate(dayObj.date)}:`, `Daily note for ${C.formatVNDate(dayObj.date)}:`), dayObj.note || '');
-      if (val === null) return;
-      dayObj.note = val.trim();
-      saveState(false);
-      renderAll();
-    },
-    updateWeekNote: (v) => { appState.weeks[uiState.selectedWeekIdx].note = v; saveState(false); renderAll(); },
-    changeSlotPlan: (sid, val) => {
-      recordUndo();
-      const single = document.getElementById('chkPlanSingle')?.checked;
-      for (let i = uiState.selectedWeekIdx; i < appState.weeks.length; i++) {
-        appState.weeks[i].plan[sid] = val;
-        if (single) break;
-      }
-      saveState(true);
-      renderAll();
-    },
-    copyPrevPlan: () => {
-      if (uiState.selectedWeekIdx <= 0) return;
-      recordUndo();
-      appState.weeks[uiState.selectedWeekIdx].plan = { ...appState.weeks[uiState.selectedWeekIdx - 1].plan };
-      saveState(true);
-      renderAll();
-    },
-    saveNewPreset: () => {
-      const n = prompt(C.t('Tên mẫu lịch:', 'Preset name:'));
-      if (n) { appState.presets.push({ name: n.trim(), plan: { ...appState.weeks[uiState.selectedWeekIdx].plan } }); saveState(false); renderAll(); }
-    },
-    applyPresetSelect: (val) => {
-      if (val === '') return;
-      recordUndo();
-      appState.weeks[uiState.selectedWeekIdx].plan = { ...appState.presets[Number(val)].plan };
-      saveState(true);
-      renderAll();
-    },
-    selectLessonProg: (p) => { uiState.selectedLessonProg = p; renderAll(); },
-    setLessonSearch: (v) => { uiState.lessonSearch = v; renderAll(); },
-    setLessonStatusFilter: (v) => { uiState.lessonStatusFilter = v; renderAll(); },
-    addPhase: () => {
-      const id = prompt(C.t('Mã giai đoạn (vd: GD5):', 'Phase code (e.g. GD5):'));
-      if (!id) return;
-      const name = prompt(C.t('Tên giai đoạn:', 'Phase name:'), 'Giai đoạn mở rộng');
-      appState.phases.push({ id: id.trim(), name: name || id.trim() });
-      saveState(false);
-      renderAll();
-    },
-    updatePhaseName: (idx, v) => { appState.phases[idx].name = v; saveState(false); },
-    movePhase: (idx, dir) => { const a = appState.phases; [a[idx], a[idx + dir]] = [a[idx + dir], a[idx]]; saveState(false); renderAll(); },
-    deletePhase: (idx) => { if (confirm(C.t('Xóa giai đoạn này?', 'Delete this phase?'))) { appState.phases.splice(idx, 1); saveState(false); renderAll(); } },
-    addLesson: () => {
-      const t = document.getElementById('newLsTitle').value.trim();
-      if (!t) return;
-      const est = Number(document.getElementById('newLsEst').value) || 3;
-      const ph = document.getElementById('newLsPhase').value;
-      if (!appState.lessons[uiState.selectedLessonProg]) appState.lessons[uiState.selectedLessonProg] = [];
-      appState.lessons[uiState.selectedLessonProg].push({ id: 'ls' + Date.now(), title: t, estRounds: est, curRound: 0, status: 'Not started', phase: ph });
-      saveState(false);
-      renderAll();
-    },
-    openBulkModal: () => {
-      const modal = document.getElementById('bulkModal');
-      const sel = document.getElementById('bulkPhaseSelect');
-      sel.innerHTML = appState.phases.map(ph => `<option value="${ph.id}">${ph.id}</option>`).join('');
-      document.getElementById('bulkTextarea').value = '';
-      modal.classList.remove('hidden');
-    },
-    closeBulkModal: () => { document.getElementById('bulkModal').classList.add('hidden'); },
-    submitBulkLessons: () => {
-      const lines = (document.getElementById('bulkTextarea').value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-      if (!lines.length) return alert(C.t('Vui lòng dán ít nhất 1 dòng tên bài học!', 'Paste at least 1 lesson title!'));
-      const est = Number(document.getElementById('bulkEstRounds').value) || 3;
-      const ph = document.getElementById('bulkPhaseSelect').value;
-      if (!appState.lessons[uiState.selectedLessonProg]) appState.lessons[uiState.selectedLessonProg] = [];
-      lines.forEach((title, i) => {
-        appState.lessons[uiState.selectedLessonProg].push({
-          id: 'ls_' + Date.now() + '_' + i,
-          title,
-          estRounds: est,
-          curRound: 0,
-          status: 'Not started',
-          phase: ph
-        });
-      });
-      StepApp.closeBulkModal();
-      saveState(false);
-      renderAll();
-    },
-    updateLesson: (id, f, v) => {
-      const ls = (appState.lessons[uiState.selectedLessonProg] || []).find(x => x.id === id);
-      if (ls) {
-        ls[f] = v;
-        if (f === 'status' && v === 'Done' && !ls.doneDate) ls.doneDate = C.getLocalTodayStr();
-        saveState(false);
-        renderAll();
-      }
-    },
-    incRound: (id) => {
-      recordUndo();
-      const ls = (appState.lessons[uiState.selectedLessonProg] || []).find(x => x.id === id);
-      if (ls) {
-        ls.curRound = (Number(ls.curRound) || 0) + 1;
-        if (ls.status === 'Not started') ls.status = 'Inprocess';
-        saveState(true);
-        renderAll();
-      }
-    },
-    delLesson: (id) => {
-      appState.lessons[uiState.selectedLessonProg] = (appState.lessons[uiState.selectedLessonProg] || []).filter(x => x.id !== id);
-      saveState(false);
-      renderAll();
-    },
-    setTimelineFilter: (f) => { uiState.timelineFilter = f; renderAll(); },
-    addCustomEvent: () => {
-      const date = document.getElementById('tlCustomDate').value || C.getLocalTodayStr();
-      const tag = document.getElementById('tlCustomTag').value.trim() || C.t('Cột mốc', 'Milestone');
-      const text = document.getElementById('tlCustomTxt').value.trim();
-      if (!text) return;
-      appState.customEvents.push({ date, tag, text });
-      saveState(false);
-      renderAll();
-    },
-    delCustomEvent: (idx) => { appState.customEvents.splice(idx, 1); saveState(false); renderAll(); },
-    changeStartDate: (pickedDate) => {
-      if (!pickedDate) return;
-      const mon = C.getMondayOf(pickedDate);
-      appState.settings.startDate = mon;
-      appState.weeks.forEach((w, idx) => {
-        const wStart = C.addDaysStr(mon, idx * 7);
-        w.start = wStart;
-        w.days.forEach((d, dIdx) => { d.date = C.addDaysStr(wStart, dIdx); });
-      });
-      C.ensureFutureWeeks(appState);
-      uiState.selectedWeekIdx = null;
-      saveState(false);
-      renderAll();
-    },
-    updateSetting: (k, v) => { appState.settings[k] = v; saveState(false); renderAll(); },
-    updateProgGroup: (i, v) => { appState.programs[i].group = v; saveState(false); renderAll(); },
-    updateProgColor: (i, v) => { appState.programs[i].color = v; saveState(false); renderAll(); },
-    updateProgActive: (i, v) => { appState.programs[i].active = v; saveState(false); renderAll(); },
-    addProg: () => {
-      const n = document.getElementById('newPName').value.trim();
-      if (!n) return;
-      appState.programs.push({ id: n, name: n, group: document.getElementById('newPGrp').value, active: true, color: document.getElementById('newPCol').value, text: '#1A1A1A' });
-      if (document.getElementById('newPLs').checked && !appState.lessons[n]) appState.lessons[n] = [];
-      saveState(false);
-      renderAll();
-    },
-    delProg: (i) => { if (confirm(C.t('Xóa chương trình này?', 'Delete program?'))) { appState.programs.splice(i, 1); saveState(false); renderAll(); } },
-    updateSlotWhere: (i, v) => { appState.slots[i].where = v; saveState(false); renderAll(); },
-    updateSlotActive: (i, v) => { appState.slots[i].active = v; saveState(false); renderAll(); },
-    addSlot: () => {
-      const w = prompt(C.t('Tên khung giờ mới:', 'New slot name:'), 'Evening House');
-      if (!w) return;
-      const id = 's' + Date.now();
-      appState.slots.push({ id, where: w.trim(), active: true });
-      appState.weeks.forEach(wk => { wk.plan[id] = 'Effortless'; });
-      saveState(false);
-      renderAll();
-    },
-    moveSlot: (i, d) => { const a = appState.slots; [a[i], a[i + d]] = [a[i + d], a[i]]; saveState(false); renderAll(); },
-    delSlot: (i) => { if (confirm(C.t('Xóa Slot này?', 'Delete slot?'))) { appState.slots.splice(i, 1); saveState(false); renderAll(); } },
-    exportJSON: () => {
-      const stamp = EP.formatDateVN().split('/').join('-');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 'V4.3', exportedAt: stamp, ...appState }, null, 2)], { type: 'application/json' }));
-      a.download = `Step_Tracker_V4.3_${stamp}.json`;
-      a.click();
-      resetDirty();
-    },
-    importJSON: (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = ev => {
-        try {
-          const p = JSON.parse(ev.target.result);
-          if (C.isValidState(p)) {
-            appState = C.normalizeState(p);
-            uiState.selectedWeekIdx = null;
-            saveState(false);
-            renderAll();
-            alert(C.t('✅ Nhập dữ liệu thành công!', '✅ Data imported successfully!'));
-          } else {
-            alert(C.t('❌ Cấu trúc file JSON không hợp lệ!', '❌ Invalid JSON structure!'));
+        if (act === 'up' && idx > 0) {
+          [cur.courses[idx - 1], cur.courses[idx]] = [cur.courses[idx], cur.courses[idx - 1]];
+          StepCore.commitStepState(cur, 'Sắp xếp bộ giáo trình');
+        } else if (act === 'down' && idx < cur.courses.length - 1) {
+          [cur.courses[idx + 1], cur.courses[idx]] = [cur.courses[idx], cur.courses[idx + 1]];
+          StepCore.commitStepState(cur, 'Sắp xếp bộ giáo trình');
+        } else if (act === 'toggle-archive' && crs) {
+          crs.archived = !crs.archived;
+          StepCore.commitStepState(cur, crs.archived ? `Lưu trữ "${crs.name}"` : `Mở lại "${crs.name}"`);
+        } else if (act === 'add-lesson' && crs) {
+          const title = prompt('Nhập tên bài học mới:', `Lesson ${crs.lessons.length + 1}`);
+          if (title && title.trim()) {
+            crs.lessons.push({ id: 'ls_' + Date.now(), title: title.trim(), rounds: 0 });
+            StepCore.commitStepState(cur, `Thêm bài "${title.trim()}"`);
           }
-        } catch (err) {
-          alert(C.t('❌ File JSON không hợp lệ!', '❌ Invalid JSON file!'));
+        } else if (act === 'edit' && crs) {
+          openCourseModal(crs.id);
+        } else if (act === 'del' && crs) {
+          EP_Core.confirmAction(
+            '🗑️ Xác Nhận Xóa Bộ Giáo Trình',
+            `Xóa bộ giáo trình <b>${escapeHTML(crs.name)}</b>? (Lưu ý: Giờ học đã ghi trong lịch tuần vẫn được bảo toàn 100%).`,
+            () => {
+              cur.courses = cur.courses.filter((x) => x.id !== cid);
+              StepCore.commitStepState(cur, `Xóa bộ "${crs.name}"`);
+            },
+            true
+          );
         }
-        e.target.value = '';
       };
-      r.readAsText(f);
-    },
-    resetBlankTemplate: () => {
-      if (confirm(C.t('⚠️ Bạn nên Export JSON trước khi làm trắng!\n\nĐặt lại về Template trắng bắt đầu từ tuần này?', '⚠️ Export JSON backup first!\n\nReset to blank template starting this week?'))) {
-        appState = C.getBlankTemplateState();
-        undoStack = null;
-        uiState.selectedWeekIdx = null;
-        saveState(false);
-        renderAll();
-      }
+    });
+
+    wrap.querySelectorAll('[data-ls-act]').forEach((el) => {
+      el.onclick = () => {
+        const act = el.getAttribute('data-ls-act');
+        const cid = el.getAttribute('data-cid');
+        const lIdx = Number(el.getAttribute('data-lidx'));
+        const cur = StepCore.getStepState();
+        const crs = cur.courses.find((x) => x.id === cid);
+        if (!crs || !crs.lessons[lIdx]) return;
+        const ls = crs.lessons[lIdx];
+
+        if (act === 'inc') {
+          ls.rounds += 1;
+          StepCore.commitStepState(cur, `+1 vòng "${ls.title}"`);
+        } else if (act === 'dec' && ls.rounds > 0) {
+          ls.rounds -= 1;
+          StepCore.commitStepState(cur, `-1 vòng "${ls.title}"`);
+        } else if (act === 'rename') {
+          const next = prompt('Đổi tên bài học:', ls.title);
+          if (next && next.trim()) {
+            ls.title = next.trim();
+            StepCore.commitStepState(cur, `Đổi tên bài "${ls.title}"`);
+          }
+        } else if (act === 'del') {
+          EP_Core.confirmAction(
+            '🗑️ Xóa Bài Học',
+            `Xóa bài <b>${escapeHTML(ls.title)}</b> khỏi bộ ${escapeHTML(crs.name)}?`,
+            () => {
+              crs.lessons.splice(lIdx, 1);
+              StepCore.commitStepState(cur, `Xóa bài "${ls.title}"`);
+            },
+            true
+          );
+        }
+      };
+    });
+  }
+
+  /* ========================================================================
+     TAB 3: TIMELINE MILESTONES, 100H STAGE SPEED, HEATMAP & 200H EXAMS
+     ======================================================================== */
+  function renderTimelineAndHeatmap(st, stats) {
+    const speedBox = document.getElementById('step-stage-speed-box');
+    const listEl = document.getElementById('step-timeline-list');
+    const heatBox = document.getElementById('step-heatmap-box');
+    const examWrap = document.getElementById('step-exams-table-wrap');
+    if (!speedBox || !listEl || !heatBox || !examWrap) return;
+
+    const currentStage100 = Math.floor(stats.totalHours / 100) + 1;
+    speedBox.innerHTML = `
+      <div style="padding:10px 12px;background:var(--navy-tint);border-radius:8px;font-size:0.86rem;">
+        <b>⚡ Chặng 100h hiện tại:</b> Chặng ${currentStage100} (${(currentStage100 - 1) * 100}h ➔ ${currentStage100 * 100}h) ·
+        <b>Tốc độ bình quân:</b> ${stats.weeklyPaceHours.toFixed(1)}h/tuần
+      </div>`;
+
+    const milestones = [50, 100, 200, 300, 400, 500, 600, 800, 1000];
+    listEl.innerHTML = milestones.map((m) => {
+      const reached = stats.totalHours >= m;
+      const isExam = m % 200 === 0;
+      const rem = Math.max(0, m - stats.totalHours);
+      const eta = stats.weeklyPaceHours > 0.1
+        ? EP_Core.formatVNDate(EP_Core.addDaysISO(EP_Core.todayISO(), Math.ceil((rem / stats.weeklyPaceHours) * 7)))
+        : '--/--/----';
+
+      return `
+        <div class="timeline-item ${reached ? 'reached' : ''}">
+          <span class="timeline-dot"></span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <b>Mốc ${m} giờ</b> ${isExam ? '<span class="badge badge-gold">🎓 Mốc Thi Đánh Giá 200h</span>' : ''}
+            </div>
+            <div>
+              ${reached
+                ? '<span class="badge badge-good">✅ Đã chinh phục</span>'
+                : `<span class="badge badge-navy">Còn ${rem.toFixed(1)}h · Dự kiến ${eta}</span>`}
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+    // 14-week Heatmap (98 days ending today)
+    const today = EP_Core.todayISO();
+    const cells = [];
+    for (let i = 97; i >= 0; i--) {
+      const d = EP_Core.addDaysISO(today, -i);
+      const g = stats.dailyGoodMap[d] || 0;
+      let bg = '#E6E6E6';
+      if (g >= 8) bg = '#002D62';
+      else if (g >= 5) bg = '#1E56A0';
+      else if (g >= 3) bg = '#4A89DC';
+      else if (g >= 1) bg = '#93C5FD';
+      cells.push(`<div class="heatmap-cell" style="background:${bg};" title="${EP_Core.formatVNDate(d)}: ${g} block Good"></div>`);
     }
-  };
+
+    heatBox.innerHTML = `
+      <div style="font-size:0.84rem;font-weight:700;color:var(--navy);margin-bottom:6px;">🔥 Mật độ thực học 98 ngày gần nhất (14 tuần):</div>
+      <div style="display:grid;grid-template-columns:repeat(14, 14px);gap:4px;">${cells.join('')}</div>`;
+
+    // Exams table
+    if (!st.exams.length) {
+      examWrap.innerHTML = `<div style="padding:14px;color:var(--text-muted);font-size:0.86rem;">Chưa có bản ghi điểm thi mốc 200h. Bấm <b>➕ Ghi điểm thi 200h</b> sau mỗi chặng 200 giờ.</div>`;
+    } else {
+      const rows = st.exams.map((ex, idx) => `
+        <tr>
+          <td><b>Mốc ${ex.milestone}h</b></td>
+          <td>${EP_Core.formatVNDate(ex.date)}</td>
+          <td><b>${escapeHTML(ex.score)}</b></td>
+          <td>${escapeHTML(ex.note || '')}</td>
+          <td>
+            <button type="button" class="crud-btn del" data-ex-del="${idx}">🗑️</button>
+          </td>
+        </tr>`).join('');
+      examWrap.innerHTML = `
+        <table class="data-table">
+          <thead><tr><th>Mốc giờ</th><th>Ngày thi</th><th>Điểm số</th><th>Ghi chú</th><th>Xóa</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+      examWrap.querySelectorAll('[data-ex-del]').forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.getAttribute('data-ex-del'));
+          const cur = StepCore.getStepState();
+          EP_Core.confirmAction('🗑️ Xóa Kết Quả Thi', 'Xóa bản ghi điểm thi này?', () => {
+            cur.exams.splice(idx, 1);
+            StepCore.commitStepState(cur, 'Xóa điểm thi 200h');
+          }, true);
+        };
+      });
+    }
+  }
+
+  /* ========================================================================
+     TAB 4: SETTINGS (PROGRAMS CRUD, SLOTS CRUD, PARAMETERS)
+     ======================================================================== */
+  function renderSettingsTab(st) {
+    document.getElementById('inp-set-start-date').value = EP_Core.formatVNDate(st.startDate);
+    document.getElementById('inp-set-slot-min').value = st.slotMinutes;
+    document.getElementById('inp-set-net-min').value = st.netMinutesPerBlock;
+    document.getElementById('inp-set-weekly-target').value = st.weeklyTargetHours;
+    document.getElementById('inp-set-low-pct').value = st.lowEnergyPercent;
+    document.getElementById('sel-set-rest-day').value = String(st.fixedRestDay);
+
+    // Programs CRUD
+    const progWrap = document.getElementById('step-programs-crud-wrap');
+    progWrap.innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Màu</th><th>Chương trình (Con)</th><th>Nhóm Cha</th><th>Thao tác</th></tr></thead>
+        <tbody>
+          ${st.programs.map((p, idx) => `
+            <tr>
+              <td><span style="display:inline-block;width:18px;height:18px;border-radius:4px;background:${p.color};"></span></td>
+              <td><b>${escapeHTML(p.name)}</b></td>
+              <td>${escapeHTML(p.parent || 'General')}</td>
+              <td>
+                <div class="crud-actions">
+                  <button type="button" class="crud-btn" data-pact="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>⬆</button>
+                  <button type="button" class="crud-btn" data-pact="down" data-idx="${idx}" ${idx === st.programs.length - 1 ? 'disabled' : ''}>⬇</button>
+                  <button type="button" class="crud-btn" data-pact="edit" data-id="${p.id}">✏️</button>
+                  <button type="button" class="crud-btn del" data-pact="del" data-id="${p.id}" ${st.programs.length <= 1 ? 'disabled' : ''}>🗑️</button>
+                </div>
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+
+    progWrap.querySelectorAll('[data-pact]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-pact');
+        const id = btn.getAttribute('data-id');
+        const idx = Number(btn.getAttribute('data-idx'));
+        const cur = StepCore.getStepState();
+
+        if (act === 'up' && idx > 0) {
+          [cur.programs[idx - 1], cur.programs[idx]] = [cur.programs[idx], cur.programs[idx - 1]];
+          StepCore.commitStepState(cur, 'Sắp xếp chương trình');
+        } else if (act === 'down' && idx < cur.programs.length - 1) {
+          [cur.programs[idx + 1], cur.programs[idx]] = [cur.programs[idx], cur.programs[idx + 1]];
+          StepCore.commitStepState(cur, 'Sắp xếp chương trình');
+        } else if (act === 'edit') {
+          openProgModal(id);
+        } else if (act === 'del' && cur.programs.length > 1) {
+          const p = cur.programs.find((x) => x.id === id);
+          EP_Core.confirmAction('🗑️ Xóa Chương Trình', `Xóa chương trình <b>${escapeHTML(p.name)}</b>?`, () => {
+            cur.programs = cur.programs.filter((x) => x.id !== id);
+            StepCore.commitStepState(cur, `Xóa chương trình "${p.name}"`);
+          }, true);
+        }
+      };
+    });
+
+    // Slots CRUD
+    const slotWrap = document.getElementById('step-slots-crud-wrap');
+    slotWrap.innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Tên Slot</th><th>Khung giờ</th><th>Mặc định</th><th>Thao tác</th></tr></thead>
+        <tbody>
+          ${st.slots.map((s, idx) => {
+            const p = st.programs.find((x) => x.id === s.programId);
+            return `
+              <tr>
+                <td><b>${escapeHTML(s.name)}</b></td>
+                <td>${escapeHTML(s.time || '')}</td>
+                <td>${p ? `<span class="badge" style="background:${p.color};color:#fff;">${escapeHTML(p.name)}</span>` : '-'}</td>
+                <td>
+                  <div class="crud-actions">
+                    <button type="button" class="crud-btn" data-sact="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>⬆</button>
+                    <button type="button" class="crud-btn" data-sact="down" data-idx="${idx}" ${idx === st.slots.length - 1 ? 'disabled' : ''}>⬇</button>
+                    <button type="button" class="crud-btn" data-sact="edit" data-id="${s.id}">✏️</button>
+                    <button type="button" class="crud-btn del" data-sact="del" data-id="${s.id}" ${st.slots.length <= 1 ? 'disabled' : ''}>🗑️</button>
+                  </div>
+                </td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+
+    slotWrap.querySelectorAll('[data-sact]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-sact');
+        const id = btn.getAttribute('data-id');
+        const idx = Number(btn.getAttribute('data-idx'));
+        const cur = StepCore.getStepState();
+
+        if (act === 'up' && idx > 0) {
+          [cur.slots[idx - 1], cur.slots[idx]] = [cur.slots[idx], cur.slots[idx - 1]];
+          StepCore.commitStepState(cur, 'Sắp xếp Slot');
+        } else if (act === 'down' && idx < cur.slots.length - 1) {
+          [cur.slots[idx + 1], cur.slots[idx]] = [cur.slots[idx], cur.slots[idx + 1]];
+          StepCore.commitStepState(cur, 'Sắp xếp Slot');
+        } else if (act === 'edit') {
+          openSlotModal(id);
+        } else if (act === 'del' && cur.slots.length > 1) {
+          const s = cur.slots.find((x) => x.id === id);
+          EP_Core.confirmAction('🗑️ Xóa Slot', `Xóa <b>${escapeHTML(s.name)}</b> khỏi danh sách hàng ngày?`, () => {
+            cur.slots = cur.slots.filter((x) => x.id !== id);
+            StepCore.commitStepState(cur, `Xóa ${s.name}`);
+          }, true);
+        }
+      };
+    });
+  }
+
+  /* ========================================================================
+     MODALS FOR PROGRAM, SLOT, COURSE
+     ======================================================================== */
+  function openProgModal(editId) {
+    const st = StepCore.getStepState();
+    const modal = document.getElementById('step-prog-modal');
+    if (editId) {
+      const p = st.programs.find((x) => x.id === editId);
+      if (!p) return;
+      document.getElementById('step-prog-modal-title').textContent = '✏️ Sửa Chương Trình Học';
+      document.getElementById('hid-prog-id').value = p.id;
+      document.getElementById('inp-prog-name').value = p.name;
+      document.getElementById('inp-prog-parent').value = p.parent || '';
+      document.getElementById('inp-prog-color').value = p.color || '#002D62';
+    } else {
+      document.getElementById('step-prog-modal-title').textContent = '➕ Thêm Chương Trình Học';
+      document.getElementById('hid-prog-id').value = '';
+      document.getElementById('inp-prog-name').value = '';
+      document.getElementById('inp-prog-parent').value = 'Effortless English';
+      document.getElementById('inp-prog-color').value = StepCore.suggestNextProgramColor(st);
+    }
+    modal.classList.add('open');
+  }
+
+  function openSlotModal(editId) {
+    const st = StepCore.getStepState();
+    const modal = document.getElementById('step-slot-modal');
+    const sel = document.getElementById('sel-slot-prog');
+    sel.innerHTML = st.programs.map((p) => `<option value="${p.id}">${escapeHTML(p.name)} (${escapeHTML(p.parent)})</option>`).join('');
+
+    if (editId) {
+      const s = st.slots.find((x) => x.id === editId);
+      if (!s) return;
+      document.getElementById('step-slot-modal-title').textContent = '✏️ Sửa Slot Hàng Ngày';
+      document.getElementById('hid-slot-id').value = s.id;
+      document.getElementById('inp-slot-name').value = s.name;
+      document.getElementById('inp-slot-time').value = s.time || '';
+      sel.value = s.programId || st.programs[0].id;
+    } else {
+      document.getElementById('step-slot-modal-title').textContent = '➕ Thêm Slot Hàng Ngày';
+      document.getElementById('hid-slot-id').value = '';
+      document.getElementById('inp-slot-name').value = `Slot ${st.slots.length + 1}`;
+      document.getElementById('inp-slot-time').value = '';
+    }
+    modal.classList.add('open');
+  }
+
+  function openCourseModal(editId) {
+    const st = StepCore.getStepState();
+    const modal = document.getElementById('step-course-modal');
+    const selPhase = document.getElementById('sel-course-phase');
+    selPhase.innerHTML = st.phases.map((ph) => `<option value="${ph.id}">${escapeHTML(ph.code)} - ${escapeHTML(ph.title)}</option>`).join('');
+
+    if (editId) {
+      const c = st.courses.find((x) => x.id === editId);
+      if (!c) return;
+      document.getElementById('step-course-modal-title').textContent = '✏️ Sửa Bộ Giáo Trình';
+      document.getElementById('hid-course-id').value = c.id;
+      document.getElementById('inp-course-name').value = c.name;
+      document.getElementById('inp-course-parent').value = c.parent || '';
+      selPhase.value = c.phaseId;
+      document.getElementById('inp-course-est-rounds').value = c.estRounds;
+      document.getElementById('grp-course-init-lessons').style.display = 'none';
+    } else {
+      document.getElementById('step-course-modal-title').textContent = '➕ Thêm Bộ Giáo Trình Mới';
+      document.getElementById('hid-course-id').value = '';
+      document.getElementById('inp-course-name').value = '';
+      document.getElementById('inp-course-parent').value = 'Effortless English';
+      document.getElementById('inp-course-est-rounds').value = '5';
+      document.getElementById('inp-course-lesson-count').value = '10';
+      document.getElementById('grp-course-init-lessons').style.display = 'block';
+    }
+    modal.classList.add('open');
+  }
+
+  function renderExtraTabs() {
+    const st = StepCore.getStepState();
+    const stats = StepCore.computeGlobalStats(st);
+    renderPhases(st, stats);
+    renderHierarchySummary(st, stats);
+    renderCourses(st, stats);
+    renderTimelineAndHeatmap(st, stats);
+    renderSettingsTab(st);
+  }
+
+  function initStepExtra() {
+    initTabs();
+
+    const inpStart = document.getElementById('inp-set-start-date');
+    if (inpStart) inpStart.addEventListener('input', () => EP_Core.formatVNDateInputMask(inpStart));
+
+    document.getElementById('btn-save-step-params').onclick = () => {
+      const st = StepCore.getStepState();
+      const parsedStart = EP_Core.parseVNDateToISO(document.getElementById('inp-set-start-date').value);
+      if (!parsedStart) {
+        EP_Core.showToast('Ngày bắt đầu phải đúng định dạng DD/MM/YYYY.');
+        return;
+      }
+      st.startDate = parsedStart;
+      st.slotMinutes = Math.max(5, Number(document.getElementById('inp-set-slot-min').value || 30));
+      st.netMinutesPerBlock = Math.max(5, Number(document.getElementById('inp-set-net-min').value || 25));
+      st.weeklyTargetHours = Math.max(1, Number(document.getElementById('inp-set-weekly-target').value || 15));
+      st.lowEnergyPercent = Math.max(20, Math.min(90, Number(document.getElementById('inp-set-low-pct').value || 60)));
+      st.fixedRestDay = Number(document.getElementById('sel-set-rest-day').value);
+
+      StepCore.commitStepState(st, 'Cập nhật tham số Step Tracker');
+      EP_Core.showToast('💾 Đã lưu cấu hình chung & ngày nghỉ cố định!');
+    };
+
+    // Program Modal
+    document.getElementById('btn-open-prog-modal').onclick = () => openProgModal(null);
+    document.getElementById('btn-close-prog-modal').onclick = () => document.getElementById('step-prog-modal').classList.remove('open');
+    document.getElementById('btn-cancel-prog-modal').onclick = () => document.getElementById('step-prog-modal').classList.remove('open');
+    document.getElementById('btn-suggest-prog-color').onclick = () => {
+      const st = StepCore.getStepState();
+      const randHex = '#' + Math.floor(Math.random() * 0x888888 + 0x112233).toString(16).padStart(6, '0');
+      document.getElementById('inp-prog-color').value = randHex || StepCore.suggestNextProgramColor(st);
+    };
+    document.getElementById('btn-save-prog-modal').onclick = () => {
+      const name = document.getElementById('inp-prog-name').value.trim();
+      if (!name) return;
+      const parent = document.getElementById('inp-prog-parent').value.trim() || 'General';
+      const color = document.getElementById('inp-prog-color').value || '#002D62';
+      const editId = document.getElementById('hid-prog-id').value;
+      const st = StepCore.getStepState();
+
+      if (editId) {
+        const p = st.programs.find((x) => x.id === editId);
+        if (p) { p.name = name; p.parent = parent; p.color = color; }
+        StepCore.commitStepState(st, `Sửa chương trình "${name}"`);
+      } else {
+        st.programs.push({ id: 'prog_' + Date.now(), name, parent, color });
+        StepCore.commitStepState(st, `Thêm chương trình "${name}"`);
+      }
+      document.getElementById('step-prog-modal').classList.remove('open');
+    };
+
+    // Slot Modal
+    document.getElementById('btn-open-slot-modal').onclick = () => openSlotModal(null);
+    document.getElementById('btn-close-slot-modal').onclick = () => document.getElementById('step-slot-modal').classList.remove('open');
+    document.getElementById('btn-cancel-slot-modal').onclick = () => document.getElementById('step-slot-modal').classList.remove('open');
+    document.getElementById('btn-save-slot-modal').onclick = () => {
+      const name = document.getElementById('inp-slot-name').value.trim();
+      if (!name) return;
+      const time = document.getElementById('inp-slot-time').value.trim();
+      const programId = document.getElementById('sel-slot-prog').value;
+      const editId = document.getElementById('hid-slot-id').value;
+      const st = StepCore.getStepState();
+
+      if (editId) {
+        const s = st.slots.find((x) => x.id === editId);
+        if (s) { s.name = name; s.time = time; s.programId = programId; }
+        StepCore.commitStepState(st, `Sửa ${name}`);
+      } else {
+        st.slots.push({ id: 'slot_' + Date.now(), name, time, programId });
+        StepCore.commitStepState(st, `Thêm ${name}`);
+      }
+      document.getElementById('step-slot-modal').classList.remove('open');
+    };
+
+    // Course Modal
+    document.getElementById('btn-open-course-modal').onclick = () => openCourseModal(null);
+    document.getElementById('btn-close-course-modal').onclick = () => document.getElementById('step-course-modal').classList.remove('open');
+    document.getElementById('btn-cancel-course-modal').onclick = () => document.getElementById('step-course-modal').classList.remove('open');
+    document.getElementById('btn-save-course-modal').onclick = () => {
+      const name = document.getElementById('inp-course-name').value.trim();
+      if (!name) return;
+      const parent = document.getElementById('inp-course-parent').value.trim() || 'General';
+      const phaseId = document.getElementById('sel-course-phase').value;
+      const estRounds = Math.max(1, Number(document.getElementById('inp-course-est-rounds').value || 5));
+      const editId = document.getElementById('hid-course-id').value;
+      const st = StepCore.getStepState();
+
+      if (editId) {
+        const c = st.courses.find((x) => x.id === editId);
+        if (c) { c.name = name; c.parent = parent; c.phaseId = phaseId; c.estRounds = estRounds; }
+        StepCore.commitStepState(curStateWith(st), `Sửa bộ "${name}"`);
+      } else {
+        const count = Math.max(0, Math.min(200, Number(document.getElementById('inp-course-lesson-count').value || 0)));
+        const lessons = [];
+        for (let i = 1; i <= count; i++) {
+          lessons.push({ id: `ls_${Date.now()}_${i}`, title: `Lesson ${String(i).padStart(2, '0')}`, rounds: 0 });
+        }
+        st.courses.push({
+          id: 'crs_' + Date.now(),
+          name,
+          parent,
+          phaseId,
+          estRounds,
+          archived: false,
+          lessons
+        });
+        StepCore.commitStepState(st, `Thêm bộ "${name}"`);
+      }
+      document.getElementById('step-course-modal').classList.remove('open');
+    };
+
+    function curStateWith(x) { return x; }
+
+    document.getElementById('chk-show-archived-courses').onchange = renderExtraTabs;
+
+    document.getElementById('btn-add-phase').onclick = () => {
+      const st = StepCore.getStepState();
+      const nextNum = st.phases.length + 1;
+      const title = prompt(`Tên Giai đoạn GD${nextNum}:`, `Giai đoạn ${nextNum}`);
+      if (!title || !title.trim()) return;
+      const lastTarget = st.phases.length ? Number(st.phases[st.phases.length - 1].targetHours || 200) : 0;
+      st.phases.push({
+        id: 'gd_' + Date.now(),
+        code: `GD${nextNum}`,
+        title: title.trim(),
+        targetHours: lastTarget + 200,
+        note: ''
+      });
+      StepCore.commitStepState(st, `Thêm giai đoạn GD${nextNum}`);
+    };
+
+    document.getElementById('btn-add-exam').onclick = () => {
+      const milestone = Number(prompt('Mốc giờ thi đánh giá (ví dụ: 200, 400, 600):', '200') || 200);
+      const score = prompt('Kết quả / Điểm số đạt được (ví dụ: TOEIC 550 / Nghe hiểu 85%):', '');
+      if (!score || !score.trim()) return;
+      const note = prompt('Nhận xét / Bài học rút ra:', '') || '';
+      const st = StepCore.getStepState();
+      st.exams.push({
+        milestone,
+        date: EP_Core.todayISO(),
+        score: score.trim(),
+        note: note.trim()
+      });
+      StepCore.commitStepState(st, `Ghi điểm thi mốc ${milestone}h`);
+    };
+
+    // Undo & Reset buttons on Header
+    document.getElementById('btn-step-undo').onclick = () => {
+      const label = StepCore.undoStep();
+      if (label) EP_Core.showToast(`↩️ Đã hoàn tác: ${label}`);
+    };
+
+    document.getElementById('btn-step-reset').onclick = () => {
+      EP_Core.confirmAction(
+        '⚠️ Xác Nhận Làm Trắng Dữ Liệu Step Tracker',
+        'Toàn bộ lịch học tuần, giáo trình và điểm thi sẽ về mặc định trống. Bạn vẫn có thể bấm Hoàn tác ngay sau đó nếu đổi ý.',
+        () => {
+          StepCore.commitStepState(StepCore.createDefaultStepState(), 'Làm trắng dữ liệu Step Tracker');
+          EP_Core.showToast('🗑️ Đã làm trắng dữ liệu Step Tracker.');
+        },
+        true
+      );
+    };
+
+    window.addEventListener('ep-step-updated', renderExtraTabs);
+    window.addEventListener('ep-db-updated', renderExtraTabs);
+    renderExtraTabs();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initStepExtra);
+  } else {
+    initStepExtra();
+  }
 })();

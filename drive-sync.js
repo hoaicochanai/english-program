@@ -1,536 +1,719 @@
-/* =========================================================
-   drive-sync.js (V4.4.1) - NHẠC TRƯỞNG & CLOUD FOLDER SYNC
-   - Quản lý phiên bản tập trung (APP_VERSION)
-   - Tự động tiêm nút Trang chủ / Home & ẩn nút Đồng bộ thừa ở trang con
-   - Giữ nguyên nhãn thông báo trạng thái Drive trên mọi trang
-   - Gom toàn bộ sao lưu vào thư mục riêng English_Program_Sync
-   - Ưu tiên tệp dung lượng lớn nhất / mới nhất chống trùng lặp
-   - Export / Import trực tiếp trên Google Drive (ghi đè gọn gàng)
-   ========================================================= */
+/* ==========================================================================
+   ENGLISH PROGRAM V5 - UNIFIED CONDUCTOR, MASTER DB & GOOGLE DRIVE SYNC
+   - Single version V5 across Hub, Step, Review, Vocab
+   - Strict local ISO YYYY-MM-DD internal storage & DD/MM/YYYY UI display
+   - Dedicated Google Drive folder: English_Program_Sync
+   - Largest / newest file deduplication & Auto-Restore Prompt (1B)
+   - Safe Destructive Guard (2-step confirm + Audit Undo stack)
+   - Auto-Migration from V1.x & V4.x backups
+   ========================================================================== */
+
 (function () {
-  const APP_VERSION = '4.4';
+  'use strict';
+
+  const APP_VERSION = '5';
+  const MASTER_KEY = 'ep_master_db_v50';
+  const LEGACY_MASTER_KEY = 'ep_master_db_v40';
   const CLIENT_ID = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk.apps.googleusercontent.com';
-  const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
-  const FOLDER_NAME = 'English_Program_Sync';
-  const MASTER_FILE = 'English_Program_Master_DB.json';
-  const DB_KEY = 'ep_master_db_v40';
-  const AUTH_KEY = 'ep_gdrive_auth_v40';
+  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const DRIVE_FOLDER_NAME = 'English_Program_Sync';
+  const MASTER_FILE_NAME = 'English_Program_Master_DB.json';
 
-  const MODULE_BACKUPS = {
-    hub: MASTER_FILE,
-    step: 'Backup_Step_Tracker.json',
-    review: 'Backup_Review_Tracker.json',
-    vocab: 'Backup_Vocab_Tracker.json'
-  };
+  const TOKEN_KEY = 'ep_gdrive_token_v5';
+  const EXPIRY_KEY = 'ep_gdrive_expiry_v5';
+  const EMAIL_KEY = 'ep_gdrive_email_v5';
+  const LANG_KEY = 'ep_ui_lang_v5';
 
-  let tokenClient = null;
-  let accessToken = null;
-  let folderId = null;
-  let masterFileId = null;
-  let syncTimer = null;
-  const registeredModules = {};
-
-  function getLang() {
-    return localStorage.getItem('english_step_tracker_lang') ||
-           localStorage.getItem('english_review_tracker_lang') ||
-           localStorage.getItem('english_vocab_tracker_lang') || 'vi';
+  /* ========================================================================
+     1. TIMEZONE-SAFE LOCAL DATE ENGINE (YYYY-MM-DD <-> DD/MM/YYYY)
+     ======================================================================== */
+  function pad2(n) {
+    return String(n).padStart(2, '0');
   }
 
-  function formatDateVN(isoStr) {
-    if (!isoStr) {
-      const d = new Date();
-      return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-    }
-    const clean = isoStr.slice(0, 10);
-    if (clean.includes('-')) {
-      const [y, m, d] = clean.split('-');
-      return `${d}/${m}/${y}`;
-    }
+  function toLocalISO(d) {
+    const dt = d instanceof Date ? d : new Date();
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  }
+
+  function todayISO() {
+    return toLocalISO(new Date());
+  }
+
+  function parseLocalISO(isoStr) {
+    if (!isoStr || typeof isoStr !== 'string') return null;
+    const m = isoStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return dt;
+  }
+
+  function formatVNDate(isoStr) {
+    if (!isoStr) return '--/--/----';
+    const clean = String(isoStr).trim().slice(0, 10);
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    const vn = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (vn) return `${pad2(vn[1])}/${pad2(vn[2])}/${vn[3]}`;
     return clean;
   }
 
-  function getMasterDB() {
-    try {
-      const raw = localStorage.getItem(DB_KEY);
-      if (raw) {
+  function parseVNDateToISO(vnStr) {
+    if (!vnStr || typeof vnStr !== 'string') return null;
+    const s = vnStr.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      return parseLocalISO(s) ? s : null;
+    }
+    const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (!m) return null;
+    const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return `${y}-${pad2(mo)}-${pad2(d)}`;
+  }
+
+  function addDaysISO(isoStr, days) {
+    const dt = parseLocalISO(isoStr) || new Date();
+    dt.setDate(dt.getDate() + Number(days || 0));
+    return toLocalISO(dt);
+  }
+
+  function diffDaysISO(startISO, endISO) {
+    const a = parseLocalISO(startISO);
+    const b = parseLocalISO(endISO);
+    if (!a || !b) return 0;
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+  }
+
+  function formatVNDateInputMask(el) {
+    if (!el) return;
+    let v = el.value.replace(/[^\d]/g, '').slice(0, 8);
+    if (v.length >= 5) v = `${v.slice(0, 2)}/${v.slice(2, 4)}/${v.slice(4)}`;
+    else if (v.length >= 3) v = `${v.slice(0, 2)}/${v.slice(2)}`;
+    el.value = v;
+  }
+
+  /* ========================================================================
+     2. DEFAULT MASTER DB & AUTO-MIGRATION (V1.x / V4.x -> V5)
+     ======================================================================== */
+  function createEmptyMasterDB() {
+    return {
+      version: APP_VERSION,
+      lastUpdated: Date.now(),
+      step: null,
+      review: null,
+      vocab: null
+    };
+  }
+
+  function migrateOldDataIfNeeded() {
+    let raw = localStorage.getItem(MASTER_KEY);
+    if (raw) {
+      try {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          parsed.step = parsed.step || {};
-          parsed.review = parsed.review || {};
-          parsed.vocab = parsed.vocab || {};
+          parsed.version = APP_VERSION;
           return parsed;
         }
+      } catch (e) {}
+    }
+
+    const db = createEmptyMasterDB();
+    let migrated = false;
+
+    // 1. Try V4 Master DB
+    const rawV4 = localStorage.getItem(LEGACY_MASTER_KEY);
+    if (rawV4) {
+      try {
+        const v4 = JSON.parse(rawV4);
+        if (v4 && typeof v4 === 'object') {
+          if (v4.step) db.step = v4.step;
+          if (v4.review) db.review = v4.review;
+          if (v4.vocab) db.vocab = v4.vocab;
+          db.lastUpdated = v4.lastUpdated || Date.now();
+          migrated = true;
+        }
+      } catch (e) {}
+    }
+
+    // 2. Try Legacy V1 standalone keys if still empty
+    if (!db.step) {
+      const sOld = localStorage.getItem('english_step_tracker_v2') || localStorage.getItem('english_step_tracker_v1');
+      if (sOld) {
+        try { db.step = JSON.parse(sOld); migrated = true; } catch (e) {}
       }
-    } catch (e) {}
-    return { lastUpdated: 0, step: {}, review: {}, vocab: {} };
+    }
+    if (!db.review) {
+      const rOld = localStorage.getItem('sunday_review_tracker_v1');
+      if (rOld) {
+        try { db.review = JSON.parse(rOld); migrated = true; } catch (e) {}
+      }
+    }
+    if (!db.vocab) {
+      const vOld = localStorage.getItem('vocab_95_5_tracker_v1') || localStorage.getItem('ep_vocab_v1');
+      if (vOld) {
+        try { db.vocab = JSON.parse(vOld); migrated = true; } catch (e) {}
+      }
+    }
+
+    if (migrated) {
+      db.version = APP_VERSION;
+      localStorage.setItem(MASTER_KEY, JSON.stringify(db));
+    }
+    return db;
   }
 
-  function setMasterDB(db, skipCloud) {
+  function getMasterDB() {
+    return migrateOldDataIfNeeded();
+  }
+
+  function saveMasterDB(db, skipDrivePush) {
+    if (!db || typeof db !== 'object') return;
+    db.version = APP_VERSION;
     db.lastUpdated = Date.now();
-    try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) {}
-    if (!skipCloud && accessToken) {
-      clearTimeout(syncTimer);
-      syncTimer = setTimeout(() => { syncMasterNow(true); }, 1200);
+    localStorage.setItem(MASTER_KEY, JSON.stringify(db));
+    window.dispatchEvent(new CustomEvent('ep-db-updated', { detail: db }));
+    if (!skipDrivePush && getValidToken()) {
+      scheduleBackgroundDriveSync();
     }
   }
 
-  function getModuleData(modName) {
-    const db = getMasterDB();
-    const mod = registeredModules[modName];
-    let cur = db[modName];
-    if (!cur || Object.keys(cur).length === 0) {
-      if (mod && typeof mod.migrateOldData === 'function') {
-        const migrated = mod.migrateOldData();
-        if (migrated) {
-          db[modName] = migrated;
-          setMasterDB(db, true);
-          return migrated;
+  function hasAnyLocalData(db) {
+    if (!db) return false;
+    const hasStep = db.step && ((db.step.logs && Object.keys(db.step.logs).length > 0) || (db.step.programs && db.step.programs.length > 0));
+    const hasRev = db.review && ((db.review.items && db.review.items.length > 0) || (db.review.decks && db.review.decks.length > 0));
+    const hasVoc = db.vocab && ((db.vocab.knownWords && db.vocab.knownWords.length > 0) || (db.vocab.coreWords && db.vocab.coreWords.length > 0));
+    return Boolean(hasStep || hasRev || hasVoc);
+  }
+
+  /* ========================================================================
+     3. UI HELPERS: TOAST & SAFE DESTRUCTIVE GUARD MODAL
+     ======================================================================== */
+  function showToast(msg, duration) {
+    let box = document.getElementById('ep-toast-container');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'ep-toast-container';
+      box.className = 'toast-container';
+      document.body.appendChild(box);
+    }
+    const item = document.createElement('div');
+    item.className = 'toast-msg';
+    item.textContent = msg;
+    box.appendChild(item);
+    setTimeout(() => {
+      item.style.opacity = '0';
+      item.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => item.remove(), 260);
+    }, duration || 3200);
+  }
+
+  function confirmAction(title, message, onConfirm, isDestructive) {
+    let modal = document.getElementById('ep-global-confirm-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'ep-global-confirm-modal';
+      modal.className = 'modal-backdrop';
+      modal.innerHTML = `
+        <div class="modal-box" style="max-width:460px;">
+          <div class="modal-header">
+            <h3 class="modal-title" id="ep-confirm-title"></h3>
+            <button type="button" class="btn btn-subtle btn-xs" id="ep-confirm-close">✖</button>
+          </div>
+          <div id="ep-confirm-body" style="font-size:0.94rem;line-height:1.55;color:#1A1A1A;"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-subtle" id="ep-confirm-cancel"></button>
+            <button type="button" class="btn" id="ep-confirm-ok"></button>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+    }
+
+    const lang = getLang();
+    document.getElementById('ep-confirm-title').textContent = title || (lang === 'en' ? 'Confirm Action' : 'Xác nhận thao tác');
+    document.getElementById('ep-confirm-body').innerHTML = message;
+    const cancelBtn = document.getElementById('ep-confirm-cancel');
+    const okBtn = document.getElementById('ep-confirm-ok');
+    const closeBtn = document.getElementById('ep-confirm-close');
+
+    cancelBtn.textContent = lang === 'en' ? 'Cancel' : 'Hủy bỏ';
+    okBtn.textContent = lang === 'en' ? 'Confirm' : 'Đồng ý xác nhận';
+    okBtn.className = isDestructive ? 'btn btn-danger' : 'btn';
+
+    const closeModal = () => modal.classList.remove('open');
+    cancelBtn.onclick = closeModal;
+    closeBtn.onclick = closeModal;
+    okBtn.onclick = () => {
+      closeModal();
+      if (typeof onConfirm === 'function') onConfirm();
+    };
+    modal.classList.add('open');
+  }
+
+  /* ========================================================================
+     4. LANGUAGE TOGGLE (VI / EN)
+     ======================================================================== */
+  function getLang() {
+    return localStorage.getItem(LANG_KEY) || 'vi';
+  }
+
+  function setLang(lang) {
+    const next = lang === 'en' ? 'en' : 'vi';
+    localStorage.setItem(LANG_KEY, next);
+    updateInjectedHeaderControls();
+    window.dispatchEvent(new CustomEvent('ep-lang-changed', { detail: next }));
+  }
+
+  function toggleLang() {
+    setLang(getLang() === 'vi' ? 'en' : 'vi');
+  }
+
+  /* ========================================================================
+     5. GOOGLE DRIVE SYNC (DEDICATED FOLDER + LARGEST/NEWEST DEDUPLICATION)
+     ======================================================================== */
+  let tokenClient = null;
+  let gisLoaded = false;
+  let syncTimer = null;
+  let cachedFolderId = null;
+
+  function getValidToken() {
+    const tok = localStorage.getItem(TOKEN_KEY);
+    const exp = Number(localStorage.getItem(EXPIRY_KEY) || 0);
+    if (tok && Date.now() < exp - 60000) return tok;
+    return null;
+  }
+
+  function setDrivePill(status, text) {
+    const pill = document.getElementById('drive-status-pill');
+    if (!pill) return;
+    pill.className = 'drive-status-pill' + (status ? ' ' + status : '');
+    pill.textContent = text;
+  }
+
+  function loadGisScript() {
+    return new Promise((resolve) => {
+      if (gisLoaded || (window.google && window.google.accounts && window.google.accounts.oauth2)) {
+        gisLoaded = true;
+        return resolve(true);
+      }
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.defer = true;
+      s.onload = () => { gisLoaded = true; resolve(true); };
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+  }
+
+  async function initTokenClient(callback) {
+    const ok = await loadGisScript();
+    if (!ok || !window.google || !window.google.accounts) return false;
+    tokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: DRIVE_SCOPE,
+      callback: (resp) => {
+        if (resp && resp.access_token) {
+          const expiresIn = Number(resp.expires_in || 3599) * 1000;
+          localStorage.setItem(TOKEN_KEY, resp.access_token);
+          localStorage.setItem(EXPIRY_KEY, String(Date.now() + expiresIn));
+          fetchUserEmail(resp.access_token);
+          if (typeof callback === 'function') callback(resp.access_token);
         }
       }
-      return mod && typeof mod.getDefaultData === 'function' ? mod.getDefaultData() : {};
-    }
-    return cur;
-  }
-
-  function saveModuleData(modName, data) {
-    const db = getMasterDB();
-    db[modName] = data;
-    setMasterDB(db, false);
-  }
-
-  function registerModule(modName, handlers) {
-    registeredModules[modName] = handlers;
-    const data = getModuleData(modName);
-    if (handlers && typeof handlers.render === 'function') {
-      handlers.render(data);
-    }
-  }
-
-  function setSyncPill(text, isOk) {
-    const el = document.getElementById('driveSyncStatus');
-    if (!el) return;
-    el.textContent = text;
-    el.style.background = isOk ? '#16a34a' : 'rgba(255,255,255,0.18)';
-    el.style.color = '#FFFFFF';
-  }
-
-  function setupSubpageHeader() {
-    const mod = document.body.getAttribute('data-module');
-    if (!mod || mod === 'hub') return;
-    const actions = document.querySelector('.header-actions');
-    if (!actions) return;
-
-    Array.from(actions.querySelectorAll('button')).forEach(btn => {
-      const oc = btn.getAttribute('onclick') || '';
-      const i18n = btn.getAttribute('data-i18n') || '';
-      if (oc.includes('DriveSync.connect') || i18n === 'btn_drive') {
-        btn.style.display = 'none';
-      }
     });
-
-    if (!document.getElementById('btnGlobalHome')) {
-      const btn = document.createElement('button');
-      btn.id = 'btnGlobalHome';
-      btn.className = 'btn-header btn-sm';
-      const updateHomeText = () => {
-        btn.textContent = getLang() === 'en' ? '🏠 Home' : '🏠 Trang chủ';
-      };
-      updateHomeText();
-      btn.onclick = () => { window.location.href = `index.html?v=${APP_VERSION}`; };
-      actions.insertBefore(btn, actions.firstChild);
-      const langBtn = document.getElementById('btnLangToggle');
-      if (langBtn) {
-        langBtn.addEventListener('click', () => setTimeout(updateHomeText, 30));
-      }
-    }
-  }
-
-  function getSavedAuth() {
-    try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch (e) { return null; }
-  }
-
-  function saveAuth(token, expiresIn, email) {
-    const prev = getSavedAuth() || {};
-    const payload = {
-      access_token: token,
-      expires_at: Date.now() + (Number(expiresIn || 3500) * 1000) - 60000,
-      email: email || prev.email || ''
-    };
-    try { localStorage.setItem(AUTH_KEY, JSON.stringify(payload)); } catch (e) {}
+    return true;
   }
 
   async function fetchUserEmail(token) {
     try {
-      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${token}` }
+      const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+        headers: { Authorization: 'Bearer ' + token }
       });
       if (res.ok) {
-        const info = await res.json();
-        return info.email || '';
+        const data = await res.json();
+        if (data && data.user && data.user.emailAddress) {
+          localStorage.setItem(EMAIL_KEY, data.user.emailAddress);
+          updateStatusBadgeConnected();
+        }
       }
     } catch (e) {}
-    return '';
   }
 
-  function pickBestFile(files) {
-    if (!Array.isArray(files) || files.length === 0) return null;
-    return files.slice().sort((a, b) => {
-      const szA = Number(a.size || 0);
-      const szB = Number(b.size || 0);
-      if (szB !== szA) return szB - szA;
-      return (b.modifiedTime || '').localeCompare(a.modifiedTime || '');
-    })[0];
+  function updateStatusBadgeConnected() {
+    const lang = getLang();
+    const email = localStorage.getItem(EMAIL_KEY) || '';
+    const label = lang === 'en'
+      ? `☁️ Drive: Synced${email ? ' (' + email + ')' : ''}`
+      : `☁️ Drive: Đã đồng bộ${email ? ' (' + email + ')' : ''}`;
+    setDrivePill('connected', label);
   }
 
-  async function driveFetch(url, opts = {}) {
-    if (!accessToken) throw new Error('NO_TOKEN');
-    const headers = Object.assign({ Authorization: `Bearer ${accessToken}` }, opts.headers || {});
-    const res = await fetch(url, Object.assign({}, opts, { headers }));
+  async function driveFetch(url, options, token) {
+    const tk = token || getValidToken();
+    if (!tk) throw new Error('NO_TOKEN');
+    const headers = Object.assign({}, options && options.headers ? options.headers : {}, {
+      Authorization: 'Bearer ' + tk
+    });
+    const res = await fetch(url, Object.assign({}, options, { headers }));
     if (res.status === 401) {
-      accessToken = null;
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(EXPIRY_KEY);
       throw new Error('TOKEN_EXPIRED');
     }
     return res;
   }
 
-  async function ensureSyncFolder() {
-    if (folderId) return folderId;
-    const q = encodeURIComponent(`name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime)&orderBy=createdTime asc`);
+  async function ensureSyncFolder(token) {
+    if (cachedFolderId) return cachedFolderId;
+    const q = encodeURIComponent(`name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    const res = await driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc`,
+      {},
+      token
+    );
     const data = await res.json();
     if (data.files && data.files.length > 0) {
-      folderId = data.files[0].id;
-      return folderId;
+      cachedFolderId = data.files[0].id;
+      return cachedFolderId;
     }
-    const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: FOLDER_NAME,
-        mimeType: 'application/vnd.google-apps.folder'
-      })
-    });
-    const created = await createRes.json();
-    folderId = created.id;
-    return folderId;
+    const createRes = await driveFetch(
+      'https://www.googleapis.com/drive/v3/files',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: DRIVE_FOLDER_NAME,
+          mimeType: 'application/vnd.google-apps.folder'
+        })
+      },
+      token
+    );
+    const folder = await createRes.json();
+    cachedFolderId = folder.id;
+    return cachedFolderId;
   }
 
-  async function findFileInDrive(fileName, targetFolderId) {
+  async function findBestDriveFile(fileName, folderId, token) {
+    // Search both inside folder and root so legacy root files are discovered and moved cleanly
     const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
-    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,size,modifiedTime,parents)`);
+    const res = await driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,size,modifiedTime,parents)`,
+      {},
+      token
+    );
     const data = await res.json();
     const files = data.files || [];
     if (!files.length) return null;
 
-    const inFolder = files.filter(f => Array.isArray(f.parents) && f.parents.includes(targetFolderId));
-    const best = pickBestFile(inFolder.length ? inFolder : files);
+    // Sort by largest size first, then newest modifiedTime
+    files.sort((a, b) => {
+      const sa = Number(a.size || 0);
+      const sb = Number(b.size || 0);
+      if (sb !== sa) return sb - sa;
+      return new Date(b.modifiedTime || 0).getTime() - new Date(a.modifiedTime || 0).getTime();
+    });
 
-    if (best && targetFolderId && (!Array.isArray(best.parents) || !best.parents.includes(targetFolderId))) {
-      const prevParents = (best.parents || []).join(',');
-      await driveFetch(`https://www.googleapis.com/drive/v3/files/${best.id}?addParents=${targetFolderId}&removeParents=${prevParents}`, {
-        method: 'PATCH'
-      });
+    const best = files[0];
+    if (folderId && (!best.parents || !best.parents.includes(folderId))) {
+      try {
+        const prevParents = (best.parents || []).join(',');
+        await driveFetch(
+          `https://www.googleapis.com/drive/v3/files/${best.id}?addParents=${folderId}${prevParents ? '&removeParents=' + prevParents : ''}`,
+          { method: 'PATCH' },
+          token
+        );
+      } catch (e) {}
     }
     return best;
   }
 
-  async function upsertJsonFile(fileName, jsonObj) {
-    const fid = await ensureSyncFolder();
-    const existing = await findFileInDrive(fileName, fid);
+  async function uploadOrOverwriteDriveFile(fileName, jsonObj, token) {
+    const tk = token || getValidToken();
+    if (!tk) return false;
+    const folderId = await ensureSyncFolder(tk);
+    const existing = await findBestDriveFile(fileName, folderId, tk);
     const content = JSON.stringify(jsonObj, null, 2);
 
-    if (existing) {
-      await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=media`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: content
-      });
-      return existing.id;
-    } else {
-      const boundary = 'ep_sync_boundary_' + Date.now();
-      const metadata = JSON.stringify({
-        name: fileName,
-        mimeType: 'application/json',
-        parents: [fid]
-      });
-      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
-      const res = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-        method: 'POST',
+    const boundary = 'ep_v5_boundary_' + Date.now();
+    const metadata = existing
+      ? { name: fileName, mimeType: 'application/json' }
+      : { name: fileName, mimeType: 'application/json', parents: [folderId] };
+
+    const body =
+      `--${boundary}\r\n` +
+      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Type: application/json\r\n\r\n` +
+      `${content}\r\n` +
+      `--${boundary}--`;
+
+    const url = existing
+      ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+
+    const res = await driveFetch(
+      url,
+      {
+        method: existing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
         body
-      });
-      const created = await res.json();
-      return created.id;
-    }
+      },
+      tk
+    );
+    return res.ok;
   }
 
-  async function downloadJsonFile(fileName) {
-    const fid = await ensureSyncFolder();
-    const existing = await findFileInDrive(fileName, fid);
-    if (!existing) return null;
-    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`);
+  async function downloadDriveFileContent(fileId, token) {
+    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {}, token);
     if (!res.ok) return null;
     return await res.json();
   }
 
-  async function syncMasterNow(silent) {
-    if (!accessToken) {
-      if (!silent) connect();
-      return;
-    }
-    const auth = getSavedAuth() || {};
-    const emailTag = auth.email ? ` (${auth.email})` : '';
-    try {
-      if (!silent) setSyncPill('☁️ Đang đồng bộ...', true);
-      const fid = await ensureSyncFolder();
-      const remoteMeta = await findFileInDrive(MASTER_FILE, fid);
-      const localDB = getMasterDB();
+  async function listBackupFilesInFolder(token) {
+    const tk = token || getValidToken();
+    if (!tk) return [];
+    const folderId = await ensureSyncFolder(tk);
+    const q = encodeURIComponent(`'${folderId}' in parents and mimeType='application/json' and trashed=false`);
+    const res = await driveFetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,size,modifiedTime)&orderBy=modifiedTime desc`,
+      {},
+      tk
+    );
+    const data = await res.json();
+    return data.files || [];
+  }
 
-      if (remoteMeta) {
-        masterFileId = remoteMeta.id;
-        const remoteRes = await driveFetch(`https://www.googleapis.com/drive/v3/files/${masterFileId}?alt=media`);
-        const remoteDB = await remoteRes.json();
-        const rTime = Number(remoteDB && remoteDB.lastUpdated || 0);
-        const lTime = Number(localDB.lastUpdated || 0);
+  async function syncWithDrive(manualTrigger) {
+    const lang = getLang();
+    let tk = getValidToken();
 
-        if (rTime > lTime) {
-          localStorage.setItem(DB_KEY, JSON.stringify(remoteDB));
-          Object.keys(registeredModules).forEach(m => {
-            if (registeredModules[m] && typeof registeredModules[m].render === 'function') {
-              registeredModules[m].render(getModuleData(m));
-            }
+    if (!tk) {
+      if (!manualTrigger) {
+        const savedEmail = localStorage.getItem(EMAIL_KEY);
+        if (savedEmail) {
+          const ok = await initTokenClient(async (newTk) => {
+            await performTwoWaySync(newTk, false);
           });
-        } else {
-          await upsertJsonFile(MASTER_FILE, localDB);
+          if (ok && tokenClient) {
+            try { tokenClient.requestAccessToken({ prompt: '', login_hint: savedEmail }); } catch (e) {}
+          }
         }
-      } else {
-        masterFileId = await upsertJsonFile(MASTER_FILE, localDB);
-      }
-      setSyncPill(`☁️ Drive: Đã đồng bộ${emailTag}`, true);
-    } catch (err) {
-      if (err.message === 'TOKEN_EXPIRED') {
-        requestToken(true);
-      } else {
-        setSyncPill('☁️ Drive: Lỗi kết nối', false);
-      }
-    }
-  }
-
-  async function exportToDrive(modName, payloadObj, fallbackDownloadFn) {
-    const vi = getLang() === 'vi';
-    const fileName = MODULE_BACKUPS[modName] || MASTER_FILE;
-    if (!accessToken) {
-      const goDrive = confirm(vi
-        ? 'Bạn chưa kết nối Google Drive.\n• Bấm [OK] để kết nối Drive và lưu trực tiếp lên thư mục English_Program_Sync.\n• Bấm [Cancel] để tải tệp .json về máy tính.'
-        : 'Google Drive not connected.\n• Click [OK] to connect Drive & save to English_Program_Sync folder.\n• Click [Cancel] to download .json locally.');
-      if (goDrive) {
-        connect(() => exportToDrive(modName, payloadObj, fallbackDownloadFn));
-      } else if (typeof fallbackDownloadFn === 'function') {
-        fallbackDownloadFn();
-      }
-      return;
-    }
-    try {
-      setSyncPill('☁️ Đang lưu Backup lên Drive...', true);
-      await upsertJsonFile(fileName, payloadObj);
-      await syncMasterNow(true);
-      alert(vi
-        ? `✅ Đã xuất & ghi đè gọn gàng lên Google Drive!\n📁 Thư mục: ${FOLDER_NAME}/${fileName}`
-        : `✅ Exported & overwritten cleanly on Google Drive!\n📁 Folder: ${FOLDER_NAME}/${fileName}`);
-    } catch (e) {
-      alert(vi ? '❌ Lỗi khi lưu lên Google Drive!' : '❌ Failed to save to Google Drive!');
-    }
-  }
-
-  async function importFromDrive(modName, onLoadedCallback, localFileInputId) {
-    const vi = getLang() === 'vi';
-    const useDrive = confirm(vi
-      ? `Chọn nguồn khôi phục dữ liệu:\n• Bấm [OK]: Khôi phục trực tiếp từ Google Drive (Thư mục ${FOLDER_NAME}).\n• Bấm [Cancel]: Chọn tệp .json từ máy tính.`
-      : `Choose restore source:\n• Click [OK]: Restore directly from Google Drive (${FOLDER_NAME} folder).\n• Click [Cancel]: Pick a .json file from computer.`);
-
-    if (!useDrive) {
-      const inp = document.getElementById(localFileInputId);
-      if (inp) inp.click();
-      return;
-    }
-
-    if (!accessToken) {
-      connect(() => importFromDrive(modName, onLoadedCallback, localFileInputId));
-      return;
-    }
-
-    try {
-      setSyncPill('☁️ Đang tải từ Drive...', true);
-      const fileName = MODULE_BACKUPS[modName] || MASTER_FILE;
-      let data = await downloadJsonFile(fileName);
-      if (!data && modName !== 'hub') {
-        const mdb = await downloadJsonFile(MASTER_FILE);
-        if (mdb && mdb[modName]) data = mdb[modName];
-      }
-      const auth = getSavedAuth() || {};
-      setSyncPill(`☁️ Drive: Đã đồng bộ${auth.email ? ' (' + auth.email + ')' : ''}`, true);
-
-      if (!data) {
-        alert(vi
-          ? `⚠️ Chưa tìm thấy bản sao lưu nào trong thư mục ${FOLDER_NAME} trên Google Drive!`
-          : `⚠️ No backup found in ${FOLDER_NAME} folder on Google Drive!`);
         return;
       }
-      if (typeof onLoadedCallback === 'function') onLoadedCallback(data);
-    } catch (e) {
-      alert(vi ? '❌ Lỗi khi đọc dữ liệu từ Google Drive!' : '❌ Error reading from Google Drive!');
+      const ok = await initTokenClient(async (newTk) => {
+        await performTwoWaySync(newTk, true);
+      });
+      if (!ok || !tokenClient) {
+        showToast(lang === 'en' ? 'Could not load Google Auth.' : 'Không thể tải thư viện xác thực Google.');
+        return;
+      }
+      const hint = localStorage.getItem(EMAIL_KEY);
+      tokenClient.requestAccessToken(hint ? { prompt: '', login_hint: hint } : { prompt: 'select_account' });
+      return;
+    }
+
+    await performTwoWaySync(tk, manualTrigger);
+  }
+
+  async function performTwoWaySync(token, manualTrigger) {
+    const lang = getLang();
+    setDrivePill('', lang === 'en' ? '☁️ Drive: Syncing...' : '☁️ Drive: Đang đồng bộ...');
+    try {
+      const folderId = await ensureSyncFolder(token);
+      const localDB = getMasterDB();
+      const remoteFile = await findBestDriveFile(MASTER_FILE_NAME, folderId, token);
+
+      if (!remoteFile) {
+        await uploadOrOverwriteDriveFile(MASTER_FILE_NAME, localDB, token);
+        updateStatusBadgeConnected();
+        if (manualTrigger) showToast(lang === 'en' ? 'Uploaded Master DB to Drive!' : 'Đã tạo & đồng bộ dữ liệu lên Google Drive!');
+        return;
+      }
+
+      const remoteDB = await downloadDriveFileContent(remoteFile.id, token);
+      if (!remoteDB || typeof remoteDB !== 'object') {
+        await uploadOrOverwriteDriveFile(MASTER_FILE_NAME, localDB, token);
+        updateStatusBadgeConnected();
+        return;
+      }
+
+      // Option 1B: Auto-Restore Prompt when local browser is empty but Drive has data
+      if (!hasAnyLocalData(localDB) && hasAnyLocalData(remoteDB)) {
+        updateStatusBadgeConnected();
+        confirmAction(
+          lang === 'en' ? '☁️ Cloud Backup Found (V5)' : '☁️ Phát Hiện Dữ Liệu Sao Lưu Trên Drive',
+          lang === 'en'
+            ? 'Your browser currently has no study data, but a backup exists in <b>English_Program_Sync</b>. Restore it now?'
+            : 'Trình duyệt hiện chưa có dữ liệu học tập, nhưng trên thư mục <b>English_Program_Sync</b> của Google Drive đã có bản sao lưu. Bạn có muốn khôi phục ngay không?',
+          () => {
+            remoteDB.version = APP_VERSION;
+            localStorage.setItem(MASTER_KEY, JSON.stringify(remoteDB));
+            showToast(lang === 'en' ? 'Restored data from Google Drive!' : 'Đã khôi phục dữ liệu từ Google Drive thành công!');
+            setTimeout(() => window.location.reload(), 500);
+          },
+          false
+        );
+        return;
+      }
+
+      const localTime = Number(localDB.lastUpdated || 0);
+      const remoteTime = Number(remoteDB.lastUpdated || 0);
+
+      if (remoteTime > localTime + 2000 && hasAnyLocalData(remoteDB)) {
+        remoteDB.version = APP_VERSION;
+        localStorage.setItem(MASTER_KEY, JSON.stringify(remoteDB));
+        window.dispatchEvent(new CustomEvent('ep-db-updated', { detail: remoteDB }));
+        if (manualTrigger) showToast(lang === 'en' ? 'Pulled latest data from Drive!' : 'Đã cập nhật dữ liệu mới nhất từ Google Drive!');
+      } else {
+        await uploadOrOverwriteDriveFile(MASTER_FILE_NAME, localDB, token);
+        if (manualTrigger) showToast(lang === 'en' ? 'Synced to Google Drive!' : 'Đã đồng bộ dữ liệu lên Google Drive!');
+      }
+      updateStatusBadgeConnected();
+    } catch (err) {
+      setDrivePill('error', lang === 'en' ? '☁️ Drive: Reconnect needed' : '☁️ Drive: Cần kết nối lại');
+      if (manualTrigger) showToast(lang === 'en' ? 'Drive sync failed. Please reconnect.' : 'Lỗi đồng bộ Drive. Vui lòng bấm kết nối lại.');
     }
   }
 
-  function wireCloudExportImport() {
-    const mod = document.body.getAttribute('data-module') || 'hub';
+  function scheduleBackgroundDriveSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      const tk = getValidToken();
+      if (tk) {
+        uploadOrOverwriteDriveFile(MASTER_FILE_NAME, getMasterDB(), tk)
+          .then((ok) => { if (ok) updateStatusBadgeConnected(); })
+          .catch(() => {});
+      }
+    }, 2500);
+  }
+
+  /* ========================================================================
+     6. DYNAMIC MODULE LOADER & UNIFIED HEADER CONTROLS
+     ======================================================================== */
+  function updateInjectedHeaderControls() {
+    const lang = getLang();
+    const homeBtn = document.getElementById('ep-injected-home-btn');
+    if (homeBtn) {
+      homeBtn.textContent = lang === 'en' ? '🏠 Home' : '🏠 Trang chủ';
+    }
+    const langBtn = document.getElementById('btn-toggle-lang');
+    if (langBtn) {
+      langBtn.textContent = lang === 'en' ? '🌐 EN ⇄ Tiếng Việt' : '🌐 Tiếng Việt ⇄ EN';
+    }
+  }
+
+  function setupUnifiedHeader(mod) {
     const actions = document.querySelector('.header-actions');
     if (!actions) return;
 
-    const buttons = Array.from(actions.querySelectorAll('button'));
-    buttons.forEach(btn => {
-      const txt = (btn.textContent || '').toLowerCase();
-      if (txt.includes('export')) {
-        const origOnclick = btn.onclick;
-        btn.onclick = function (e) {
-          if (mod === 'hub') {
-            exportToDrive('hub', getMasterDB(), () => { if (origOnclick) origOnclick.call(btn, e); });
-          } else {
-            const payload = Object.assign({ version: 'V' + APP_VERSION, exportedAt: formatDateVN() }, getModuleData(mod));
-            exportToDrive(mod, payload, () => { if (origOnclick) origOnclick.call(btn, e); });
-          }
-        };
-      } else if (txt.includes('import')) {
-        const fileInp = document.getElementById('importFile') || document.getElementById('masterImportFile');
-        const fileInpId = fileInp ? fileInp.id : '';
-        btn.onclick = function () {
-          importFromDrive(mod, (loaded) => {
-            if (mod === 'hub') {
-              const target = (loaded && (loaded.step || loaded.review || loaded.vocab)) ? loaded : null;
-              if (!target) return alert('❌ Dữ liệu Master DB không hợp lệ!');
-              setMasterDB(target, false);
-              alert('✅ Đã khôi phục toàn bộ Master DB từ Google Drive!');
-              window.location.reload();
-            } else {
-              saveModuleData(mod, loaded);
-              if (registeredModules[mod] && typeof registeredModules[mod].render === 'function') {
-                registeredModules[mod].render(getModuleData(mod));
-              }
-              alert(getLang() === 'vi' ? '✅ Đã khôi phục dữ liệu từ Google Drive!' : '✅ Restored data from Google Drive!');
-            }
-          }, fileInpId);
-        };
-      }
-    });
-  }
-
-  function requestToken(silent, afterConnectCb) {
-    if (!tokenClient) return;
-    const auth = getSavedAuth() || {};
-    tokenClient.callback = async (resp) => {
-      if (resp && resp.access_token) {
-        accessToken = resp.access_token;
-        const email = auth.email || await fetchUserEmail(accessToken);
-        saveAuth(accessToken, resp.expires_in, email);
-        await syncMasterNow(true);
-        if (typeof afterConnectCb === 'function') afterConnectCb();
-      }
-    };
-    const reqOpts = silent ? { prompt: '' } : { prompt: 'consent' };
-    if (auth.email) reqOpts.login_hint = auth.email;
-    tokenClient.requestAccessToken(reqOpts);
-  }
-
-  function connect(afterConnectCb) {
-    if (accessToken && !afterConnectCb) {
-      syncMasterNow(false);
-      return;
+    // 1. Inject Home button at start of sub-pages
+    if (mod !== 'hub' && !document.getElementById('ep-injected-home-btn')) {
+      const homeLink = document.createElement('a');
+      homeLink.id = 'ep-injected-home-btn';
+      homeLink.href = `index.html?v=${APP_VERSION}`;
+      homeLink.className = 'btn btn-header btn-sm';
+      actions.insertBefore(homeLink, actions.firstChild);
     }
-    requestToken(false, afterConnectCb);
-  }
 
-  function initGSI() {
-    if (!window.google || !google.accounts || !google.accounts.oauth2) return;
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID,
-      scope: SCOPES,
-      callback: () => {}
-    });
-    const saved = getSavedAuth();
-    if (saved && saved.access_token && saved.expires_at > Date.now()) {
-      accessToken = saved.access_token;
-      syncMasterNow(true);
-    } else if (saved && saved.email) {
-      requestToken(true);
+    // 2. Ensure Bilingual toggle button exists
+    if (!document.getElementById('btn-toggle-lang')) {
+      const langBtn = document.createElement('button');
+      langBtn.id = 'btn-toggle-lang';
+      langBtn.type = 'button';
+      langBtn.className = 'btn btn-header btn-sm';
+      langBtn.onclick = toggleLang;
+      actions.appendChild(langBtn);
     }
+
+    // 3. Sub-pages keep clean header: only Hub shows manual Drive Sync button
+    if (mod !== 'hub') {
+      const syncBtn = document.getElementById('btn-drive-sync');
+      if (syncBtn) syncBtn.style.display = 'none';
+    } else {
+      const syncBtn = document.getElementById('btn-drive-sync');
+      if (syncBtn) syncBtn.onclick = () => syncWithDrive(true);
+    }
+
+    updateInjectedHeaderControls();
   }
 
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.onload = resolve;
-      s.onerror = reject;
-      document.head.appendChild(s);
-    });
+  function loadScriptsSequentially(scripts) {
+    return scripts.reduce((promise, src) => {
+      return promise.then(() => new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = `${src}?v=${APP_VERSION}`;
+        s.onload = () => resolve();
+        s.onerror = () => {
+          console.error('Failed to load module:', src);
+          resolve();
+        };
+        document.body.appendChild(s);
+      }));
+    }, Promise.resolve());
   }
 
-  async function boot() {
-    setupSubpageHeader();
-    const mod = document.body.getAttribute('data-module');
-    const modFiles = {
+  /* ========================================================================
+     7. EXPORT PUBLIC API & BOOTSTRAP
+     ======================================================================== */
+  window.EP_Core = {
+    APP_VERSION,
+    MASTER_KEY,
+    DRIVE_FOLDER_NAME,
+    MASTER_FILE_NAME,
+    todayISO,
+    toLocalISO,
+    parseLocalISO,
+    formatVNDate,
+    parseVNDateToISO,
+    addDaysISO,
+    diffDaysISO,
+    formatVNDateInputMask,
+    getMasterDB,
+    saveMasterDB,
+    createEmptyMasterDB,
+    hasAnyLocalData,
+    showToast,
+    confirmAction,
+    getLang,
+    setLang,
+    toggleLang,
+    getValidToken,
+    syncWithDrive,
+    uploadOrOverwriteDriveFile,
+    downloadDriveFileContent,
+    listBackupFilesInFolder
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const scriptTag = document.querySelector('script[data-module]');
+    const mod = scriptTag ? scriptTag.getAttribute('data-module') : 'hub';
+
+    setupUnifiedHeader(mod);
+
+    if (getValidToken()) {
+      updateStatusBadgeConnected();
+    } else {
+      const lang = getLang();
+      setDrivePill('', lang === 'en' ? '☁️ Drive: Not connected' : '☁️ Drive: Chưa kết nối');
+    }
+
+    // Silent auto-renew & sync check on page load
+    syncWithDrive(false);
+
+    const moduleMap = {
+      hub: [],
       step: ['step-core.js', 'step-main.js', 'step-extra.js'],
       review: ['review-app.js'],
       vocab: ['vocab-core.js', 'vocab-ui.js']
     };
 
-    if (mod && modFiles[mod]) {
-      for (const f of modFiles[mod]) {
-        await loadScript(`${f}?v=${APP_VERSION}`);
-      }
-    }
-
-    wireCloudExportImport();
-
-    try {
-      await loadScript('https://accounts.google.com/gsi/client');
-      initGSI();
-    } catch (e) {
-      setSyncPill('☁️ Drive: Offline', false);
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        const saved = getSavedAuth();
-        if (saved && saved.expires_at <= Date.now() && saved.email) {
-          requestToken(true);
-        } else if (accessToken) {
-          syncMasterNow(true);
-        }
-      }
+    const files = moduleMap[mod] || [];
+    loadScriptsSequentially(files).then(() => {
+      window.dispatchEvent(new CustomEvent('ep-modules-ready', { detail: { mod, version: APP_VERSION } }));
     });
-  }
-
-  window.EP = {
-    APP_VERSION,
-    formatDateVN,
-    getMasterDB,
-    setMasterDB,
-    getModuleData,
-    saveModuleData,
-    registerModule
-  };
-
-  window.DriveSync = {
-    connect,
-    syncNow: () => syncMasterNow(false),
-    exportToDrive,
-    importFromDrive
-  };
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  });
 })();

@@ -3,210 +3,122 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>95/5 Vocab Tracker V4.1</title>
-  <link rel="stylesheet" href="style.css?v=4.1" />
-  <style>
-    :root {
-      --known-bg: #E8F5E9;
-      --known-text: #1B5E20;
-      --known-border: #81C784;
-      --new-bg: #FFEBEE;
-      --new-text: #B71C1C;
-      --new-border: #E57373;
-      --ign-bg: #F5F5F5;
-      --ign-text: #424242;
-    }
-    .hidden { display: none !important; }
-    .drawer-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
-    .drawer-nav button.active-tab { background: var(--navy, #002D62); color: #FFFFFF; border-color: var(--navy, #002D62); }
-    .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
-    .alert-box { padding: 10px 12px; border-radius: 5px; border: 1px solid var(--border-color, #B3B3B3); background: #F4F7FA; margin-bottom: 12px; font-size: 0.9rem; }
-    .progress-wrap { width: 100%; height: 24px; background: var(--bg-input, #E6E6E6); border: 1px solid var(--border-color, #B3B3B3); border-radius: 6px; overflow: hidden; display: flex; margin: 10px 0; }
-    .prog-seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; transition: width 0.3s; }
-    .prog-known { background: #2E7D32; color: #FFFFFF; }
-    .prog-new { background: #C62828; color: #FFFFFF; }
-    .prog-ign { background: #757575; color: #FFFFFF; }
-    .word-grid { display: flex; flex-wrap: wrap; gap: 7px; max-height: 290px; overflow-y: auto; padding: 8px; border: 1px solid var(--border-color, #B3B3B3); border-radius: 5px; background: #FAFAFA; }
-    .word-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 5px; font-size: 0.88rem; border: 1px solid var(--border-color, #B3B3B3); background: #FFFFFF; user-select: none; }
-    .chip-new { background: var(--new-bg); color: var(--new-text); border-color: var(--new-border); }
-    .chip-known { background: var(--known-bg); color: var(--known-text); border-color: var(--known-border); }
-    .chip-ign { background: var(--ign-bg); color: var(--ign-text); cursor: pointer; }
-    .chip-ign:hover { border-color: var(--navy, #002D62); background: #E3ECF5; }
-    .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; background: var(--bg-input, #E6E6E6); padding: 8px 10px; border-radius: 5px; margin-bottom: 8px; align-items: center; }
-    .mode-bar label { display: inline-flex; align-items: center; gap: 5px; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
-    .db-table-wrap { max-height: 360px; overflow-y: auto; border: 1px solid var(--border-color, #B3B3B3); border-radius: 5px; }
-    .db-table-wrap th { position: sticky; top: 0; z-index: 2; }
-  </style>
+  <title>95/5 Vocab Tracker V5</title>
+  <link rel="stylesheet" href="style.css?v=5" />
+  <!-- Local PDF & DOCX libraries stored in libs/ on GitHub Pages -->
+  <script src="libs/pdf.min.js"></script>
+  <script src="libs/mammoth.browser.min.js"></script>
 </head>
-<body data-module="vocab">
+<body>
   <header class="app-header">
-    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <h1>📚 95/5 VOCAB TRACKER V4.1</h1>
-      <span id="todayDisplay" style="font-size:12px; opacity:0.9;">Ngày: --/--/----</span>
-      <span id="driveSyncStatus" class="sync-pill">☁️ Drive: Chưa kết nối</span>
-    </div>
-    <div class="header-actions">
-      <button class="btn-header btn-sm" id="btnLangToggle" onclick="VocabUI.toggleLanguage()">🌐 Tiếng Việt ⇄ EN</button>
-      <button class="btn-header btn-sm" onclick="DriveSync.connect()" data-i18n="btn_drive">☁️ Đồng bộ Google Drive</button>
-      <button class="btn-header btn-sm" onclick="VocabUI.toggleGuide()" data-i18n="btn_guide">📖 Hướng dẫn sử dụng</button>
-      <button class="btn-header btn-sm" onclick="VocabUI.exportJSON()" data-i18n="btn_export">⬇️ Export Data (.json)</button>
-      <button class="btn-ok btn-sm" onclick="document.getElementById('importJsonInput').click()" data-i18n="btn_import">⬆️ Import Data (.json)</button>
-      <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="VocabUI.importJSON(event)" />
+    <div class="header-inner">
+      <div class="header-title-group">
+        <h1 class="header-title">📖 95/5 VOCAB TRACKER <span class="version-badge">V5</span></h1>
+        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-voc-undo" class="btn btn-header btn-sm" disabled>↩️ Hoàn tác (0)</button>
+        <button type="button" id="btn-voc-reset" class="btn btn-header btn-sm">🗑️ Làm trắng dữ liệu</button>
+      </div>
     </div>
   </header>
 
-  <div class="container">
-    <div id="guidePanel" class="guide-box hidden"></div>
-
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label" data-i18n="kpi_total">📦 Tổng từ trong kho</div>
-        <div class="kpi-val" id="kpiTotal">0</div>
+  <main class="container">
+    <!-- TOP STATS BAR -->
+    <section class="grid-4" style="margin-bottom:16px;">
+      <div class="pulse-item">
+        <div class="pulse-label">Kho 1 · Từ Đã Nắm (Known)</div>
+        <div class="pulse-value" id="stat-voc-known">0 từ</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label" data-i18n="kpi_known">🟢 Đã biết (Known)</div>
-        <div class="kpi-val" id="kpiKnown" style="color:#1B5E20;">0</div>
+      <div class="pulse-item">
+        <div class="pulse-label">Kho 2 · Từ Bỏ Qua (Ignored)</div>
+        <div class="pulse-value" id="stat-voc-ignored">0 từ</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label" data-i18n="kpi_new">🔴 Chưa thuộc (Learning)</div>
-        <div class="kpi-val" id="kpiNew" style="color:#B71C1C;">0</div>
+      <div class="pulse-item">
+        <div class="pulse-label">Từ Điển Chuẩn Oxford 3000 Core</div>
+        <div class="pulse-value" id="stat-voc-core">0 từ cốt lõi</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label" data-i18n="kpi_stop">🚫 Từ bỏ qua</div>
-        <div class="kpi-val" id="kpiStop" style="color:#424242;">0</div>
+      <div class="pulse-item">
+        <div class="pulse-label">Đánh Giá Tài Liệu Hiện Tại</div>
+        <div class="pulse-value" id="stat-voc-readiness">Chưa phân tích</div>
       </div>
-    </div>
+    </section>
 
-    <div class="drawer-nav">
-      <button id="btnToggleImport" class="btn-outline" data-i18n="nav_add" onclick="VocabUI.toggleDrawer('importDrawer')">➕ Thêm từ vào kho</button>
-      <button id="btnToggleManage" class="btn-outline" data-i18n="nav_bank" onclick="VocabUI.toggleDrawer('manageDrawer')">🗂️ Kho từ của tôi</button>
-      <button id="btnToggleReading" class="btn-outline" data-i18n="nav_read" onclick="VocabUI.toggleDrawer('readingDrawer')">📊 Kiểm tra bài đọc</button>
-      <button id="btnUndo" class="btn-outline" data-i18n="nav_undo" onclick="VocabUI.undoLastAction()" disabled>↩️ Hoàn tác</button>
-    </div>
-
-    <div id="importReportBox" class="alert-box hidden"></div>
-
-    <div id="importDrawer" class="card hidden">
+    <!-- BLOCK 1: TEXT / FILE ANALYZER (TXT, PDF, DOCX) -->
+    <section class="card">
       <div class="card-header">
-        <h2 data-i18n="add_title">➕ Thêm từ vào kho</h2>
-        <button class="btn-outline btn-sm" data-i18n="btn_collapse" onclick="VocabUI.toggleDrawer('importDrawer', false)">✖ Thu gọn</button>
+        <h2 class="card-title"><span class="block-tag">Khối 1</span> Phân Tích Tài Liệu Đọc &amp; Nghe Theo Quy Tắc 95/5</h2>
+        <div class="form-row" style="margin:0;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+            📂 Nạp tệp (.txt / .pdf / .docx)
+            <input type="file" id="inp-voc-file" accept=".txt,.pdf,.docx" style="display:none;" />
+          </label>
+          <button type="button" id="btn-voc-clear-text" class="btn btn-subtle btn-sm">🧹 Xóa khung văn bản</button>
+        </div>
       </div>
-      <div class="form-row">
-        <label><strong data-i18n="lbl_group">Nhóm từ:</strong>
-          <select id="importGroup">
-            <option value="core3000" data-i18n="grp_3000">Cốt lõi 3000 (Oxford)</option>
-            <option value="core5000" data-i18n="grp_5000">Cốt lõi 5000 (Oxford)</option>
-            <option value="core9000" data-i18n="grp_9000">Cốt lõi nâng cao (9000+)</option>
-            <option value="extra" data-i18n="grp_extra">Từ ngoài danh sách</option>
-          </select>
+
+      <textarea id="txt-voc-input" class="textarea" rows="5" style="width:100%;margin-bottom:10px;" placeholder="Dán đoạn văn tiếng Anh hoặc nạp tệp .txt, .pdf, .docx để hệ thống chấm điểm độ phù hợp 95/5..."></textarea>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="chk-voc-lemma" checked />
+          <span>Tự động đưa từ về dạng gốc (Lemmatization: walked → walk, isn't → be/not)</span>
         </label>
-        <label><strong data-i18n="lbl_status">Trạng thái:</strong>
-          <select id="importStatus">
-            <option value="new" data-i18n="st_new">🔴 Chưa thuộc</option>
-            <option value="known" data-i18n="st_known">🟢 Đã biết</option>
-          </select>
+        <button type="button" id="btn-voc-analyze" class="btn">🔍 Phân Tích Chuẩn 95/5</button>
+      </div>
+
+      <!-- READABILITY VERDICT & UNKNOWN WORDS RESULT -->
+      <div id="voc-analysis-result" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light);">
+        <div id="voc-verdict-banner" style="padding:12px 14px;border-radius:8px;margin-bottom:12px;border:1px solid var(--border-color);"></div>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+            <b style="color:var(--navy);">Danh sách từ chưa biết (<span id="voc-unknown-count">0</span> từ):</b>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.86rem;font-weight:600;cursor:pointer;background:var(--navy-tint);padding:4px 10px;border-radius:999px;">
+              <input type="checkbox" id="chk-voc-core-first" checked />
+              <span>⭐ Ưu tiên từ Oxford 3000 cốt lõi lên đầu (Option 5A)</span>
+            </label>
+          </div>
+          <div class="crud-actions">
+            <button type="button" id="btn-voc-copy-unknown" class="btn btn-outline btn-xs">📋 Sao chép danh sách từ mới</button>
+            <button type="button" id="btn-voc-mark-all-known" class="btn btn-good btn-xs">✓ Đánh dấu tất cả là Đã nắm</button>
+          </div>
+        </div>
+
+        <div id="voc-unknown-table-wrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- BLOCK 2: WORD BANK MANAGEMENT (SYMMETRIC CRUD + CORE WORDLIST IMPORT) -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="block-tag">Khối 2</span> Quản Lý Kho Từ Vựng (Thêm / Sửa / Di Chuyển / Xóa)</h2>
+        <div class="filter-pills">
+          <button type="button" class="pill-btn active" data-bank="known" id="tab-bank-known">✅ Kho 1: Đã nắm</button>
+          <button type="button" class="pill-btn" data-bank="ignored" id="tab-bank-ignored">⊘ Kho 2: Bỏ qua</button>
+          <button type="button" class="pill-btn" data-bank="core" id="tab-bank-core">⭐ Danh mục Oxford 3000 Core</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" style="flex:1;min-width:200px;">
+          <label class="form-label">Thêm nhanh từ vựng (cách nhau bằng dấu phẩy hoặc xuống dòng):</label>
+          <input type="text" id="inp-voc-add-word" class="input" placeholder="Ví dụ: resilient, deploy, architecture..." />
+        </div>
+        <button type="button" id="btn-voc-add-word" class="btn">➕ Thêm vào kho đang xem</button>
+        <label class="btn btn-outline btn-sm" style="cursor:pointer;" title="Nạp danh sách từ cốt lõi Oxford 3000 từ tệp .txt">
+          📥 Nạp tệp Oxford 3000 (.txt)
+          <input type="file" id="inp-voc-core-txt" accept=".txt" style="display:none;" />
         </label>
-        <label><input type="checkbox" id="optLemmatize" checked /> <span data-i18n="opt_lem">🔄 Đưa về từ gốc (VD: went → go)</span></label>
-      </div>
-      <div class="form-row">
-        <button class="btn-outline btn-sm" data-i18n="btn_load_txt" onclick="document.getElementById('importTxtFile').click()">📄 Tải file .txt</button>
-        <input type="file" id="importTxtFile" accept=".txt" class="hidden" onchange="VocabUI.loadTxtToImport(event)" />
-        <span style="font-size:0.85rem;" data-i18n="add_hint">Hoặc dán danh sách từ vào ô dưới đây:</span>
-      </div>
-      <textarea id="importTextArea" rows="4" data-i18n-ph="add_ph" placeholder="Dán danh sách từ tiếng Anh vào đây..."></textarea>
-      <div class="form-row" style="margin-top:10px;">
-        <button class="btn-primary" data-i18n="btn_save_words" onclick="VocabUI.processUnifiedImport()">➕ Lưu vào kho</button>
-      </div>
-    </div>
-
-    <div id="manageDrawer" class="card hidden">
-      <div class="card-header">
-        <h2 data-i18n="bank_title">🗂️ Kho từ của tôi (A → Z)</h2>
-        <button class="btn-outline btn-sm" data-i18n="btn_collapse" onclick="VocabUI.toggleDrawer('manageDrawer', false)">✖ Thu gọn</button>
-      </div>
-      <div class="form-row">
-        <input type="text" id="searchDbInput" data-i18n-ph="search_ph" placeholder="🔍 Tìm từ trong kho..." oninput="VocabUI.renderManageTable()" style="min-width:200px;" />
-        <select id="filterGroup" onchange="VocabUI.renderManageTable()">
-          <option value="all" data-i18n="flt_all_grp">Tất cả nhóm từ</option>
-          <option value="core3000" data-i18n="grp_3000">Cốt lõi 3000 (Oxford)</option>
-          <option value="core5000" data-i18n="grp_5000">Cốt lõi 5000 (Oxford)</option>
-          <option value="core9000" data-i18n="grp_9000">Cốt lõi nâng cao (9000+)</option>
-          <option value="extra" data-i18n="grp_extra">Từ ngoài danh sách</option>
-          <option value="stop" data-i18n="grp_stop">🚫 Từ bỏ qua</option>
-        </select>
-        <select id="filterStatus" onchange="VocabUI.renderManageTable()">
-          <option value="all" data-i18n="flt_all_st">Mọi trạng thái</option>
-          <option value="new" data-i18n="st_new">🔴 Chưa thuộc</option>
-          <option value="known" data-i18n="st_known">🟢 Đã biết</option>
-        </select>
-        <button class="btn-danger btn-sm" data-i18n="btn_clear_db" onclick="VocabUI.safeClearData()">🗑️ Xóa dữ liệu...</button>
-      </div>
-      <div id="manageSummary" style="font-size:0.85rem; margin-bottom:6px; font-weight:600;"></div>
-      <div class="db-table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-i18n="th_word">Từ vựng</th>
-              <th data-i18n="th_group">Nhóm từ</th>
-              <th data-i18n="th_status">Trạng thái</th>
-              <th data-i18n="th_action">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="manageTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div id="readingDrawer" class="card">
-      <div class="card-header">
-        <h2 data-i18n="read_title">📊 Kiểm tra bài đọc (Chuẩn 95/5)</h2>
-        <div style="display:flex; flex-wrap:wrap; gap:6px;">
-          <button class="btn-outline btn-sm" data-i18n="btn_upload_doc" onclick="document.getElementById('readingFileInput').click()">📂 Tải .txt / .pdf / .docx</button>
-          <input type="file" id="readingFileInput" accept=".txt,.pdf,.docx" class="hidden" onchange="VocabUI.handleReadingFile(event)" />
-          <button class="btn-outline btn-sm" data-i18n="btn_clear_txt" onclick="VocabUI.clearReadingBox()">🧹 Xóa chữ</button>
-          <button class="btn-outline btn-sm" data-i18n="btn_collapse" onclick="VocabUI.toggleDrawer('readingDrawer', false)">✖ Thu gọn</button>
+        <div class="form-group">
+          <input type="text" id="inp-voc-search" class="input" placeholder="🔎 Tìm từ trong kho..." style="width:190px;" />
         </div>
       </div>
-      <textarea id="readingInput" rows="5" data-i18n-ph="read_ph" placeholder="Dán bài đọc hoặc tải file (.txt, .pdf, .docx) vào đây..."></textarea>
-      <div class="form-row" style="margin-top:10px;">
-        <button class="btn-primary" data-i18n="btn_analyze" onclick="VocabUI.analyzeReading()">🔍 Phân tích bài đọc</button>
-      </div>
-      <div id="analysisResultArea" class="hidden" style="margin-top:14px;">
-        <div id="verdictBanner" class="alert-box" style="font-weight:700;"></div>
-        <div class="progress-wrap" id="progressBar3"></div>
 
-        <div style="margin-top:14px;">
-          <div class="form-row" style="justify-content:space-between;">
-            <strong id="newWordsTitle">🔴 Từ chưa thuộc trong bài (0):</strong>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <button class="btn-outline btn-sm" data-i18n="btn_copy_new" onclick="VocabUI.copyNewWords()">📋 Copy từ chưa thuộc</button>
-              <button class="btn-outline btn-sm" data-i18n="btn_sel_all" onclick="VocabUI.toggleSelectAllNew()">☑️ Chọn tất cả</button>
-              <button class="btn-primary btn-sm" data-i18n="btn_mark_sel" onclick="VocabUI.markSelectedNewAsKnown()">🟢 Đã chọn → Đã biết</button>
-              <button class="btn-ok btn-sm" data-i18n="btn_mark_all" onclick="VocabUI.markAllNewInTextAsKnown()">⚡ Tất cả → Đã biết</button>
-            </div>
-          </div>
-          <div id="newWordsGrid" class="word-grid"></div>
-        </div>
+      <div id="voc-bank-table-wrap" class="table-wrap"></div>
+    </section>
+  </main>
 
-        <div style="margin-top:16px;">
-          <div class="form-row" style="justify-content:space-between;">
-            <strong id="ignWordsTitle">⚪ Từ chưa có trong kho (0):</strong>
-            <input type="text" id="filterIgnInput" data-i18n-ph="flt_unlisted_ph" placeholder="Lọc từ..." oninput="VocabUI.renderReadingLists()" style="padding:4px 8px; font-size:0.85rem;" />
-          </div>
-          <div class="mode-bar">
-            <span style="font-size:0.85rem; font-weight:700; color:var(--navy, #002D62);" data-i18n="lbl_click_mode">👆 Bấm vào từ để:</span>
-            <label><input type="radio" name="ignClickMode" value="extra_new" checked /> <span data-i18n="mode_ext_new">+ Ngoài danh sách (Chưa thuộc)</span></label>
-            <label><input type="radio" name="ignClickMode" value="extra_known" /> <span data-i18n="mode_ext_known">+ Ngoài danh sách (Đã biết)</span></label>
-            <label><input type="radio" name="ignClickMode" value="stop" /> <span data-i18n="mode_stop">🚫 Bỏ qua vĩnh viễn</span></label>
-          </div>
-          <div id="ignWordsGrid" class="word-grid"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script src="libs/pdf.min.js"></script>
-  <script src="libs/mammoth.browser.min.js"></script>
-  <script src="drive-sync.js?v=4.1"></script>
+  <script src="drive-sync.js?v=5" data-module="vocab"></script>
 </body>
 </html>

@@ -1,886 +1,744 @@
-/* =========================================================
-   review-app.js (V4.2 – LỊCH ÔN LINH HOẠT CUỐI TUẦN / FULL TUẦN)
-   ========================================================= */
-window.ReviewApp = (function () {
-  const LEGACY_KEYS = ['sunday_review_tracker_v1', 'english_review_tracker_v1'];
-  const LANG_KEY = 'english_review_tracker_lang';
-  const DEFAULT_CATEGORIES = ['Original', 'Flow', 'Power', 'Business', 'VIP', 'Real', 'Pronunciation', 'Coach Chad'];
-  const DEFAULT_GROUPS = {
-    'Original': 'Effortless English', 'Flow': 'Effortless English', 'Power': 'Effortless English',
-    'Business': 'Effortless English', 'VIP': 'Effortless English', 'Real': 'Effortless English'
-  };
+/* ==========================================================================
+   REVIEW TRACKER V5 - SPACED REPETITION & SMART LOAD BALANCING ENGINE
+   - Separates Daily Review Dispatcher (with Any-Date Inspector) & Deck Overview
+   - Deck Filter Pills
+   - Option 4A: Daily Review Cap + Smart Load Balancing
+   - Idea 4: Overdue Catch-Up Queue with 1-click Reschedule from Today
+   - Symmetric CRUD (Add / Edit / Delete 2-step confirm / Move Up-Down)
+   - Session Audit Undo Stack (named actions, up to 25 steps)
+   ========================================================================== */
 
-  let currentLang = localStorage.getItem(LANG_KEY) || 'vi';
-  let currentTab = 'due';
-  let pendingEvalId = null;
-  let editingScheduleCat = null;
+(function () {
+  'use strict';
 
-  let state = getDefaultData();
+  const MAX_UNDO = 25;
+  let undoStack = [];
+  let selectedDeckId = 'all';
+  let inspectedDateISO = EP_Core.todayISO();
 
-  const DAY_NAMES = {
-    vi: { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 0: 'CN' },
-    en: { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' }
-  };
-
-  const I18N = {
-    vi: {
-      app_title: '🗓️ TRỢ LÝ ÔN TẬP THÔNG MINH V4.2',
-      btn_drive: '☁️ Đồng bộ Google Drive',
-      btn_guide: '📖 Hướng dẫn sử dụng',
-      btn_export: '⬇️ Export Data (.json)',
-      btn_import: '⬆️ Import Data (.json)',
-      btn_clear: '🗑️ Xóa hết',
-      kpi_due: '🔥 Cần ôn đến hạn',
-      kpi_total: '📚 Tổng kho bài',
-      kpi_mast: '🏆 Đã thành thạo',
-      nav_add: '➕ Thêm bài học mới',
-      nav_sum: '📊 Thống kê theo bộ',
-      nav_cat: '🎛️ Quản lý Bộ & Lịch ôn trong tuần',
-      add_title: '➕ Thêm Bài Học Mới Vào Kho',
-      btn_collapse: 'Thu gọn ▲',
-      lbl_title: 'Tên bài học',
-      ph_title: 'VD: Lesson 05 - A Kiss...',
-      lbl_cat: 'Bộ bài / Giáo trình',
-      lbl_date: 'Ngày học xong',
-      btn_save: 'Lưu bài',
-      rate_hard_init: '😓 Khó (Ôn ngay đợt này)',
-      rate_med_init: '🙂 Tạm ổn (+2 đợt)',
-      rate_easy_init: '😎 Rất thuộc (+3 đợt)',
-      btn_skip: 'Bỏ qua',
-      sum_title: '📊 Bảng Tổng Hợp Tiến Độ Theo Từng Bộ Bài (Bấm tên bộ để lọc)',
-      th_cat: 'Bộ bài',
-      th_grp: 'Nhóm chung suất',
-      th_sched: 'Lịch ôn trong tuần',
-      th_tot: 'Tổng bài',
-      th_due: '🔥 Cần ôn',
-      th_wait: '📅 Đang chờ',
-      th_mast: '🏆 Thành thạo',
-      th_pct: 'Tỷ lệ',
-      cat_title: '🎛️ Quản Lý Bộ Bài, Nhóm Chung Suất & Ngày Ôn Trong Tuần',
-      ph_new_cat: 'Tên bộ bài mới...',
-      ph_new_grp: 'Tên nhóm (VD: Effortless English)',
-      btn_add_cat: '+ Thêm bộ bài',
-      tab_due: '🔥 Cần ôn hôm nay / đến hạn',
-      tab_up: '📅 Lịch ôn sắp tới',
-      tab_all: '📚 Toàn bộ kho bài',
-      ph_search: '🔍 Tìm tên bài...',
-      all_cats: 'Tất cả bộ bài',
-      rate_hard: 'Khó',
-      rate_med: 'Tạm ổn',
-      rate_easy: 'Rất thuộc',
-      btn_pin: '⚡ Ưu tiên đợt này',
-      btn_unpin: '📌 Đang ưu tiên (Hủy)',
-      btn_mast: '🏆 Thành thạo',
-      btn_unmast: '🔄 Mở ôn lại',
-      empty: '🎉 Không có bài học nào trong mục này!'
-    },
-    en: {
-      app_title: '🗓️ SMART REVIEW TRACKER V4.2',
-      btn_drive: '☁️ Google Drive Sync',
-      btn_guide: '📖 User Guide',
-      btn_export: '⬇️ Export Data (.json)',
-      btn_import: '⬆️ Import Data (.json)',
-      btn_clear: '🗑️ Clear All',
-      kpi_due: '🔥 Due Now',
-      kpi_total: '📚 Total Lessons',
-      kpi_mast: '🏆 Mastered',
-      nav_add: '➕ Add New Lesson',
-      nav_sum: '📊 Course Progress',
-      nav_cat: '🎛️ Manage Courses & Weekly Days',
-      add_title: '➕ Add New Lesson to Bank',
-      btn_collapse: 'Collapse ▲',
-      lbl_title: 'Lesson Title',
-      ph_title: 'e.g., Lesson 05 - A Kiss...',
-      lbl_cat: 'Course / Category',
-      lbl_date: 'Completed Date',
-      btn_save: 'Save Lesson',
-      rate_hard_init: '😓 Hard (Next review slot)',
-      rate_med_init: '🙂 Okay (+2 slots)',
-      rate_easy_init: '😎 Easy (+3 slots)',
-      btn_skip: 'Skip',
-      sum_title: '📊 Progress Summary by Course (Click course name to filter)',
-      th_cat: 'Course',
-      th_grp: 'Shared Slot Group',
-      th_sched: 'Weekly Schedule',
-      th_tot: 'Total',
-      th_due: '🔥 Due',
-      th_wait: '📅 Waiting',
-      th_mast: '🏆 Mastered',
-      th_pct: 'Rate',
-      cat_title: '🎛️ Manage Courses, Shared Slots & Weekly Review Days',
-      ph_new_cat: 'New course name...',
-      ph_new_grp: 'Group name (e.g., Effortless English)',
-      btn_add_cat: '+ Add Course',
-      tab_due: '🔥 Due Today / Overdue',
-      tab_up: '📅 Upcoming Schedule',
-      tab_all: '📚 All Lessons',
-      ph_search: '🔍 Search lesson...',
-      all_cats: 'All Courses',
-      rate_hard: 'Hard',
-      rate_med: 'Okay',
-      rate_easy: 'Easy',
-      btn_pin: '⚡ Prioritize Now',
-      btn_unpin: '📌 Prioritized (Cancel)',
-      btn_mast: '🏆 Mastered',
-      btn_unmast: '🔄 Resume Review',
-      empty: '🎉 No lessons in this view!'
-    }
-  };
-
-  function getDefaultData() {
+  /* ========================================================================
+     1. DEFAULT BLANK TEMPLATE & DATA NORMALIZATION
+     ======================================================================== */
+  function createDefaultReviewState() {
     return {
-      lessons: [],
-      categories: [...DEFAULT_CATEGORIES],
-      activeCategories: [...DEFAULT_CATEGORIES],
-      categoryGroups: { ...DEFAULT_GROUPS },
-      categorySchedules: {},
-      lastUpdated: 0
+      settings: {
+        dailyCap: 4
+      },
+      decks: [
+        { id: 'deck_default', name: 'General English' }
+      ],
+      items: []
     };
   }
 
-  function normalizeSchedule(sc) {
-    if (!sc || typeof sc !== 'object') return { mode: 'weekend', days: [0] };
-    const validDays = Array.isArray(sc.days)
-      ? [...new Set(sc.days.map(Number).filter(d => d >= 0 && d <= 6))]
-      : [0];
-    return {
-      mode: sc.mode === 'weekday' ? 'weekday' : 'weekend',
-      days: validDays.length ? validDays : [0]
-    };
+  function getReviewState() {
+    const db = EP_Core.getMasterDB();
+    if (!db.review || typeof db.review !== 'object') {
+      db.review = createDefaultReviewState();
+      EP_Core.saveMasterDB(db, true);
+    }
+    const st = db.review;
+    if (!st.settings || typeof st.settings !== 'object') st.settings = { dailyCap: 4 };
+    if (!Number.isFinite(Number(st.settings.dailyCap)) || Number(st.settings.dailyCap) < 1) {
+      st.settings.dailyCap = 4;
+    }
+    if (!Array.isArray(st.decks) || st.decks.length === 0) {
+      st.decks = [{ id: 'deck_default', name: 'General English' }];
+    }
+    if (!Array.isArray(st.items)) st.items = [];
+
+    // Normalize legacy date formats to strict local YYYY-MM-DD
+    st.items.forEach((it) => {
+      if (!it.id) it.id = 'rev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      if (!it.deckId) it.deckId = st.decks[0].id;
+      if (it.nextReview) {
+        const parsed = EP_Core.parseVNDateToISO(it.nextReview) || it.nextReview.slice(0, 10);
+        it.nextReview = parsed;
+      } else {
+        it.nextReview = EP_Core.todayISO();
+      }
+      it.rep = Number(it.rep || 0);
+      it.interval = Number(it.interval || 1);
+      it.ef = Number(it.ef || 2.5);
+    });
+
+    return st;
   }
 
-  function migratePayload(parsed) {
-    const base = getDefaultData();
-    if (!parsed || typeof parsed !== 'object') return base;
-    base.lessons = Array.isArray(parsed.lessons) ? parsed.lessons : [];
-    base.categories = Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES];
-    base.activeCategories = Array.isArray(parsed.activeCategories) ? parsed.activeCategories : [...base.categories];
-    base.categoryGroups = parsed.categoryGroups && typeof parsed.categoryGroups === 'object' ? parsed.categoryGroups : { ...DEFAULT_GROUPS };
-    base.categorySchedules = {};
-    if (parsed.categorySchedules && typeof parsed.categorySchedules === 'object') {
-      Object.keys(parsed.categorySchedules).forEach(k => {
-        base.categorySchedules[k] = normalizeSchedule(parsed.categorySchedules[k]);
+  function commitReviewState(nextState, actionLabel) {
+    const db = EP_Core.getMasterDB();
+    if (actionLabel) {
+      undoStack.push({
+        label: actionLabel,
+        snapshot: JSON.stringify(db.review)
       });
+      if (undoStack.length > MAX_UNDO) undoStack.shift();
     }
-    base.lastUpdated = Number(parsed.lastUpdated || Date.now());
-    return base;
-  }
-
-  function migrateOldData() {
-    for (const k of LEGACY_KEYS) {
-      const raw = localStorage.getItem(k);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.lessons)) return migratePayload(parsed);
-        } catch (e) {}
-      }
-    }
-    return null;
-  }
-
-  function saveAndSync() {
-    EP.saveModuleData('review', state);
-  }
-
-  function getGroup(cat) {
-    return (state.categoryGroups && state.categoryGroups[cat]) ? state.categoryGroups[cat] : cat;
-  }
-
-  function getCatSchedule(cat) {
-    return normalizeSchedule(state.categorySchedules && state.categorySchedules[cat]);
-  }
-
-  function getGroupAllowedDays(grp) {
-    const daySet = new Set();
-    const catsInGrp = state.categories.filter(c => getGroup(c) === grp && state.activeCategories.includes(c));
-    catsInGrp.forEach(c => {
-      getCatSchedule(c).days.forEach(d => daySet.add(d));
-    });
-    return daySet.size ? [...daySet] : [0];
-  }
-
-  function formatScheduleLabel(sc) {
-    const norm = normalizeSchedule(sc);
-    const ordered = [1, 2, 3, 4, 5, 6, 0].filter(d => norm.days.includes(d));
-    const dayStr = ordered.map(d => DAY_NAMES[currentLang][d]).join(', ');
-    if (norm.mode === 'weekend') {
-      if (ordered.length === 1 && ordered[0] === 0) return currentLang === 'vi' ? 'Cuối tuần: Chỉ CN' : 'Weekend: Sun only';
-      if (ordered.length === 1 && ordered[0] === 6) return currentLang === 'vi' ? 'Cuối tuần: Chỉ T7' : 'Weekend: Sat only';
-      return currentLang === 'vi' ? 'Cuối tuần: T7 & CN' : 'Weekend: Sat & Sun';
-    }
-    if (ordered.length === 7) return currentLang === 'vi' ? 'Full tuần (7 ngày)' : 'Full Week (7 days)';
-    return (currentLang === 'vi' ? `Trong tuần (${ordered.length}d): ` : `Weekdays (${ordered.length}d): `) + dayStr;
-  }
-
-  function toLocalISO(d) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
-
-  function parseISO(isoStr) {
-    const [y, m, d] = isoStr.split('-').map(Number);
-    return new Date(y, m - 1, d);
-  }
-
-  function formatVNDate(isoStr) {
-    if (!isoStr || !isoStr.includes('-')) return isoStr || '';
-    const [y, m, d] = isoStr.split('-');
-    return `${d}/${m}/${y}`;
-  }
-
-  function findNthValidDate(startISO, allowedDays, nthStep) {
-    const days = (Array.isArray(allowedDays) && allowedDays.length) ? allowedDays : [0];
-    const d = parseISO(startISO);
-    let found = 0;
-    for (let i = 0; i < 400; i++) {
-      if (days.includes(d.getDay())) {
-        if (found === nthStep) return toLocalISO(d);
-        found++;
-      }
-      d.setDate(d.getDate() + 1);
-    }
-    return toLocalISO(d);
-  }
-
-  function nextDayISO(isoStr) {
-    const d = parseISO(isoStr);
-    d.setDate(d.getDate() + 1);
-    return toLocalISO(d);
-  }
-
-  function computeSlotSchedule() {
-    const todayISO = toLocalISO(new Date());
-    const activeLessons = state.lessons.filter(l => !l.mastered && state.activeCategories.includes(l.category));
-    const groups = {};
-    activeLessons.forEach(l => {
-      const grp = getGroup(l.category);
-      if (!groups[grp]) groups[grp] = [];
-      groups[grp].push(l);
-    });
-
-    const effectiveMap = {};
-    Object.keys(groups).forEach(grp => {
-      const allowedDays = getGroupAllowedDays(grp);
-      const firstValidToday = findNthValidDate(todayISO, allowedDays, 0);
-      const list = groups[grp].sort((a, b) => {
-        const prioA = a.isPriority ? 1 : 0;
-        const prioB = b.isPriority ? 1 : 0;
-        if (prioA !== prioB) return prioB - prioA;
-        if ((a.nextReview || '') !== (b.nextReview || '')) return (a.nextReview || '').localeCompare(b.nextReview || '');
-        return (a.completedDate || '').localeCompare(b.completedDate || '');
-      });
-
-      let cursorDate = firstValidToday;
-      const reviewedOnCursor = state.lessons.some(
-        l => getGroup(l.category) === grp && (l.lastReviewedDate === firstValidToday || l.lastReviewedSunday === firstValidToday)
-      );
-      if (reviewedOnCursor) {
-        cursorDate = findNthValidDate(nextDayISO(firstValidToday), allowedDays, 0);
-      }
-
-      let hasPriority = false;
-      list.forEach(l => {
-        if (l.isPriority) {
-          effectiveMap[l.id] = firstValidToday;
-          hasPriority = true;
-        } else {
-          if (hasPriority && cursorDate <= firstValidToday) {
-            cursorDate = findNthValidDate(nextDayISO(firstValidToday), allowedDays, 0);
-          }
-          const baseDate = (l.nextReview && l.nextReview > cursorDate) ? l.nextReview : cursorDate;
-          const target = findNthValidDate(baseDate, allowedDays, 0);
-          effectiveMap[l.id] = target;
-          cursorDate = findNthValidDate(nextDayISO(target), allowedDays, 0);
-        }
-      });
-    });
-    return effectiveMap;
-  }
-
-  function applyLanguage() {
-    const dict = I18N[currentLang];
-    document.documentElement.lang = currentLang;
-    document.getElementById('btnLangToggle').textContent = currentLang === 'vi' ? '🌐 Tiếng Việt ⇄ EN' : '🌐 English ⇄ VI';
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-      const k = el.getAttribute('data-i18n');
-      if (dict[k]) el.textContent = dict[k];
-    });
-    document.querySelectorAll('[data-i18n-ph]').forEach(el => {
-      const k = el.getAttribute('data-i18n-ph');
-      if (dict[k]) el.placeholder = dict[k];
-    });
-    const todayISO = toLocalISO(new Date());
-    const dObj = new Date();
-    const dayLabel = DAY_NAMES[currentLang][dObj.getDay()];
-    document.getElementById('todaySubtitle').textContent = currentLang === 'vi'
-      ? `Hôm nay: ${dayLabel}, ${formatVNDate(todayISO)}`
-      : `Today: ${dayLabel}, ${formatVNDate(todayISO)}`;
-
-    document.getElementById('guideBox').innerHTML = currentLang === 'vi' ? `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <strong>📖 Hướng Dẫn Sử Dụng Nhanh (Phiên bản V4.2)</strong>
-        <button class="btn-outline btn-sm" onclick="ReviewApp.toggleGuide()">✖ Đóng</button>
-      </div>
-      <ul style="padding-left:18px; line-height:1.6;">
-        <li><strong>Lịch ôn linh hoạt Cuối tuần / Trong tuần:</strong> Mở <strong>🎛️ Quản lý Bộ & Lịch ôn trong tuần</strong>, bấm vào nhãn lịch của từng bộ để chọn <em>Cuối tuần (Chỉ T7 / Chỉ CN / Cả 2)</em> hoặc <em>Trong tuần (tự do chọn 1 đến 7 ngày - Full tuần)</em>. Khi vừa học xong giáo trình, bạn chỉ cần tăng số ngày ôn trong tuần là toàn bộ bài cũ tự động rải lịch ôn dày hơn!</li>
-        <li><strong>Đánh giá nhanh & Thành thạo chủ động:</strong> Lưu bài mới và chọn <em>Khó / Tạm ổn / Rất thuộc</em> để tự xếp lịch. Chỉ khi bấm <strong>🏆 Thành thạo</strong> bài mới ngừng xếp lịch ôn.</li>
-        <li><strong>Đồng bộ Master DB:</strong> Dữ liệu tự động đồng bộ 1 chạm với Google Drive và lưu chung vào <code>English_Program_Master_DB.json</code>.</li>
-      </ul>` : `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <strong>📖 Quick User Guide (Version V4.2)</strong>
-        <button class="btn-outline btn-sm" onclick="ReviewApp.toggleGuide()">✖ Close</button>
-      </div>
-      <ul style="padding-left:18px; line-height:1.6;">
-        <li><strong>Flexible Weekend / Weekday Schedule:</strong> Open <strong>🎛️ Manage Courses & Weekly Days</strong> and click any course's schedule badge to switch between <em>Weekend (Sat / Sun / Both)</em> or <em>Weekday Mode (1 to 7 days - Full Week)</em>.</li>
-        <li><strong>Quick Rating & Active Mastery:</strong> Rate new lessons as <em>Hard / Okay / Easy</em> to auto-schedule. Lessons stay in rotation until you click <strong>🏆 Mastered</strong>.</li>
-        <li><strong>Master DB Cloud Sync:</strong> Syncs automatically with Google Drive via <code>English_Program_Master_DB.json</code>.</li>
-      </ul>`;
-  }
-
-  function toggleLanguage() {
-    currentLang = currentLang === 'vi' ? 'en' : 'vi';
-    localStorage.setItem(LANG_KEY, currentLang);
-    applyLanguage();
+    db.review = nextState;
+    EP_Core.saveMasterDB(db);
+    updateUndoButton();
     renderAll();
   }
 
-  function toggleGuide() {
-    document.getElementById('guideBox').classList.toggle('hidden');
-  }
-
-  function toggleDrawer(id) {
-    document.getElementById(id).classList.toggle('open');
-  }
-
-  function renderCategories() {
-    const manager = document.getElementById('catManager');
-    const selectCat = document.getElementById('lessonCategory');
-    const filterCat = document.getElementById('filterCategory');
-    const currentVal = selectCat.value;
-    const filterVal = filterCat.value;
-
-    manager.innerHTML = '';
-    selectCat.innerHTML = '';
-    filterCat.innerHTML = `<option value="ALL">${I18N[currentLang].all_cats}</option>`;
-
-    state.categories.forEach(cat => {
-      const isActive = state.activeCategories.includes(cat);
-      const grp = getGroup(cat);
-      const sc = getCatSchedule(cat);
-      const row = document.createElement('div');
-      row.className = 'cat-row-card' + (isActive ? ' active' : '');
-      row.innerHTML = `
-        <div class="cat-left">
-          <span class="cat-toggle" onclick="ReviewApp.toggleCategory('${cat}')">${isActive ? '✅' : '⬜'} ${cat}</span>
-          <span class="group-tag" onclick="ReviewApp.editCategoryGroup('${cat}')">📁 ${grp}</span>
-        </div>
-        <div class="cat-left">
-          <span class="sched-badge" onclick="ReviewApp.openScheduleEditor('${cat}')">🗓️ ${formatScheduleLabel(sc)} ⚙️</span>
-          ${state.categories.length > 1 ? `<button class="btn-outline btn-sm" onclick="ReviewApp.deleteCategory('${cat}')">✖</button>` : ''}
-        </div>`;
-      manager.appendChild(row);
-
-      const opt1 = document.createElement('option');
-      opt1.value = cat; opt1.textContent = `${cat} (${grp})`;
-      selectCat.appendChild(opt1);
-
-      const opt2 = document.createElement('option');
-      opt2.value = cat; opt2.textContent = cat;
-      filterCat.appendChild(opt2);
-    });
-
-    if (state.categories.includes(currentVal)) selectCat.value = currentVal;
-    if (filterVal === 'ALL' || state.categories.includes(filterVal)) filterCat.value = filterVal;
-    renderScheduleEditor();
-  }
-
-  function openScheduleEditor(cat) {
-    editingScheduleCat = (editingScheduleCat === cat) ? null : cat;
-    renderScheduleEditor();
-  }
-
-  function renderScheduleEditor() {
-    const box = document.getElementById('schedEditorBox');
-    if (!editingScheduleCat || !state.categories.includes(editingScheduleCat)) {
-      box.classList.add('hidden');
-      return;
-    }
-    const cat = editingScheduleCat;
-    const sc = getCatSchedule(cat);
-    const isWeekend = sc.mode === 'weekend';
-    const dayOrder = [1, 2, 3, 4, 5, 6, 0];
-
-    const weekendHtml = `
-      <div class="day-pills">
-        <button class="btn-sm ${isWeekend && sc.days.length === 1 && sc.days[0] === 6 ? 'btn-primary' : 'btn-outline'}" onclick="ReviewApp.setWeekendPreset('${cat}', [6])">${currentLang === 'vi' ? 'Chỉ Thứ 7' : 'Saturday Only'}</button>
-        <button class="btn-sm ${isWeekend && sc.days.length === 1 && sc.days[0] === 0 ? 'btn-primary' : 'btn-outline'}" onclick="ReviewApp.setWeekendPreset('${cat}', [0])">${currentLang === 'vi' ? 'Chỉ Chủ Nhật' : 'Sunday Only'}</button>
-        <button class="btn-sm ${isWeekend && sc.days.length === 2 ? 'btn-primary' : 'btn-outline'}" onclick="ReviewApp.setWeekendPreset('${cat}', [6,0])">${currentLang === 'vi' ? 'Cả Thứ 7 & Chủ Nhật (2 ngày)' : 'Both Sat & Sun (2 days)'}</button>
-      </div>`;
-
-    const weekdayHtml = `
-      <div class="day-pills">
-        ${dayOrder.map(d => `<span class="day-pill ${sc.days.includes(d) ? 'selected' : ''}" onclick="ReviewApp.toggleScheduleDay('${cat}', ${d})">${DAY_NAMES[currentLang][d]}</span>`).join('')}
-        <button class="btn-primary btn-sm" onclick="ReviewApp.setFullWeek('${cat}')">${currentLang === 'vi' ? '⚡ Chọn Full 7 ngày' : '⚡ Select Full 7 Days'}</button>
-      </div>`;
-
-    box.classList.remove('hidden');
-    box.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <strong>⚙️ ${currentLang === 'vi' ? 'Cấu hình ngày ôn cho bộ:' : 'Review Schedule for:'} <span style="color:var(--navy,#002D62);">${cat}</span></strong>
-        <button class="btn-outline btn-sm" onclick="ReviewApp.openScheduleEditor('${cat}')">✖</button>
-      </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-        <button class="btn-sm ${isWeekend ? 'btn-primary' : 'btn-outline'}" onclick="ReviewApp.switchScheduleMode('${cat}', 'weekend')">1️⃣ ${currentLang === 'vi' ? 'Chế độ Cuối tuần (T7 / CN)' : 'Weekend Mode (Sat / Sun)'}</button>
-        <button class="btn-sm ${!isWeekend ? 'btn-primary' : 'btn-outline'}" onclick="ReviewApp.switchScheduleMode('${cat}', 'weekday')">2️⃣ ${currentLang === 'vi' ? 'Chế độ Trong tuần (1 → 7 ngày / Full tuần)' : 'Weekday Mode (1 → 7 days / Full Week)'}</button>
-      </div>
-      ${isWeekend ? weekendHtml : weekdayHtml}`;
-  }
-
-  function switchScheduleMode(cat, mode) {
-    state.categorySchedules = state.categorySchedules || {};
-    state.categorySchedules[cat] = mode === 'weekend'
-      ? { mode: 'weekend', days: [0] }
-      : { mode: 'weekday', days: [1, 2, 3, 4, 5, 6, 0] };
-    saveAndSync();
+  function performUndo() {
+    if (!undoStack.length) return;
+    const entry = undoStack.pop();
+    const db = EP_Core.getMasterDB();
+    db.review = JSON.parse(entry.snapshot);
+    EP_Core.saveMasterDB(db);
+    updateUndoButton();
     renderAll();
+    EP_Core.showToast(`↩️ Đã hoàn tác: ${entry.label}`);
   }
 
-  function setWeekendPreset(cat, days) {
-    state.categorySchedules = state.categorySchedules || {};
-    state.categorySchedules[cat] = { mode: 'weekend', days };
-    saveAndSync();
-    renderAll();
-  }
-
-  function setFullWeek(cat) {
-    state.categorySchedules = state.categorySchedules || {};
-    state.categorySchedules[cat] = { mode: 'weekday', days: [1, 2, 3, 4, 5, 6, 0] };
-    saveAndSync();
-    renderAll();
-  }
-
-  function toggleScheduleDay(cat, dayNum) {
-    const sc = getCatSchedule(cat);
-    let next = sc.days.includes(dayNum) ? sc.days.filter(d => d !== dayNum) : [...sc.days, dayNum];
-    if (next.length === 0) return alert(currentLang === 'vi' ? 'Phải chọn ít nhất 1 ngày ôn trong tuần!' : 'Select at least 1 day per week!');
-    state.categorySchedules = state.categorySchedules || {};
-    state.categorySchedules[cat] = { mode: 'weekday', days: next };
-    saveAndSync();
-    renderAll();
-  }
-
-  function editCategoryGroup(cat) {
-    const currentGrp = getGroup(cat);
-    const msg = currentLang === 'vi'
-      ? `Nhập tên Nhóm chung suất cho bộ "${cat}":\n(Các bộ cùng nhóm sẽ chia sẻ lịch ôn tuần tự)`
-      : `Enter Shared Slot Group name for "${cat}":`;
-    const newGrp = prompt(msg, currentGrp);
-    if (newGrp === null) return;
-    state.categoryGroups[cat] = newGrp.trim() || cat;
-    saveAndSync();
-    renderAll();
-  }
-
-  function toggleCategory(cat) {
-    if (state.activeCategories.includes(cat)) {
-      state.activeCategories = state.activeCategories.filter(c => c !== cat);
+  function updateUndoButton() {
+    const btn = document.getElementById('btn-rev-undo');
+    if (!btn) return;
+    if (!undoStack.length) {
+      btn.disabled = true;
+      btn.textContent = '↩️ Hoàn tác (0)';
     } else {
-      state.activeCategories.push(cat);
+      const top = undoStack[undoStack.length - 1];
+      btn.disabled = false;
+      btn.textContent = `↩️ Hoàn tác: ${top.label}`;
     }
-    saveAndSync();
-    renderAll();
   }
 
-  function addCategory() {
-    const input = document.getElementById('newCatInput');
-    const grpInput = document.getElementById('newCatGroupInput');
-    const name = input.value.trim();
-    const grpName = grpInput.value.trim();
-    if (!name) return alert(currentLang === 'vi' ? 'Vui lòng nhập tên bộ bài!' : 'Please enter a course name!');
-    if (state.categories.some(c => c.toLowerCase() === name.toLowerCase())) {
-      return alert(currentLang === 'vi' ? 'Bộ bài này đã tồn tại!' : 'Course already exists!');
+  /* ========================================================================
+     2. OPTION 4A: SMART LOAD BALANCING & SM-2 SCHEDULER
+     ======================================================================== */
+  function countItemsOnDate(items, targetISO, excludeItemId) {
+    return items.filter((it) => !it.completed && it.id !== excludeItemId && it.nextReview === targetISO).length;
+  }
+
+  function findBalancedDate(items, preferredISO, dailyCap, excludeItemId) {
+    let candidate = preferredISO;
+    for (let i = 0; i < 90; i++) {
+      if (countItemsOnDate(items, candidate, excludeItemId) < dailyCap) {
+        return candidate;
+      }
+      candidate = EP_Core.addDaysISO(candidate, 1);
     }
-    state.categories.push(name);
-    state.activeCategories.push(name);
-    state.categoryGroups[name] = grpName || name;
-    state.categorySchedules[name] = { mode: 'weekend', days: [0] };
-    input.value = '';
-    grpInput.value = '';
-    saveAndSync();
-    renderAll();
+    return preferredISO;
   }
 
-  function deleteCategory(cat) {
-    const msg = currentLang === 'vi'
-      ? `Xóa bộ "${cat}" khỏi danh sách quản lý? (Các bài học cũ vẫn được giữ nguyên)`
-      : `Delete course "${cat}"? (Existing lessons will be kept)`;
-    if (!confirm(msg)) return;
-    state.categories = state.categories.filter(c => c !== cat);
-    state.activeCategories = state.activeCategories.filter(c => c !== cat);
-    delete state.categoryGroups[cat];
-    if (state.categorySchedules) delete state.categorySchedules[cat];
-    if (editingScheduleCat === cat) editingScheduleCat = null;
-    saveAndSync();
-    renderAll();
+  function computeNextSM2(item, quality) {
+    // quality: 4 = Easy/Good, 3 = Hard, 1 = Forgot (Reset)
+    let rep = Number(item.rep || 0);
+    let interval = Number(item.interval || 1);
+    let ef = Number(item.ef || 2.5);
+
+    if (quality < 3) {
+      rep = 0;
+      interval = 1;
+    } else {
+      if (rep === 0) interval = 1;
+      else if (rep === 1) interval = 6;
+      else interval = Math.round(interval * ef);
+      rep += 1;
+    }
+
+    ef = ef + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+    if (ef < 1.3) ef = 1.3;
+
+    return { rep, interval, ef: Number(ef.toFixed(2)) };
   }
 
-  function addLesson() {
-    const title = document.getElementById('lessonTitle').value.trim();
-    const category = document.getElementById('lessonCategory').value;
-    const completedDate = document.getElementById('completedDate').value;
+  function reviewLesson(itemId, quality) {
+    const st = getReviewState();
+    const idx = st.items.findIndex((x) => x.id === itemId);
+    if (idx === -1) return;
 
-    if (!title) return alert(currentLang === 'vi' ? 'Vui lòng nhập tên bài học!' : 'Please enter lesson title!');
-    if (!completedDate) return alert(currentLang === 'vi' ? 'Vui lòng chọn ngày học xong!' : 'Please select completed date!');
+    const item = st.items[idx];
+    const nextStats = computeNextSM2(item, quality);
+    const baseDate = EP_Core.todayISO();
+    const rawNextISO = EP_Core.addDaysISO(baseDate, nextStats.interval);
+    const balancedISO = findBalancedDate(st.items, rawNextISO, st.settings.dailyCap, item.id);
 
-    const newId = 'ls_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-    const allowedDays = getGroupAllowedDays(getGroup(category));
-    const nextReview = findNthValidDate(completedDate, allowedDays, 0);
+    item.rep = nextStats.rep;
+    item.interval = nextStats.interval;
+    item.ef = nextStats.ef;
+    item.lastReviewed = baseDate;
+    item.nextReview = balancedISO;
 
-    state.lessons.push({
-      id: newId,
-      title,
-      category,
-      completedDate,
-      nextReview,
-      intervalSlots: 1,
-      reviewCount: 0,
-      mastered: false,
-      isPriority: false
+    const qLabel = quality === 4 ? 'Nhớ tốt' : (quality === 3 ? 'Hơi khó' : 'Quên - ôn lại');
+    commitReviewState(st, `Ôn "${item.title}" (${qLabel})`);
+    EP_Core.showToast(`✅ Đã ghi nhận "${item.title}" → Lịch ôn kế: ${EP_Core.formatVNDate(balancedISO)}`);
+  }
+
+  function pushExcessFromInspectedDate() {
+    const st = getReviewState();
+    const cap = Number(st.settings.dailyCap || 4);
+    const dayItems = st.items.filter((it) => !it.completed && it.nextReview === inspectedDateISO);
+    if (dayItems.length <= cap) return;
+
+    const overflow = dayItems.slice(cap);
+    let nextDay = EP_Core.addDaysISO(inspectedDateISO, 1);
+    overflow.forEach((it) => {
+      const target = findBalancedDate(st.items, nextDay, cap, it.id);
+      it.nextReview = target;
     });
 
-    document.getElementById('lessonTitle').value = '';
-    pendingEvalId = newId;
-    document.getElementById('quickEvalText').innerHTML = currentLang === 'vi'
-      ? `✅ Đã lưu: <strong>${title} (${category})</strong> — Chọn mức độ hiện tại để xếp lịch ôn:`
-      : `✅ Saved: <strong>${title} (${category})</strong> — Rate current memory to schedule review:`;
-    document.getElementById('quickEvalBox').classList.add('show');
-
-    saveAndSync();
-    renderAll();
+    commitReviewState(st, `Dời ${overflow.length} bài quá tải ngày ${EP_Core.formatVNDate(inspectedDateISO)}`);
+    EP_Core.showToast(`⏩ Đã dàn đều ${overflow.length} bài sang các ngày kế tiếp!`);
   }
 
-  function applyInitialRating(rating) {
-    if (!pendingEvalId) return;
-    const lesson = state.lessons.find(l => l.id === pendingEvalId);
-    if (lesson) {
-      const allowedDays = getGroupAllowedDays(getGroup(lesson.category));
-      if (rating === 'hard') {
-        lesson.intervalSlots = 1;
-        lesson.nextReview = findNthValidDate(lesson.completedDate, allowedDays, 0);
-      } else if (rating === 'medium') {
-        lesson.intervalSlots = 2;
-        lesson.nextReview = findNthValidDate(lesson.completedDate, allowedDays, 1);
-      } else if (rating === 'easy') {
-        lesson.intervalSlots = 3;
-        lesson.nextReview = findNthValidDate(lesson.completedDate, allowedDays, 2);
-      }
-    }
-    closeQuickEval();
-    saveAndSync();
-    renderAll();
-  }
+  function rescheduleAllOverdue() {
+    const st = getReviewState();
+    const today = EP_Core.todayISO();
+    const cap = Number(st.settings.dailyCap || 4);
+    const overdueItems = st.items.filter((it) => !it.completed && it.nextReview < today);
+    if (!overdueItems.length) return;
 
-  function closeQuickEval() {
-    pendingEvalId = null;
-    document.getElementById('quickEvalBox').classList.remove('show');
-  }
-
-  function toggleMastered(id) {
-    const lesson = state.lessons.find(l => l.id === id);
-    if (!lesson) return;
-    lesson.mastered = !lesson.mastered;
-    if (lesson.mastered) {
-      lesson.isPriority = false;
-      lesson.nextReview = '';
-    } else {
-      const allowedDays = getGroupAllowedDays(getGroup(lesson.category));
-      lesson.intervalSlots = 1;
-      lesson.nextReview = findNthValidDate(toLocalISO(new Date()), allowedDays, 0);
-    }
-    saveAndSync();
-    renderAll();
-  }
-
-  function togglePriority(id) {
-    const lesson = state.lessons.find(l => l.id === id);
-    if (!lesson) return;
-
-    if (lesson.isPriority) {
-      lesson.isPriority = false;
-    } else {
-      const grp = getGroup(lesson.category);
-      const existingPrio = state.lessons.filter(l => getGroup(l.category) === grp && l.id !== id && l.isPriority);
-      if (existingPrio.length > 0) {
-        const names = existingPrio.map(x => `"${x.title}"`).join(', ');
-        const msg = currentLang === 'vi'
-          ? `Nhóm "${grp}" đã có bài ưu tiên: ${names}.\n\n• [OK]: THAY THẾ bằng bài này.\n• [Cancel / Hủy]: ÔN CẢ HAI trong đợt này.`
-          : `Group "${grp}" already has priority: ${names}.\n\n• [OK]: REPLACE with this lesson.\n• [Cancel]: REVIEW BOTH in this slot.`;
-        if (confirm(msg)) existingPrio.forEach(l => { l.isPriority = false; });
-      }
-      lesson.mastered = false;
-      lesson.isPriority = true;
-      if (!state.activeCategories.includes(lesson.category)) {
-        state.activeCategories.push(lesson.category);
-      }
-    }
-    saveAndSync();
-    renderAll();
-  }
-
-  function reviewLesson(id, rating) {
-    const lesson = state.lessons.find(l => l.id === id);
-    if (!lesson) return;
-    const todayISO = toLocalISO(new Date());
-    const allowedDays = getGroupAllowedDays(getGroup(lesson.category));
-    const currentSlotDate = findNthValidDate(todayISO, allowedDays, 0);
-    const curInterval = lesson.intervalSlots || lesson.intervalWeeks || 1;
-
-    lesson.reviewCount = (lesson.reviewCount || 0) + 1;
-    lesson.lastReviewedDate = currentSlotDate;
-    lesson.isPriority = false;
-    lesson.mastered = false;
-
-    if (rating === 'hard') {
-      lesson.intervalSlots = 1;
-      lesson.nextReview = findNthValidDate(nextDayISO(currentSlotDate), allowedDays, 0);
-    } else if (rating === 'medium') {
-      lesson.intervalSlots = curInterval <= 1 ? 2 : Math.min(curInterval + 1, 8);
-      lesson.nextReview = findNthValidDate(nextDayISO(currentSlotDate), allowedDays, lesson.intervalSlots - 1);
-    } else if (rating === 'easy') {
-      lesson.intervalSlots = curInterval <= 1 ? 3 : Math.min(curInterval + 2, 12);
-      lesson.nextReview = findNthValidDate(nextDayISO(currentSlotDate), allowedDays, lesson.intervalSlots - 1);
-    }
-    saveAndSync();
-    renderAll();
-  }
-
-  function deleteLesson(id) {
-    const msg = currentLang === 'vi' ? 'Bạn có chắc muốn xóa bài học này không?' : 'Delete this lesson?';
-    if (!confirm(msg)) return;
-    state.lessons = state.lessons.filter(l => l.id !== id);
-    saveAndSync();
-    renderAll();
-  }
-
-  function clearAllData() {
-    const warn = currentLang === 'vi'
-      ? '⚠️ CẢNH BÁO: Bạn nên bấm "⬇️ Export Data (.json)" hoặc đồng bộ Google Drive trước khi xóa!\n\nTiếp tục?'
-      : '⚠️ WARNING: Back up via Export JSON or Google Drive first!\n\nContinue?';
-    if (!confirm(warn)) return;
-    const opt = currentLang === 'vi'
-      ? 'Chọn cách xóa:\n• [OK]: CHỈ XÓA danh sách bài học (Giữ Bộ bài & Lịch ôn).\n• [Cancel]: ĐẶT LẠI TRẮNG TOÀN BỘ.'
-      : 'Choose reset option:\n• [OK]: Clear ONLY lessons (Keep Courses & Schedules).\n• [Cancel]: FULL FACTORY RESET.';
-    if (confirm(opt)) {
-      state.lessons = [];
-    } else {
-      state = getDefaultData();
-    }
-    closeQuickEval();
-    saveAndSync();
-    renderAll();
-  }
-
-  function switchTab(tab) {
-    currentTab = tab;
-    document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
-    document.getElementById('tab-' + tab).classList.add('active');
-    renderLessons();
-  }
-
-  function filterByCategoryFromTable(cat) {
-    document.getElementById('filterCategory').value = cat;
-    switchTab('all');
-  }
-
-  function renderSummaryTable(slotMap, todayISO) {
-    const tbody = document.getElementById('summaryTableBody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-
-    const allCats = [...new Set([...state.categories, ...state.lessons.map(l => l.category)])];
-    let grandTotal = 0, grandDue = 0, grandWait = 0, grandMast = 0;
-
-    allCats.forEach(cat => {
-      const list = state.lessons.filter(l => l.category === cat);
-      const total = list.length;
-      const mast = list.filter(l => l.mastered).length;
-      const due = list.filter(l => !l.mastered && state.activeCategories.includes(cat) && slotMap[l.id] && slotMap[l.id] <= todayISO).length;
-      const wait = total - mast - due;
-      const pct = total > 0 ? Math.round((mast / total) * 100) : 0;
-
-      grandTotal += total; grandDue += due; grandWait += wait; grandMast += mast;
-
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td><span class="cat-link" onclick="ReviewApp.filterByCategoryFromTable('${cat}')">${cat}</span></td>
-        <td>${getGroup(cat)}</td>
-        <td>${formatScheduleLabel(getCatSchedule(cat))}</td>
-        <td><strong>${total}</strong></td>
-        <td style="color:var(--navy,#002D62);font-weight:700;">${due}</td>
-        <td>${wait}</td>
-        <td style="color:var(--easy);font-weight:700;">${mast}</td>
-        <td><span class="prog-bar"><span class="prog-fill" style="width:${pct}%"></span></span>${pct}%</td>
-      `;
-      tbody.appendChild(tr);
+    overdueItems.forEach((it) => {
+      it.nextReview = findBalancedDate(st.items, today, cap, it.id);
     });
 
-    const grandPct = grandTotal > 0 ? Math.round((grandMast / grandTotal) * 100) : 0;
-    const totalTr = document.createElement('tr');
-    totalTr.className = 'total-row';
-    totalTr.innerHTML = `
-      <td>${currentLang === 'vi' ? 'TỔNG CỘNG' : 'TOTAL'}</td>
-      <td>—</td>
-      <td>—</td>
-      <td>${grandTotal}</td>
-      <td>${grandDue}</td>
-      <td>${grandWait}</td>
-      <td>${grandMast}</td>
-      <td>${grandPct}%</td>
-    `;
-    tbody.appendChild(totalTr);
+    commitReviewState(st, `Lên lịch lại ${overdueItems.length} bài quá hạn`);
+    EP_Core.showToast(`🔄 Đã lên lịch lại ${overdueItems.length} bài quá hạn từ hôm nay!`);
   }
 
-  function renderLessons() {
-    const listEl = document.getElementById('lessonList');
-    const filterCat = document.getElementById('filterCategory').value;
-    const keyword = (document.getElementById('searchInput').value || '').trim().toLowerCase();
-    const todayISO = toLocalISO(new Date());
-    const slotMap = computeSlotSchedule();
+  /* ========================================================================
+     3. RENDERING SECTIONS
+     ======================================================================== */
+  function getDeckName(st, deckId) {
+    const d = st.decks.find((x) => x.id === deckId);
+    return d ? d.name : 'General';
+  }
 
-    renderSummaryTable(slotMap, todayISO);
-
-    const dueLessons = state.lessons.filter(l => !l.mastered && state.activeCategories.includes(l.category) && slotMap[l.id] && slotMap[l.id] <= todayISO);
-    const upcomingLessons = state.lessons.filter(l => !l.mastered && state.activeCategories.includes(l.category) && slotMap[l.id] && slotMap[l.id] > todayISO);
-    const masteredCount = state.lessons.filter(l => l.mastered).length;
-
-    document.getElementById('count-due').textContent = dueLessons.length;
-    document.getElementById('count-upcoming').textContent = upcomingLessons.length;
-    document.getElementById('count-all').textContent = state.lessons.length;
-
-    document.getElementById('kpiDue').textContent = dueLessons.length;
-    document.getElementById('kpiTotal').textContent = state.lessons.length;
-    document.getElementById('kpiMastered').textContent = masteredCount;
-
-    let displayList = [];
-    if (currentTab === 'due') {
-      displayList = [...dueLessons];
-    } else if (currentTab === 'upcoming') {
-      displayList = [...upcomingLessons].sort((a, b) => (slotMap[a.id] || '').localeCompare(slotMap[b.id] || ''));
-    } else {
-      displayList = [...state.lessons].sort((a, b) => (b.completedDate || '').localeCompare(a.completedDate || ''));
+  function renderDeckFilterBar(st) {
+    const bar = document.getElementById('rev-deck-filter-bar');
+    if (!bar) return;
+    if (selectedDeckId !== 'all' && !st.decks.some((d) => d.id === selectedDeckId)) {
+      selectedDeckId = 'all';
     }
 
-    if (filterCat !== 'ALL') displayList = displayList.filter(l => l.category === filterCat);
-    if (keyword) displayList = displayList.filter(l => (l.title || '').toLowerCase().includes(keyword));
+    const totalAll = st.items.length;
+    let html = `<button type="button" class="pill-btn ${selectedDeckId === 'all' ? 'active' : ''}" data-deck="all">📚 Tất cả các bộ (${totalAll})</button>`;
 
-    if (displayList.length === 0) {
-      listEl.innerHTML = `<div class="empty-state">${I18N[currentLang].empty}</div>`;
-      return;
-    }
-
-    listEl.innerHTML = '';
-    displayList.forEach(lesson => {
-      const effDate = slotMap[lesson.id] || lesson.nextReview;
-      const isDue = !lesson.mastered && effDate && effDate <= todayISO && state.activeCategories.includes(lesson.category);
-      const dayTag = effDate ? DAY_NAMES[currentLang][parseISO(effDate).getDay()] : '';
-      const item = document.createElement('div');
-      item.className = 'lesson-item' + (lesson.mastered ? ' mastered' : (isDue ? ' due' : '')) + (lesson.isPriority ? ' priority' : '');
-
-      const statusBadge = lesson.mastered
-        ? `<span class="badge badge-mast">${currentLang === 'vi' ? '🏆 Đã thành thạo' : '🏆 Mastered'}</span>`
-        : (lesson.isPriority ? `<span class="badge badge-prio">${currentLang === 'vi' ? '⚡ Ưu tiên đợt này' : '⚡ Priority'}</span>` : '');
-
-      const dateText = lesson.mastered
-        ? (currentLang === 'vi'
-            ? `<span>✅ Học xong: <strong>${formatVNDate(lesson.completedDate)}</strong></span><span>🔄 Đã ôn: <strong>${lesson.reviewCount} lần</strong></span>`
-            : `<span>✅ Completed: <strong>${formatVNDate(lesson.completedDate)}</strong></span><span>🔄 Reviewed: <strong>${lesson.reviewCount}x</strong></span>`)
-        : (currentLang === 'vi'
-            ? `<span>📅 Học xong: <strong>${formatVNDate(lesson.completedDate)}</strong></span><span>🎯 Lịch ôn: <strong>${dayTag}, ${formatVNDate(effDate)}</strong></span><span>🔄 Đã ôn: <strong>${lesson.reviewCount} lần</strong></span>`
-            : `<span>📅 Completed: <strong>${formatVNDate(lesson.completedDate)}</strong></span><span>🎯 Next Review: <strong>${dayTag}, ${formatVNDate(effDate)}</strong></span><span>🔄 Reviewed: <strong>${lesson.reviewCount}x</strong></span>`);
-
-      const pinBtn = lesson.isPriority
-        ? `<button class="btn-pin pinned" onclick="ReviewApp.togglePriority('${lesson.id}')">${I18N[currentLang].btn_unpin}</button>`
-        : `<button class="btn-pin" onclick="ReviewApp.togglePriority('${lesson.id}')">${I18N[currentLang].btn_pin}</button>`;
-
-      const masterBtn = lesson.mastered
-        ? `<button class="btn-master is-mastered" onclick="ReviewApp.toggleMastered('${lesson.id}')">${I18N[currentLang].btn_unmast}</button>`
-        : `<button class="btn-master" onclick="ReviewApp.toggleMastered('${lesson.id}')">${I18N[currentLang].btn_mast}</button>`;
-
-      item.innerHTML = `
-        <div class="lesson-info">
-          <div class="lesson-title">
-            <span>${lesson.title}</span>
-            <span class="badge badge-cat">${lesson.category}</span>
-            ${statusBadge}
-          </div>
-          <div class="lesson-meta">${dateText}</div>
-        </div>
-        <div class="lesson-actions">
-          ${!isDue || lesson.isPriority ? pinBtn : ''}
-          ${masterBtn}
-          <button class="btn-rate btn-hard" onclick="ReviewApp.reviewLesson('${lesson.id}', 'hard')">${I18N[currentLang].rate_hard}</button>
-          <button class="btn-rate btn-medium" onclick="ReviewApp.reviewLesson('${lesson.id}', 'medium')">${I18N[currentLang].rate_med}</button>
-          <button class="btn-rate btn-easy" onclick="ReviewApp.reviewLesson('${lesson.id}', 'easy')">${I18N[currentLang].rate_easy}</button>
-          <button class="btn-outline btn-sm" onclick="ReviewApp.deleteLesson('${lesson.id}')">🗑️</button>
-        </div>
-      `;
-      listEl.appendChild(item);
+    st.decks.forEach((d) => {
+      const cnt = st.items.filter((it) => it.deckId === d.id).length;
+      html += `<button type="button" class="pill-btn ${selectedDeckId === d.id ? 'active' : ''}" data-deck="${d.id}">${escapeHTML(d.name)} (${cnt})</button>`;
     });
-  }
 
-  function exportData() {
-    const stamp = EP.formatDateVN().replace(/\//g, '-');
-    const dataStr = JSON.stringify({ version: 'V4.2', exportedAt: stamp, ...state }, null, 2);
-    const blob = new Blob([dataStr], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `Review_Tracker_V4.2_${stamp}.json`;
-    a.click();
-  }
-
-  function importData(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function (e) {
-      try {
-        const parsed = JSON.parse(e.target.result);
-        if (!Array.isArray(parsed.lessons)) throw new Error('Invalid format');
-        state = migratePayload(parsed);
-        saveAndSync();
+    bar.innerHTML = html;
+    bar.querySelectorAll('.pill-btn').forEach((btn) => {
+      btn.onclick = () => {
+        selectedDeckId = btn.getAttribute('data-deck');
         renderAll();
-        alert(currentLang === 'vi' ? '✅ Đã nhập dữ liệu & đồng bộ Master DB!' : '✅ Data imported & synced to Master DB!');
-      } catch (err) {
-        alert(currentLang === 'vi' ? '❌ File JSON không hợp lệ!' : '❌ Invalid JSON file!');
+      };
+    });
+  }
+
+  function renderOverdueSection(st) {
+    const sec = document.getElementById('rev-overdue-section');
+    const countEl = document.getElementById('rev-overdue-count');
+    const wrap = document.getElementById('rev-overdue-list');
+    if (!sec || !wrap) return;
+
+    const today = EP_Core.todayISO();
+    const list = st.items.filter((it) => {
+      if (it.completed) return false;
+      if (selectedDeckId !== 'all' && it.deckId !== selectedDeckId) return false;
+      return it.nextReview < today;
+    }).sort((a, b) => a.nextReview.localeCompare(b.nextReview));
+
+    if (!list.length) {
+      sec.style.display = 'none';
+      return;
+    }
+
+    sec.style.display = 'block';
+    countEl.textContent = String(list.length);
+
+    let rows = list.map((it) => {
+      const lateDays = EP_Core.diffDaysISO(it.nextReview, today);
+      return `
+        <tr>
+          <td><span class="badge badge-navy">${escapeHTML(getDeckName(st, it.deckId))}</span></td>
+          <td><b>${escapeHTML(it.title)}</b></td>
+          <td><span class="badge badge-bad">Trễ ${lateDays} ngày (${EP_Core.formatVNDate(it.nextReview)})</span></td>
+          <td>Vòng ${it.rep}</td>
+          <td>
+            <div class="crud-actions">
+              <button type="button" class="btn btn-good btn-xs" data-act="rev-good" data-id="${it.id}">✓ Nhớ tốt</button>
+              <button type="button" class="btn btn-warn btn-xs" data-act="rev-hard" data-id="${it.id}">~ Hơi khó</button>
+              <button type="button" class="btn btn-danger btn-xs" data-act="rev-again" data-id="${it.id}">✕ Quên</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Bộ giáo trình</th>
+            <th>Tên bài học</th>
+            <th>Mức trễ hạn</th>
+            <th>Lần ôn</th>
+            <th>Xử lý ngay</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    bindActionButtons(wrap);
+  }
+
+  function renderDailyDispatcher(st) {
+    const inpDate = document.getElementById('inp-rev-inspect-date');
+    if (inpDate) inpDate.value = EP_Core.formatVNDate(inspectedDateISO);
+
+    const summaryBar = document.getElementById('rev-day-summary-bar');
+    const wrap = document.getElementById('rev-day-table-wrap');
+    if (!summaryBar || !wrap) return;
+
+    const today = EP_Core.todayISO();
+    const cap = Number(st.settings.dailyCap || 4);
+    const isToday = inspectedDateISO === today;
+
+    const dayItems = st.items.filter((it) => {
+      if (it.completed) return false;
+      if (selectedDeckId !== 'all' && it.deckId !== selectedDeckId) return false;
+      return it.nextReview === inspectedDateISO;
+    });
+
+    const isOverCap = dayItems.length > cap;
+    const dateTag = isToday
+      ? `<span class="badge badge-navy">📍 HÔM NAY (${EP_Core.formatVNDate(inspectedDateISO)})</span>`
+      : `<span class="badge badge-warn">🔍 ĐANG KIỂM TRA NGÀY: ${EP_Core.formatVNDate(inspectedDateISO)}</span>`;
+
+    const capTag = isOverCap
+      ? `<span class="badge badge-bad">⚠️ Quá tải: ${dayItems.length}/${cap} bài</span>`
+      : `<span class="badge badge-good">✅ Tải trọng: ${dayItems.length}/${cap} bài</span>`;
+
+    const pushBtn = isOverCap
+      ? `<button type="button" id="btn-push-overflow" class="btn btn-warn btn-xs">⏩ Dời ${dayItems.length - cap} bài dư sang ngày kế tiếp</button>`
+      : '';
+
+    summaryBar.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        ${dateTag}
+        ${capTag}
+      </div>
+      <div>${pushBtn}</div>`;
+
+    const btnPush = document.getElementById('btn-push-overflow');
+    if (btnPush) btnPush.onclick = pushExcessFromInspectedDate;
+
+    if (!dayItems.length) {
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Không có bài ôn tập nào vào ngày <b>${EP_Core.formatVNDate(inspectedDateISO)}</b>.</div>`;
+      return;
+    }
+
+    const rows = dayItems.map((it) => `
+      <tr>
+        <td><span class="badge badge-navy">${escapeHTML(getDeckName(st, it.deckId))}</span></td>
+        <td>
+          <b>${escapeHTML(it.title)}</b>
+          ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);">${escapeHTML(it.note)}</div>` : ''}
+        </td>
+        <td>Vòng ${it.rep} · Cách ${it.interval} ngày</td>
+        <td>
+          <div class="crud-actions">
+            <button type="button" class="btn btn-good btn-xs" data-act="rev-good" data-id="${it.id}">✓ Nhớ tốt</button>
+            <button type="button" class="btn btn-warn btn-xs" data-act="rev-hard" data-id="${it.id}">~ Hơi khó</button>
+            <button type="button" class="btn btn-danger btn-xs" data-act="rev-again" data-id="${it.id}">✕ Quên</button>
+            <button type="button" class="crud-btn" data-act="edit-item" data-id="${it.id}" title="Sửa">✏️</button>
+          </div>
+        </td>
+      </tr>`).join('');
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Bộ giáo trình</th>
+            <th>Tên bài học</th>
+            <th>Chu kỳ SM-2</th>
+            <th>Đánh giá ôn tập</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    bindActionButtons(wrap);
+  }
+
+  function renderAllItemsOverview(st) {
+    const wrap = document.getElementById('rev-all-items-wrap');
+    if (!wrap) return;
+
+    const filtered = st.items.filter((it) => selectedDeckId === 'all' || it.deckId === selectedDeckId);
+    if (!filtered.length) {
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có bài học nào trong danh sách. Bấm <b>➕ Thêm bài ôn mới</b> để bắt đầu.</div>`;
+      return;
+    }
+
+    const today = EP_Core.todayISO();
+    const rows = filtered.map((it) => {
+      const globalIdx = st.items.findIndex((x) => x.id === it.id);
+      let statusBadge = `<span class="badge badge-navy">📅 ${EP_Core.formatVNDate(it.nextReview)}</span>`;
+      if (it.nextReview === today) statusBadge = `<span class="badge badge-warn">📍 Hôm nay (${EP_Core.formatVNDate(it.nextReview)})</span>`;
+      else if (it.nextReview < today) statusBadge = `<span class="badge badge-bad">⚠️ Quá hạn (${EP_Core.formatVNDate(it.nextReview)})</span>`;
+
+      return `
+        <tr>
+          <td><span class="badge badge-navy">${escapeHTML(getDeckName(st, it.deckId))}</span></td>
+          <td>
+            <b>${escapeHTML(it.title)}</b>
+            ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);">${escapeHTML(it.note)}</div>` : ''}
+          </td>
+          <td>Vòng <b>${it.rep}</b> (EF ${it.ef})</td>
+          <td>${statusBadge}</td>
+          <td>
+            <div class="crud-actions">
+              <button type="button" class="crud-btn" data-act="move-up" data-idx="${globalIdx}" ${globalIdx === 0 ? 'disabled' : ''} title="Di chuyển lên">⬆</button>
+              <button type="button" class="crud-btn" data-act="move-down" data-idx="${globalIdx}" ${globalIdx === st.items.length - 1 ? 'disabled' : ''} title="Di chuyển xuống">⬇</button>
+              <button type="button" class="crud-btn" data-act="edit-item" data-id="${it.id}" title="Sửa bài">✏️</button>
+              <button type="button" class="crud-btn del" data-act="del-item" data-id="${it.id}" title="Xóa bài">🗑️</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Bộ giáo trình</th>
+            <th>Tên bài học</th>
+            <th>Tiến độ vòng</th>
+            <th>Ngày ôn kế tiếp</th>
+            <th>Thao tác (Sửa / Di chuyển / Xóa)</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    bindActionButtons(wrap);
+  }
+
+  function bindActionButtons(container) {
+    container.querySelectorAll('[data-act]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-act');
+        const id = btn.getAttribute('data-id');
+        const idx = Number(btn.getAttribute('data-idx'));
+
+        if (act === 'rev-good') reviewLesson(id, 4);
+        else if (act === 'rev-hard') reviewLesson(id, 3);
+        else if (act === 'rev-again') reviewLesson(id, 1);
+        else if (act === 'edit-item') openItemModal(id);
+        else if (act === 'del-item') deleteReviewItem(id);
+        else if (act === 'move-up') moveReviewItem(idx, -1);
+        else if (act === 'move-down') moveReviewItem(idx, 1);
+      };
+    });
+  }
+
+  /* ========================================================================
+     4. CRUD MODALS FOR ITEMS & DECKS
+     ======================================================================== */
+  function openItemModal(editId) {
+    const st = getReviewState();
+    const modal = document.getElementById('rev-item-modal');
+    const titleEl = document.getElementById('rev-item-modal-title');
+    const hidId = document.getElementById('hid-rev-item-id');
+    const selDeck = document.getElementById('sel-rev-item-deck');
+    const inpTitle = document.getElementById('inp-rev-item-title');
+    const inpDate = document.getElementById('inp-rev-item-date');
+    const inpRep = document.getElementById('inp-rev-item-rep');
+    const inpNote = document.getElementById('inp-rev-item-note');
+
+    selDeck.innerHTML = st.decks.map((d) => `<option value="${d.id}">${escapeHTML(d.name)}</option>`).join('');
+
+    if (editId) {
+      const it = st.items.find((x) => x.id === editId);
+      if (!it) return;
+      titleEl.textContent = '✏️ Chỉnh Sửa Bài Ôn Tập';
+      hidId.value = it.id;
+      selDeck.value = it.deckId;
+      inpTitle.value = it.title;
+      inpDate.value = EP_Core.formatVNDate(it.nextReview);
+      inpRep.value = it.rep;
+      inpNote.value = it.note || '';
+    } else {
+      titleEl.textContent = '➕ Thêm Bài Ôn Tập Mới';
+      hidId.value = '';
+      if (selectedDeckId !== 'all') selDeck.value = selectedDeckId;
+      inpTitle.value = '';
+      inpDate.value = EP_Core.formatVNDate(inspectedDateISO || EP_Core.todayISO());
+      inpRep.value = '0';
+      inpNote.value = '';
+    }
+
+    modal.classList.add('open');
+  }
+
+  function saveItemFromModal() {
+    const st = getReviewState();
+    const editId = document.getElementById('hid-rev-item-id').value;
+    const deckId = document.getElementById('sel-rev-item-deck').value;
+    const title = document.getElementById('inp-rev-item-title').value.trim();
+    const dateVN = document.getElementById('inp-rev-item-date').value.trim();
+    const rep = Math.max(0, Number(document.getElementById('inp-rev-item-rep').value || 0));
+    const note = document.getElementById('inp-rev-item-note').value.trim();
+
+    if (!title) {
+      EP_Core.showToast('Vui lòng nhập tên bài học.');
+      return;
+    }
+    const isoDate = EP_Core.parseVNDateToISO(dateVN);
+    if (!isoDate) {
+      EP_Core.showToast('Ngày không hợp lệ. Vui lòng nhập đúng định dạng DD/MM/YYYY.');
+      return;
+    }
+
+    const cap = Number(st.settings.dailyCap || 4);
+    const balancedDate = findBalancedDate(st.items, isoDate, cap, editId || null);
+
+    if (editId) {
+      const it = st.items.find((x) => x.id === editId);
+      if (it) {
+        it.deckId = deckId;
+        it.title = title;
+        it.nextReview = balancedDate;
+        it.rep = rep;
+        it.note = note;
       }
-      event.target.value = '';
-    };
-    reader.readAsText(file);
+      commitReviewState(st, `Sửa bài "${title}"`);
+    } else {
+      st.items.push({
+        id: 'rev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        deckId,
+        title,
+        nextReview: balancedDate,
+        rep,
+        interval: rep === 0 ? 1 : 6,
+        ef: 2.5,
+        note
+      });
+      commitReviewState(st, `Thêm bài "${title}"`);
+    }
+
+    document.getElementById('rev-item-modal').classList.remove('open');
+    if (balancedDate !== isoDate) {
+      EP_Core.showToast(`⚖️ Ngày ${EP_Core.formatVNDate(isoDate)} đã đạt trần ${cap} bài → Tự động xếp sang ${EP_Core.formatVNDate(balancedDate)}.`);
+    } else {
+      EP_Core.showToast(`💾 Đã lưu "${title}" (${EP_Core.formatVNDate(balancedDate)})`);
+    }
+  }
+
+  function deleteReviewItem(itemId) {
+    const st = getReviewState();
+    const it = st.items.find((x) => x.id === itemId);
+    if (!it) return;
+    EP_Core.confirmAction(
+      '🗑️ Xác Nhận Xóa Bài Ôn Tập',
+      `Bạn có chắc chắn muốn xóa bài <b>${escapeHTML(it.title)}</b> khỏi danh sách ôn tập không?`,
+      () => {
+        st.items = st.items.filter((x) => x.id !== itemId);
+        commitReviewState(st, `Xóa bài "${it.title}"`);
+        EP_Core.showToast(`🗑️ Đã xóa "${it.title}"`);
+      },
+      true
+    );
+  }
+
+  function moveReviewItem(idx, dir) {
+    const st = getReviewState();
+    const target = idx + dir;
+    if (target < 0 || target >= st.items.length) return;
+    const temp = st.items[idx];
+    st.items[idx] = st.items[target];
+    st.items[target] = temp;
+    commitReviewState(st, `Di chuyển "${temp.title}"`);
+  }
+
+  function renderDeckCrudModal() {
+    const st = getReviewState();
+    const wrap = document.getElementById('rev-deck-crud-list');
+    if (!wrap) return;
+
+    const rows = st.decks.map((d, idx) => {
+      const count = st.items.filter((x) => x.deckId === d.id).length;
+      return `
+        <tr>
+          <td><b>${escapeHTML(d.name)}</b> <span style="color:var(--text-muted);font-size:0.82rem;">(${count} bài)</span></td>
+          <td>
+            <div class="crud-actions">
+              <button type="button" class="crud-btn" data-dact="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>⬆</button>
+              <button type="button" class="crud-btn" data-dact="down" data-idx="${idx}" ${idx === st.decks.length - 1 ? 'disabled' : ''}>⬇</button>
+              <button type="button" class="crud-btn" data-dact="edit" data-id="${d.id}">✏️ Sửa</button>
+              <button type="button" class="crud-btn del" data-dact="del" data-id="${d.id}" ${st.decks.length <= 1 ? 'disabled' : ''}>🗑️ Xóa</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    wrap.innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Tên bộ giáo trình</th><th>Thao tác</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+
+    wrap.querySelectorAll('[data-dact]').forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.getAttribute('data-dact');
+        const id = btn.getAttribute('data-id');
+        const idx = Number(btn.getAttribute('data-idx'));
+        const cur = getReviewState();
+
+        if (act === 'up' && idx > 0) {
+          [cur.decks[idx - 1], cur.decks[idx]] = [cur.decks[idx], cur.decks[idx - 1]];
+          commitReviewState(cur, 'Sắp xếp bộ giáo trình');
+          renderDeckCrudModal();
+        } else if (act === 'down' && idx < cur.decks.length - 1) {
+          [cur.decks[idx + 1], cur.decks[idx]] = [cur.decks[idx], cur.decks[idx + 1]];
+          commitReviewState(cur, 'Sắp xếp bộ giáo trình');
+          renderDeckCrudModal();
+        } else if (act === 'edit') {
+          const deck = cur.decks.find((x) => x.id === id);
+          if (!deck) return;
+          const nextName = prompt('Nhập tên mới cho bộ giáo trình:', deck.name);
+          if (nextName && nextName.trim()) {
+            deck.name = nextName.trim();
+            commitReviewState(cur, `Đổi tên bộ "${deck.name}"`);
+            renderDeckCrudModal();
+          }
+        } else if (act === 'del' && cur.decks.length > 1) {
+          const deck = cur.decks.find((x) => x.id === id);
+          if (!deck) return;
+          EP_Core.confirmAction(
+            '🗑️ Xác Nhận Xóa Bộ Giáo Trình',
+            `Xóa bộ <b>${escapeHTML(deck.name)}</b>? Các bài bên trong sẽ được chuyển về bộ đầu tiên để không mất dữ liệu.`,
+            () => {
+              const fallbackId = cur.decks.find((x) => x.id !== id).id;
+              cur.items.forEach((it) => { if (it.deckId === id) it.deckId = fallbackId; });
+              cur.decks = cur.decks.filter((x) => x.id !== id);
+              commitReviewState(cur, `Xóa bộ "${deck.name}"`);
+              renderDeckCrudModal();
+            },
+            true
+          );
+        }
+      };
+    });
+  }
+
+  function escapeHTML(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function renderAll() {
-    applyLanguage();
-    renderCategories();
-    renderLessons();
+    const st = getReviewState();
+    const capInp = document.getElementById('inp-rev-daily-cap');
+    if (capInp) capInp.value = st.settings.dailyCap;
+    renderDeckFilterBar(st);
+    renderOverdueSection(st);
+    renderDailyDispatcher(st);
+    renderAllItemsOverview(st);
+    updateUndoButton();
   }
 
-  EP.registerModule('review', {
-    getDefaultData: getDefaultData,
-    migrateOldData: migrateOldData,
-    render: (data) => {
-      state = migratePayload(data);
-      const dateInput = document.getElementById('completedDate');
-      if (dateInput && !dateInput.value) dateInput.value = toLocalISO(new Date());
-      renderAll();
-    }
-  });
+  /* ========================================================================
+     5. BOOTSTRAP & EVENT WIRING
+     ======================================================================== */
+  function initReviewApp() {
+    const inpInspect = document.getElementById('inp-rev-inspect-date');
+    const inpItemDate = document.getElementById('inp-rev-item-date');
 
-  return {
-    toggleLanguage, toggleGuide, toggleDrawer,
-    openScheduleEditor, switchScheduleMode, setWeekendPreset, setFullWeek, toggleScheduleDay,
-    editCategoryGroup, toggleCategory, addCategory, deleteCategory,
-    addLesson, applyInitialRating, closeQuickEval,
-    toggleMastered, togglePriority, reviewLesson, deleteLesson, clearAllData,
-    switchTab, filterByCategoryFromTable, renderLessons, exportData, importData
-  };
+    [inpInspect, inpItemDate].forEach((el) => {
+      if (el) {
+        el.addEventListener('input', () => EP_Core.formatVNDateInputMask(el));
+      }
+    });
+
+    if (inpInspect) {
+      inpInspect.addEventListener('change', () => {
+        const parsed = EP_Core.parseVNDateToISO(inpInspect.value);
+        if (parsed) {
+          inspectedDateISO = parsed;
+          renderAll();
+        } else {
+          EP_Core.showToast('Định dạng ngày phải là DD/MM/YYYY.');
+          inpInspect.value = EP_Core.formatVNDate(inspectedDateISO);
+        }
+      });
+    }
+
+    document.getElementById('btn-rev-prev-day').onclick = () => {
+      inspectedDateISO = EP_Core.addDaysISO(inspectedDateISO, -1);
+      renderAll();
+    };
+    document.getElementById('btn-rev-next-day').onclick = () => {
+      inspectedDateISO = EP_Core.addDaysISO(inspectedDateISO, 1);
+      renderAll();
+    };
+    document.getElementById('btn-rev-today').onclick = () => {
+      inspectedDateISO = EP_Core.todayISO();
+      renderAll();
+    };
+
+    document.getElementById('btn-save-rev-cap').onclick = () => {
+      const val = Math.max(1, Math.min(30, Number(document.getElementById('inp-rev-daily-cap').value || 4)));
+      const st = getReviewState();
+      st.settings.dailyCap = val;
+      commitReviewState(st, `Đặt giới hạn ${val} bài/ngày`);
+      EP_Core.showToast(`💾 Đã lưu giới hạn tối đa ${val} bài ôn/ngày.`);
+    };
+
+    document.getElementById('btn-reschedule-overdue').onclick = rescheduleAllOverdue;
+    document.getElementById('btn-open-add-item').onclick = () => openItemModal(null);
+    document.getElementById('btn-close-item-modal').onclick = () => document.getElementById('rev-item-modal').classList.remove('open');
+    document.getElementById('btn-cancel-item-modal').onclick = () => document.getElementById('rev-item-modal').classList.remove('open');
+    document.getElementById('btn-save-item-modal').onclick = saveItemFromModal;
+
+    document.getElementById('btn-open-deck-modal').onclick = () => {
+      renderDeckCrudModal();
+      document.getElementById('rev-deck-modal').classList.add('open');
+    };
+    document.getElementById('btn-close-deck-modal').onclick = () => document.getElementById('rev-deck-modal').classList.remove('open');
+    document.getElementById('btn-done-deck-modal').onclick = () => document.getElementById('rev-deck-modal').classList.remove('open');
+
+    document.getElementById('btn-add-deck').onclick = () => {
+      const inp = document.getElementById('inp-new-deck-name');
+      const name = inp.value.trim();
+      if (!name) return;
+      const st = getReviewState();
+      st.decks.push({ id: 'deck_' + Date.now(), name });
+      inp.value = '';
+      commitReviewState(st, `Thêm bộ "${name}"`);
+      renderDeckCrudModal();
+    };
+
+    document.getElementById('btn-rev-undo').onclick = performUndo;
+
+    document.getElementById('btn-rev-reset').onclick = () => {
+      EP_Core.confirmAction(
+        '⚠️ Xác Nhận Làm Trắng Dữ Liệu Review Tracker',
+        'Toàn bộ danh sách bài ôn tập sẽ bị xóa trắng về mặc định. Bạn vẫn có thể bấm Hoàn tác ngay sau đó nếu đổi ý.',
+        () => {
+          commitReviewState(createDefaultReviewState(), 'Làm trắng dữ liệu Review Tracker');
+          EP_Core.showToast('🗑️ Đã làm trắng dữ liệu Review Tracker.');
+        },
+        true
+      );
+    };
+
+    window.addEventListener('ep-db-updated', renderAll);
+    renderAll();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initReviewApp);
+  } else {
+    initReviewApp();
+  }
 })();

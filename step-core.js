@@ -1,371 +1,254 @@
-/* =========================================================
-   step-core.js (V4.3 – LÕI DỮ LIỆU, THỐNG KÊ, POMODORO & SONG NGỮ)
-   ========================================================= */
-window.StepCore = (function () {
-  const LEGACY_KEYS = ['english_step_tracker_v2', 'english_step_tracker_v1'];
-  const LANG_KEY = 'english_step_tracker_lang';
+/* ==========================================================================
+   STEP TRACKER V5 - CORE STATE, AUTO-PREFILL INPROCESS, REST DAY & UNDO
+   - Clean blank default template + Auto-Migration from V1 / V4.x
+   - Option 2B: Auto-prefill 'Inprocess' on new active days, Fixed Weekly Rest
+     Day (default Sunday = 0), and 1-click Rest Day Swap
+   - Smart Color Palette auto-suggester for Programs
+   - Session Audit Undo Stack (up to 25 named actions)
+   ========================================================================== */
 
-  const I18N = {
-    vi: {
-      app_title: '📘 ENGLISH STEP TRACKER V4.3',
-      btn_pomo: '⏱️ Pomodoro (25:00)',
-      btn_drive: '☁️ Đồng bộ Google Drive',
-      btn_guide: '📖 Hướng dẫn sử dụng',
-      btn_undo: '↩️ Hoàn tác',
-      btn_export: '⬇️ Export Data (.json)',
-      btn_import: '⬆️ Import Data (.json)',
-      btn_reset: '🔄 Làm trắng Template',
-      tab_dash: '📊 Dashboard & Mốc 200h',
-      tab_log: '📅 Weekly Log',
-      tab_stats: '📈 Thống Kê Chương Trình',
-      tab_lessons: '📚 Giáo Trình & Giai Đoạn',
-      tab_timeline: '🚩 Nhật Ký Hành Trình (Timeline)',
-      tab_settings: '⚙️ Cài Đặt & Slots'
-    },
-    en: {
-      app_title: '📘 ENGLISH STEP TRACKER V4.3',
-      btn_pomo: '⏱️ Pomodoro (25:00)',
-      btn_drive: '☁️ Google Drive Sync',
-      btn_guide: '📖 User Guide',
-      btn_undo: '↩️ Undo',
-      btn_export: '⬇️ Export Data (.json)',
-      btn_import: '⬆️ Import Data (.json)',
-      btn_reset: '🔄 Blank Template',
-      tab_dash: '📊 Dashboard & 200h Milestones',
-      tab_log: '📅 Weekly Log',
-      tab_stats: '📈 Program Statistics',
-      tab_lessons: '📚 Courses & Phases',
-      tab_timeline: '🚩 Journey Log (Timeline)',
-      tab_settings: '⚙️ Settings & Slots'
-    }
-  };
+(function () {
+  'use strict';
 
-  function getLang() {
-    return localStorage.getItem(LANG_KEY) || 'vi';
-  }
+  const MAX_UNDO = 25;
+  let undoStack = [];
 
-  function setLang(lang) {
-    localStorage.setItem(LANG_KEY, lang);
-  }
+  const HARMONIOUS_PALETTE = [
+    '#002D62', '#1E56A0', '#0D9488', '#2563EB',
+    '#7C3AED', '#B45309', '#059669', '#4F46E5',
+    '#0284C7', '#9333EA', '#C2410C', '#15803D'
+  ];
 
-  function t(viStr, enStr) {
-    return getLang() === 'en' ? enStr : viStr;
-  }
-
-  function formatVNDate(isoStr) {
-    if (!isoStr || typeof isoStr !== 'string' || !isoStr.includes('-')) return isoStr || '';
-    const parts = isoStr.slice(0, 10).split('-');
-    if (parts.length !== 3) return isoStr;
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  }
-
-  function formatVNShort(isoStr) {
-    if (!isoStr || typeof isoStr !== 'string' || !isoStr.includes('-')) return isoStr || '';
-    const parts = isoStr.slice(0, 10).split('-');
-    if (parts.length !== 3) return isoStr;
-    return `${parts[2]}/${parts[1]}`;
-  }
-
-  function formatVNMonth(ymStr) {
-    if (!ymStr || !ymStr.includes('-')) return ymStr || '';
-    const [y, m] = ymStr.split('-');
-    return `${m}/${y}`;
-  }
-
-  function getLocalTodayStr() {
-    const d = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  }
-
-  function addDaysStr(dateStr, days) {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d + days));
-    return dt.toISOString().slice(0, 10);
-  }
-
-  function getMondayOf(dateStr) {
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    const diffToMon = (dt.getUTCDay() + 6) % 7;
-    dt.setUTCDate(dt.getUTCDate() - diffToMon);
-    return dt.toISOString().slice(0, 10);
-  }
-
-  function isValidState(st) {
-    return st && typeof st === 'object' &&
-      st.settings && typeof st.settings === 'object' &&
-      Array.isArray(st.weeks) && st.weeks.length > 0 &&
-      Array.isArray(st.programs) && Array.isArray(st.slots) &&
-      Array.isArray(st.phases) && st.lessons && typeof st.lessons === 'object';
-  }
-
-  function getBlankTemplateState() {
-    const todayStr = getLocalTodayStr();
-    const startMon = getMondayOf(todayStr);
-    const programs = [
-      { id: 'Pronunciation', name: 'Pronunciation', group: '', active: true, color: '#dbeafe', text: '#002D62' },
-      { id: 'Effortless', name: 'Effortless', group: '', active: true, color: '#dcfce7', text: '#166534' },
-      { id: 'Coach Chad', name: 'Coach Chad', group: '', active: true, color: '#f3e8ff', text: '#6b21a8' },
-      { id: 'Original', name: 'Original', group: 'Effortless', active: true, color: '#d1fae5', text: '#065f46' },
-      { id: 'Flow', name: 'Flow', group: 'Effortless', active: true, color: '#ccfbf1', text: '#115e59' },
-      { id: 'Power', name: 'Power', group: 'Effortless', active: true, color: '#e0f2fe', text: '#075985' }
-    ];
-    const slots = [
-      { id: 's1', where: 'Morning House', active: true },
-      { id: 's2', where: 'Morning House', active: true },
-      { id: 's3', where: 'Morning House', active: true },
-      { id: 's4', where: 'Ride to work', active: true },
-      { id: 's5', where: 'On Work', active: true },
-      { id: 's6', where: 'Ride home', active: true },
-      { id: 's7', where: 'Evening House', active: true },
-      { id: 's8', where: 'Evening House', active: true },
-      { id: 's9', where: 'Evening House', active: true },
-      { id: 's10', where: 'Evening House', active: true }
-    ];
-    const phases = [
-      { id: 'GD1', name: 'Giai đoạn 1 (Nền tảng)' },
-      { id: 'GD2', name: 'Giai đoạn 2 (Tăng tốc)' },
-      { id: 'GD3', name: 'Giai đoạn 3 (Mở rộng)' },
-      { id: 'GD4', name: 'Giai đoạn 4 (Chuyên sâu)' }
-    ];
-    const basePlan = {};
-    slots.forEach((s, i) => {
-      basePlan[s.id] = i === 0 ? 'Pronunciation' : ([1, 6, 8, 9].includes(i) ? 'Coach Chad' : 'Effortless');
-    });
-    const weeks = [];
-    for (let w = 1; w <= 22; w++) {
-      const start = addDaysStr(startMon, (w - 1) * 7);
-      const days = Array.from({ length: 7 }, (_, d) => ({ date: addDaysStr(start, d), cells: {}, note: '' }));
-      weeks.push({ weekNum: w, start, plan: { ...basePlan }, days, note: '' });
-    }
+  function createDefaultStepState() {
+    const today = EP_Core.todayISO();
     return {
-      settings: {
-        startDate: startMon,
-        warmupWeeks: 0,
-        includeWarmupInTotal: true,
-        blockMin: 30,
-        breakPerHour: 10,
-        weeklyTarget: 15
-      },
-      programs,
-      slots,
-      phases,
-      presets: [],
-      groupFocus: { Effortless: 'Original' },
-      customEvents: [],
-      weeks,
-      lessons: { Pronunciation: [], Flow: [], Original: [], Power: [], 'Coach Chad': [] },
-      lastUpdated: Date.now()
+      startDate: today,
+      slotMinutes: 30,
+      netMinutesPerBlock: 25,
+      weeklyTargetHours: 15,
+      lowEnergyPercent: 60,
+      fixedRestDay: 0, // 0 = Sunday, 1..6 = Mon..Sat, -1 = None
+      restOverrides: {}, // { 'YYYY-MM-DD': true (force rest) | false (force study) }
+      lowEnergyWeeks: {}, // { 'YYYY-MM-DD (Monday)': true }
+      programs: [
+        { id: 'prog_ms', name: 'Mini-Story', parent: 'Effortless English', color: '#002D62' },
+        { id: 'prog_pov', name: 'Point of View', parent: 'Effortless English', color: '#1E56A0' },
+        { id: 'prog_main', name: 'Main Audio', parent: 'Effortless English', color: '#0D9488' }
+      ],
+      slots: [
+        { id: 'slot_1', name: 'Slot 1', time: '06:00 - 06:30', programId: 'prog_ms' },
+        { id: 'slot_2', name: 'Slot 2', time: '06:30 - 07:00', programId: 'prog_ms' },
+        { id: 'slot_3', name: 'Slot 3', time: '19:30 - 20:00', programId: 'prog_pov' },
+        { id: 'slot_4', name: 'Slot 4', time: '20:00 - 20:30', programId: 'prog_main' }
+      ],
+      logs: {}, // { 'YYYY-MM-DD': { 'slot_1': { status: 'Good'|'Inprocess'|'Bad'|'Ignore', programId: '...' } } }
+      phases: [
+        { id: 'gd1', code: 'GD1', title: 'Nền tảng & Phát âm', targetHours: 200, note: 'Làm quen âm thanh & phản xạ cơ bản' },
+        { id: 'gd2', code: 'GD2', title: 'Nghe sâu Mini-Story', targetHours: 400, note: 'Tích lũy từ vựng 95/5 & tốc độ tự nhiên' },
+        { id: 'gd3', code: 'GD3', title: 'Mở rộng & Thực chiến', targetHours: 600, note: 'Nghe hiểu đa chủ đề & giao tiếp trôi chảy' },
+        { id: 'gd4', code: 'GD4', title: 'Tự chủ & Chuyên ngành', targetHours: 800, note: 'Đọc nghe tài liệu IT & môi trường quốc tế' }
+      ],
+      courses: [],
+      exams: []
     };
   }
 
-  function normalizeState(rawState) {
-    const st = isValidState(rawState) ? rawState : getBlankTemplateState();
-    if (!Array.isArray(st.presets)) st.presets = [];
-    if (!st.groupFocus || typeof st.groupFocus !== 'object') st.groupFocus = { Effortless: 'Original' };
-    if (!Array.isArray(st.customEvents)) st.customEvents = [];
-    st.weeks.forEach(w => {
-      if (Array.isArray(w.days)) {
-        w.days.forEach(d => {
-          if (typeof d.note !== 'string') d.note = '';
-          if (!d.cells || typeof d.cells !== 'object') d.cells = {};
-        });
-      }
+  function normalizeStepState(raw) {
+    const def = createDefaultStepState();
+    const st = Object.assign({}, def, raw || {});
+    st.startDate = EP_Core.parseVNDateToISO(st.startDate) || (st.startDate && st.startDate.slice(0, 10)) || def.startDate;
+    st.slotMinutes = Math.max(5, Number(st.slotMinutes || 30));
+    st.netMinutesPerBlock = Math.max(5, Number(st.netMinutesPerBlock || 25));
+    st.weeklyTargetHours = Math.max(1, Number(st.weeklyTargetHours || 15));
+    st.lowEnergyPercent = Math.max(20, Math.min(90, Number(st.lowEnergyPercent || 60)));
+    st.fixedRestDay = st.fixedRestDay === undefined ? 0 : Number(st.fixedRestDay);
+    if (!st.restOverrides || typeof st.restOverrides !== 'object') st.restOverrides = {};
+    if (!st.lowEnergyWeeks || typeof st.lowEnergyWeeks !== 'object') st.lowEnergyWeeks = {};
+    if (!Array.isArray(st.programs) || !st.programs.length) st.programs = def.programs;
+    if (!Array.isArray(st.slots) || !st.slots.length) st.slots = def.slots;
+    if (!st.logs || typeof st.logs !== 'object') st.logs = {};
+    if (!Array.isArray(st.phases) || !st.phases.length) st.phases = def.phases;
+    if (!Array.isArray(st.courses)) st.courses = [];
+    if (!Array.isArray(st.exams)) st.exams = [];
+
+    st.courses.forEach((c) => {
+      if (!c.id) c.id = 'crs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      if (!c.parent) c.parent = 'General';
+      if (!c.phaseId) c.phaseId = st.phases[0].id;
+      c.estRounds = Math.max(1, Number(c.estRounds || 5));
+      c.archived = Boolean(c.archived);
+      if (!Array.isArray(c.lessons)) c.lessons = [];
+      c.lessons.forEach((ls) => {
+        if (!ls.id) ls.id = 'ls_' + Math.random().toString(36).slice(2, 8);
+        ls.rounds = Math.max(0, Number(ls.rounds || 0));
+      });
     });
-    ensureFutureWeeks(st);
+
     return st;
   }
 
-  function migrateOldData() {
-    for (const k of LEGACY_KEYS) {
-      try {
-        const raw = localStorage.getItem(k);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (isValidState(parsed)) return normalizeState(parsed);
-        }
-      } catch (e) {}
+  function getStepState() {
+    const db = EP_Core.getMasterDB();
+    if (!db.step || typeof db.step !== 'object') {
+      db.step = createDefaultStepState();
+      EP_Core.saveMasterDB(db, true);
+    } else {
+      db.step = normalizeStepState(db.step);
     }
-    return null;
+    return db.step;
   }
 
-  function ensureFutureWeeks(st) {
-    const today = getLocalTodayStr();
-    while (st.weeks[st.weeks.length - 1].start <= addDaysStr(today, 35)) {
-      const last = st.weeks[st.weeks.length - 1];
-      const nextStart = addDaysStr(last.start, 7);
-      const days = Array.from({ length: 7 }, (_, d) => ({ date: addDaysStr(nextStart, d), cells: {}, note: '' }));
-      st.weeks.push({ weekNum: last.weekNum + 1, start: nextStart, plan: { ...last.plan }, days, note: '' });
-    }
-  }
-
-  function getWeekLabel(st, weekNum) {
-    const wu = Number(st.settings.warmupWeeks) || 0;
-    if (weekNum <= wu) {
-      return t(`Chạy đà -${wu - weekNum + 1}`, `Warmup -${wu - weekNum + 1}`);
-    }
-    return t(`Tuần ${weekNum - wu}`, `Week ${weekNum - wu}`);
-  }
-
-  function resolveGroupProg(st, name) {
-    const p = st.programs.find(x => x.name === name);
-    return p && p.group ? p.group : name;
-  }
-
-  function computeStats(st) {
-    const todayStr = getLocalTodayStr();
-    const { blockMin, breakPerHour, weeklyTarget, includeWarmupInTotal } = st.settings;
-    const wu = Number(st.settings.warmupWeeks) || 0;
-    const blockH = blockMin / 60;
-    const studyRatio = Math.max(0, (60 - breakPerHour) / 60);
-
-    const progMap = {};
-    st.programs.forEach(p => {
-      progMap[p.name] = { total: 0, bad: 0, recent4: 0, prevW: 0, curW: 0 };
-    });
-
-    let orphanTotal = 0, streak = 0, bestStreak = 0, seriousCount = 0, seriousSuccess = 0;
-    let warmupHours = 0, seriousHours = 0, warmupCount = 0, seriousActiveCount = 0;
-    let bestDayBlocks = 0, bestDayDate = '', activeStudyDays = 0, totalPastGoodBlocks = 0;
-    let dailyStreak = 0, bestDailyStreak = 0;
-
-    const monthMap = {};
-    const curWeekObj = st.weeks.find(w => w.start <= todayStr && addDaysStr(w.start, 6) >= todayStr) || st.weeks[0];
-    const weekSummaries = [];
-
-    st.weeks.forEach(w => {
-      if (w.start > todayStr) return;
-      let wGood = 0;
-      const isWarmup = w.weekNum <= wu;
-      const isCurrent = w.weekNum === curWeekObj.weekNum;
-      const dist = curWeekObj.weekNum - w.weekNum;
-
-      w.days.forEach(d => {
-        if (d.date > todayStr) return;
-        let dayGood = 0;
-        Object.entries(d.cells || {}).forEach(([sid, stVal]) => {
-          const grp = resolveGroupProg(st, w.plan[sid] || 'Effortless');
-          if (stVal === 'Good') {
-            wGood++;
-            dayGood++;
-            if (progMap[grp]) {
-              progMap[grp].total += blockH;
-              if (isCurrent) progMap[grp].curW += blockH;
-              if (dist === 1) progMap[grp].prevW += blockH;
-              if (dist >= 0 && dist <= 3) progMap[grp].recent4 += blockH;
-            } else {
-              orphanTotal += blockH;
-            }
-          } else if (stVal === 'Bad') {
-            if (progMap[grp]) progMap[grp].bad += blockH;
-          }
-        });
-
-        totalPastGoodBlocks += dayGood;
-        if (dayGood > 0) {
-          activeStudyDays++;
-          dailyStreak++;
-          if (dailyStreak > bestDailyStreak) bestDailyStreak = dailyStreak;
-          if (dayGood >= bestDayBlocks) {
-            bestDayBlocks = dayGood;
-            bestDayDate = d.date;
-          }
-        } else if (d.date < todayStr) {
-          dailyStreak = 0;
-        }
-
-        const ym = d.date.slice(0, 7);
-        if (!monthMap[ym]) monthMap[ym] = { ym, totalH: 0, studyH: 0, activeDays: 0 };
-        monthMap[ym].totalH += dayGood * blockH;
-        monthMap[ym].studyH += dayGood * blockH * studyRatio;
-        if (dayGood > 0) monthMap[ym].activeDays++;
+  function commitStepState(nextState, actionLabel) {
+    const db = EP_Core.getMasterDB();
+    if (actionLabel) {
+      undoStack.push({
+        label: actionLabel,
+        snapshot: JSON.stringify(db.step)
       });
+      if (undoStack.length > MAX_UNDO) undoStack.shift();
+    }
+    db.step = normalizeStepState(nextState);
+    EP_Core.saveMasterDB(db);
+    window.dispatchEvent(new CustomEvent('ep-step-updated'));
+  }
 
-      const wTotalH = wGood * blockH;
-      const wStudyH = wTotalH * studyRatio;
-      if (isWarmup) { warmupHours += wTotalH; warmupCount++; }
-      else { seriousHours += wTotalH; seriousActiveCount++; }
+  function undoStep() {
+    if (!undoStack.length) return null;
+    const entry = undoStack.pop();
+    const db = EP_Core.getMasterDB();
+    db.step = normalizeStepState(JSON.parse(entry.snapshot));
+    EP_Core.saveMasterDB(db);
+    window.dispatchEvent(new CustomEvent('ep-step-updated'));
+    return entry.label;
+  }
 
-      let statusText = isCurrent
-        ? (wTotalH >= weeklyTarget ? 'Success' : 'In progress')
-        : (wTotalH >= weeklyTarget ? 'Success' : 'Fail');
-
-      if (!isWarmup && (!isCurrent || wTotalH >= weeklyTarget)) {
-        seriousCount++;
-        if (wTotalH >= weeklyTarget) { streak++; seriousSuccess++; }
-        else streak = 0;
-      }
-      if (streak > bestStreak) bestStreak = streak;
-
-      weekSummaries.push({
-        weekNum: w.weekNum,
-        label: getWeekLabel(st, w.weekNum),
-        start: w.start,
-        end: addDaysStr(w.start, 6),
-        totalH: wTotalH,
-        studyH: wStudyH,
-        gap: wTotalH - weeklyTarget,
-        status: statusText,
-        streak,
-        isWarmup,
-        note: w.note
-      });
-    });
-
-    const grandTotalH = (includeWarmupInTotal ? warmupHours : 0) + seriousHours;
-    const logSum = Object.values(progMap).reduce((s, x) => s + x.total, 0) + orphanTotal;
-    const monthlyList = Object.values(monthMap).sort((a, b) => b.ym.localeCompare(a.ym));
-    const avgDailyHours = activeStudyDays > 0 ? (totalPastGoodBlocks * blockH) / activeStudyDays : 0;
-
+  function getUndoInfo() {
     return {
-      todayStr,
-      curWeekObj,
-      weekSummaries,
-      monthlyList,
-      progMap,
-      orphanTotal,
-      grandTotalH,
-      grandStudyH: grandTotalH * studyRatio,
-      streak,
-      bestStreak,
-      dailyStreak,
-      bestDailyStreak,
-      bestDayBlocks,
-      bestDayDate,
-      avgDailyHours,
-      successRate: seriousCount ? seriousSuccess / seriousCount : 0,
-      warmupAvg: warmupCount ? warmupHours / warmupCount : 0,
-      seriousAvg: seriousActiveCount ? seriousHours / seriousActiveCount : 0,
-      warmupHours,
-      seriousHours,
-      wuCount: wu,
-      isSynced: Math.abs(logSum - (warmupHours + seriousHours)) < 0.001
+      count: undoStack.length,
+      label: undoStack.length ? undoStack[undoStack.length - 1].label : ''
     };
   }
 
-  function applyStaticI18n() {
-    const lang = getLang();
-    const dict = I18N[lang];
-    document.documentElement.lang = lang;
-    const langBtn = document.getElementById('btnLangToggle');
-    if (langBtn) langBtn.textContent = lang === 'vi' ? '🌐 Tiếng Việt ⇄ EN' : '🌐 English ⇄ VI';
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-      const k = el.getAttribute('data-i18n');
-      if (dict[k]) el.textContent = dict[k];
-    });
-    const todayLbl = document.getElementById('todayLabel');
-    if (todayLbl) {
-      const todayVN = formatVNDate(getLocalTodayStr());
-      todayLbl.textContent = lang === 'vi' ? `Hôm nay: ${todayVN}` : `Today: ${todayVN}`;
+  /* ========================================================================
+     REST DAY & AUTO-PREFILL 'INPROCESS' ENGINE (OPTION 2B)
+     ======================================================================== */
+  function isRestDate(st, isoDate) {
+    if (st.restOverrides && Object.prototype.hasOwnProperty.call(st.restOverrides, isoDate)) {
+      return Boolean(st.restOverrides[isoDate]);
     }
+    if (st.fixedRestDay < 0) return false;
+    const dt = EP_Core.parseLocalISO(isoDate);
+    if (!dt) return false;
+    return dt.getDay() === Number(st.fixedRestDay);
   }
 
-  return {
-    getLang, setLang, t,
-    formatVNDate, formatVNShort, formatVNMonth,
-    getLocalTodayStr, addDaysStr, getMondayOf,
-    isValidState, getBlankTemplateState, normalizeState, migrateOldData,
-    ensureFutureWeeks, getWeekLabel, resolveGroupProg, computeStats, applyStaticI18n
+  function ensureDayPrefilled(st, isoDate) {
+    const today = EP_Core.todayISO();
+    if (isoDate !== today) return false;
+    if (isRestDate(st, isoDate)) return false;
+
+    if (!st.logs[isoDate]) st.logs[isoDate] = {};
+    let changed = false;
+    st.slots.forEach((slot) => {
+      if (!st.logs[isoDate][slot.id]) {
+        st.logs[isoDate][slot.id] = {
+          status: 'Inprocess',
+          programId: slot.programId || (st.programs[0] && st.programs[0].id) || ''
+        };
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  function suggestNextProgramColor(st) {
+    const used = new Set((st.programs || []).map((p) => (p.color || '').toUpperCase()));
+    for (let i = 0; i < HARMONIOUS_PALETTE.length; i++) {
+      if (!used.has(HARMONIOUS_PALETTE[i].toUpperCase())) {
+        return HARMONIOUS_PALETTE[i];
+      }
+    }
+    return HARMONIOUS_PALETTE[(st.programs || []).length % HARMONIOUS_PALETTE.length];
+  }
+
+  function getMondayOfISO(isoDate) {
+    const dt = EP_Core.parseLocalISO(isoDate) || new Date();
+    const day = dt.getDay(); // 0=Sun, 1=Mon...
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return EP_Core.toLocalISO(dt);
+  }
+
+  function computeGlobalStats(st) {
+    const minPerBlock = Number(st.netMinutesPerBlock || 25);
+    let totalGoodBlocks = 0;
+    let totalInprocessBlocks = 0;
+    let totalBadBlocks = 0;
+    const programBlocks = {}; // progId -> good blocks
+    const dailyGoodMap = {}; // isoDate -> good blocks
+
+    Object.keys(st.logs || {}).forEach((dateISO) => {
+      const dayLog = st.logs[dateISO] || {};
+      Object.entries(dayLog).forEach(([slotId, cell]) => {
+        if (!cell) return;
+        const status = typeof cell === 'string' ? cell : cell.status;
+        const slotObj = st.slots.find((s) => s.id === slotId);
+        const progId = (typeof cell === 'object' && cell.programId) || (slotObj && slotObj.programId) || 'other';
+
+        if (status === 'Good') {
+          totalGoodBlocks++;
+          programBlocks[progId] = (programBlocks[progId] || 0) + 1;
+          dailyGoodMap[dateISO] = (dailyGoodMap[dateISO] || 0) + 1;
+        } else if (status === 'Inprocess') {
+          totalInprocessBlocks++;
+        } else if (status === 'Bad') {
+          totalBadBlocks++;
+        }
+      });
+    });
+
+    const totalHours = (totalGoodBlocks * minPerBlock) / 60;
+    const today = EP_Core.todayISO();
+    const elapsedDays = Math.max(1, EP_Core.diffDaysISO(st.startDate, today) + 1);
+    const elapsedWeeks = Math.max(1, elapsedDays / 7);
+    const weeklyPaceHours = totalHours / elapsedWeeks;
+
+    const currentMilestoneTarget = (Math.floor(totalHours / 200) + 1) * 200;
+    const prevMilestoneBase = currentMilestoneTarget - 200;
+    const pctInMilestone = Math.min(100, Math.max(0, ((totalHours - prevMilestoneBase) / 200) * 100));
+
+    let etaISO = null;
+    if (weeklyPaceHours > 0.1) {
+      const remainingHours = Math.max(0, currentMilestoneTarget - totalHours);
+      const daysNeeded = Math.ceil((remainingHours / weeklyPaceHours) * 7);
+      etaISO = EP_Core.addDaysISO(today, daysNeeded);
+    }
+
+    return {
+      totalGoodBlocks,
+      totalInprocessBlocks,
+      totalBadBlocks,
+      totalHours,
+      weeklyPaceHours,
+      currentMilestoneTarget,
+      prevMilestoneBase,
+      pctInMilestone,
+      etaISO,
+      programBlocks,
+      dailyGoodMap
+    };
+  }
+
+  window.StepCore = {
+    createDefaultStepState,
+    getStepState,
+    commitStepState,
+    undoStep,
+    getUndoInfo,
+    isRestDate,
+    ensureDayPrefilled,
+    suggestNextProgramColor,
+    getMondayOfISO,
+    computeGlobalStats
   };
 })();

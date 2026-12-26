@@ -1,199 +1,261 @@
-/* =========================================================
-   vocab-core.js (V4.1 - LÕI XỬ LÝ TỪ VỰNG 95/5 & LEMMA)
-   ========================================================= */
-window.VocabCore = (function () {
-  const LEGACY_KEYS = [
-    'english_vocab_tracker_v1_5',
-    'english_vocab_tracker_v1_4',
-    'english_vocab_tracker_v1_3',
-    'english_vocab_tracker_v1_2',
-    'english_vocab_tracker_v1_1',
-    'oxford_95_5_vocab_db_v2'
-  ];
+/* ==========================================================================
+   95/5 VOCAB TRACKER V5 - CORE ENGINE (LEMMATIZATION, 95/5 SCORING, CRUD)
+   - Clean blank default template + Auto-Migration
+   - Lemmatization + Contraction expansion (isn't -> be + not)
+   - Option 5A: Core-First Priority sorting for Oxford 3000 Core words
+   - Readability Verdict (>=95% Good, 85-94% Moderate, <85% Heavy)
+   - Audit Log Undo Stack (up to 25 steps) + Symmetric CRUD & Move
+   ========================================================================== */
 
-  const GROUP_RANK = { core3000: 1, core5000: 2, core9000: 3, extra: 4 };
+(function () {
+  'use strict';
+
+  const MAX_UNDO = 25;
+  let undoStack = [];
 
   const IRREGULAR_VERBS = {
-    was:'be', were:'be', been:'be', am:'be', is:'be', are:'be',
-    had:'have', has:'have', did:'do', does:'do', done:'do',
-    went:'go', gone:'go', came:'come', saw:'see', seen:'see',
-    made:'make', got:'get', gotten:'get', took:'take', taken:'take',
-    gave:'give', given:'give', found:'find', thought:'think',
-    told:'tell', became:'become', left:'leave', felt:'feel',
-    brought:'bring', began:'begin', begun:'begin', kept:'keep',
-    held:'hold', wrote:'write', written:'write', stood:'stand',
-    heard:'hear', meant:'mean', met:'meet', ran:'run', paid:'pay',
-    sat:'sit', spoke:'speak', spoken:'speak', lay:'lie', lain:'lie',
-    led:'lead', read:'read', grew:'grow', grown:'grow', lost:'lose',
-    fell:'fall', fallen:'fall', sent:'send', built:'build',
-    understood:'understand', drew:'draw', drawn:'draw',
-    broke:'break', broken:'break', spent:'spend', cut:'cut',
-    rose:'rise', risen:'rise', drove:'drive', driven:'drive',
-    bought:'buy', wore:'wear', worn:'wear', chose:'choose', chosen:'choose'
+    am: 'be', is: 'be', are: 'be', was: 'be', were: 'be', been: 'be', being: 'be',
+    have: 'have', has: 'have', had: 'have', having: 'have',
+    do: 'do', does: 'do', did: 'do', done: 'do', doing: 'do',
+    go: 'go', goes: 'go', went: 'go', gone: 'go', going: 'go',
+    get: 'get', gets: 'get', got: 'get', gotten: 'get', getting: 'get',
+    make: 'make', makes: 'make', made: 'make', making: 'make',
+    take: 'take', takes: 'take', took: 'take', taken: 'take', taking: 'take',
+    come: 'come', comes: 'come', came: 'come', coming: 'come',
+    see: 'see', sees: 'see', saw: 'see', seen: 'see', seeing: 'see',
+    know: 'know', knows: 'know', knew: 'know', known: 'know', knowing: 'know',
+    think: 'think', thinks: 'think', thought: 'think', thinking: 'think',
+    say: 'say', says: 'say', said: 'say', saying: 'say',
+    tell: 'tell', tells: 'tell', told: 'tell', telling: 'tell',
+    find: 'find', finds: 'find', found: 'find', finding: 'find',
+    give: 'give', gives: 'give', gave: 'give', given: 'give', giving: 'give',
+    feel: 'feel', feels: 'feel', felt: 'feel', feeling: 'feel',
+    leave: 'leave', leaves: 'leave', left: 'leave', leaving: 'leave',
+    put: 'put', puts: 'put', putting: 'put',
+    keep: 'keep', keeps: 'keep', kept: 'keep', keeping: 'keep',
+    begin: 'begin', begins: 'begin', began: 'begin', begun: 'begin',
+    run: 'run', runs: 'run', ran: 'run', running: 'run',
+    write: 'write', writes: 'write', wrote: 'write', written: 'write',
+    speak: 'speak', speaks: 'speak', spoke: 'speak', spoken: 'speak',
+    read: 'read', reads: 'read', reading: 'read',
+    learn: 'learn', learns: 'learn', learned: 'learn', learnt: 'learn',
+    understand: 'understand', understands: 'understand', understood: 'understand',
+    children: 'child', men: 'man', women: 'woman', people: 'person', feet: 'foot', teeth: 'tooth'
   };
 
   const CONTRACTIONS = {
-    "isn't": ["be", "not"], "aren't": ["be", "not"], "wasn't": ["be", "not"], "weren't": ["be", "not"],
-    "don't": ["do", "not"], "doesn't": ["do", "not"], "didn't": ["do", "not"],
-    "haven't": ["have", "not"], "hasn't": ["have", "not"], "hadn't": ["have", "not"],
-    "won't": ["will", "not"], "wouldn't": ["would", "not"], "can't": ["can", "not"], "couldn't": ["could", "not"],
-    "shouldn't": ["should", "not"], "mustn't": ["must", "not"], "i'm": ["i", "be"],
-    "you're": ["you", "be"], "we're": ["we", "be"], "they're": ["they", "be"],
-    "he's": ["he", "be"], "she's": ["she", "be"], "it's": ["it", "be"], "that's": ["that", "be"],
-    "i've": ["i", "have"], "you've": ["you", "have"], "we've": ["we", "have"], "they've": ["they", "have"],
-    "i'll": ["i", "will"], "you'll": ["you", "will"], "he'll": ["he", "will"], "she'll": ["she", "will"],
-    "we'll": ["we", "will"], "they'll": ["they", "will"], "i'd": ["i", "would"], "you'd": ["you", "would"]
+    "isn't": ['be', 'not'],
+    "aren't": ['be', 'not'],
+    "wasn't": ['be', 'not'],
+    "weren't": ['be', 'not'],
+    "don't": ['do', 'not'],
+    "doesn't": ['do', 'not'],
+    "didn't": ['do', 'not'],
+    "haven't": ['have', 'not'],
+    "hasn't": ['have', 'not'],
+    "hadn't": ['have', 'not'],
+    "won't": ['will', 'not'],
+    "wouldn't": ['would', 'not'],
+    "can't": ['can', 'not'],
+    "cannot": ['can', 'not'],
+    "couldn't": ['could', 'not'],
+    "shouldn't": ['should', 'not'],
+    "i'm": ['i', 'be'],
+    "you're": ['you', 'be'],
+    "we're": ['we', 'be'],
+    "they're": ['they', 'be'],
+    "he's": ['he', 'be'],
+    "she's": ['she', 'be'],
+    "it's": ['it', 'be'],
+    "i've": ['i', 'have'],
+    "you've": ['you', 'have'],
+    "we've": ['we', 'have'],
+    "they've": ['they', 'have'],
+    "i'll": ['i', 'will'],
+    "you'll": ['you', 'will'],
+    "he'll": ['he', 'will'],
+    "she'll": ['she', 'will'],
+    "we'll": ['we', 'will'],
+    "they'll": ['they', 'will']
   };
 
-  function getDefaultData() {
-    return { words: {}, stopWords: [], lastUpdated: 0 };
-  }
-
-  function normalizeStatus(st) {
-    return (st === 'known' || st === 'recognized' || st === 'mastered') ? 'known' : 'new';
-  }
-
-  function normalizeGroup(v) {
-    if (v && v.group && GROUP_RANK[v.group]) return v.group;
-    if (v && String(v.warehouse) === '2') return 'extra';
-    return 'core3000';
-  }
-
-  function migratePayload(parsed) {
-    const nextWords = {};
-    if (!parsed || typeof parsed !== 'object') return getDefaultData();
-    const srcWords = parsed.words || parsed.vocab || (Array.isArray(parsed.knownWords) ? null : parsed);
-
-    if (Array.isArray(parsed.knownWords)) {
-      parsed.knownWords.forEach(w => {
-        const clean = String(w).toLowerCase().trim();
-        if (clean) nextWords[clean] = { status: 'known', group: 'core3000' };
-      });
-    } else if (srcWords && typeof srcWords === 'object' && !Array.isArray(srcWords)) {
-      for (const [k, v] of Object.entries(srcWords)) {
-        if (!v || typeof v !== 'object' || k === 'stopWords' || k === 'lastUpdated') continue;
-        const clean = k.toLowerCase().trim();
-        if (!clean) continue;
-        nextWords[clean] = { status: normalizeStatus(v.status), group: normalizeGroup(v) };
-      }
-    }
-
-    const stops = Array.isArray(parsed.stopWords) ? parsed.stopWords : (Array.isArray(parsed.ignoredWords) ? parsed.ignoredWords : []);
+  function createDefaultVocabState() {
     return {
-      words: nextWords,
-      stopWords: [...new Set(stops.map(s => String(s).toLowerCase().trim()).filter(Boolean))],
-      lastUpdated: Number(parsed.lastUpdated || Date.now())
+      knownWords: [],
+      ignoredWords: [],
+      coreWords: []
     };
   }
 
-  function migrateOldData() {
-    for (const k of LEGACY_KEYS) {
-      const raw = localStorage.getItem(k);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          const mig = migratePayload(parsed);
-          if (Object.keys(mig.words).length > 0 || mig.stopWords.length > 0) return mig;
-        } catch (e) {}
+  function normalizeWordList(arr) {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set();
+    const out = [];
+    arr.forEach((item) => {
+      const w = (typeof item === 'string' ? item : (item && item.word ? item.word : '')).trim().toLowerCase();
+      if (w && /^[a-z][a-z'-]*$/.test(w) && !seen.has(w)) {
+        seen.add(w);
+        out.push(w);
       }
-    }
-    return null;
+    });
+    return out;
   }
 
-  function lemmatize(word, wordsDict) {
-    let w = word.toLowerCase().trim();
-    if (w.length <= 2) return w;
+  function getVocabState() {
+    const db = EP_Core.getMasterDB();
+    if (!db.vocab || typeof db.vocab !== 'object') {
+      db.vocab = createDefaultVocabState();
+      EP_Core.saveMasterDB(db, true);
+    }
+    const st = db.vocab;
+    st.knownWords = normalizeWordList(st.knownWords);
+    st.ignoredWords = normalizeWordList(st.ignoredWords);
+    st.coreWords = normalizeWordList(st.coreWords);
+    return st;
+  }
+
+  function commitVocabState(nextState, actionLabel) {
+    const db = EP_Core.getMasterDB();
+    if (actionLabel) {
+      undoStack.push({
+        label: actionLabel,
+        snapshot: JSON.stringify(db.vocab)
+      });
+      if (undoStack.length > MAX_UNDO) undoStack.shift();
+    }
+    nextState.knownWords = normalizeWordList(nextState.knownWords);
+    nextState.ignoredWords = normalizeWordList(nextState.ignoredWords);
+    nextState.coreWords = normalizeWordList(nextState.coreWords);
+    db.vocab = nextState;
+    EP_Core.saveMasterDB(db);
+    window.dispatchEvent(new CustomEvent('ep-vocab-updated'));
+  }
+
+  function undoVocab() {
+    if (!undoStack.length) return null;
+    const entry = undoStack.pop();
+    const db = EP_Core.getMasterDB();
+    db.vocab = JSON.parse(entry.snapshot);
+    EP_Core.saveMasterDB(db);
+    window.dispatchEvent(new CustomEvent('ep-vocab-updated'));
+    return entry.label;
+  }
+
+  function getUndoInfo() {
+    return {
+      count: undoStack.length,
+      label: undoStack.length ? undoStack[undoStack.length - 1].label : ''
+    };
+  }
+
+  function lemmatizeWord(raw) {
+    const w = raw.toLowerCase().replace(/^'+|'+$/g, '');
+    if (!w) return '';
     if (IRREGULAR_VERBS[w]) return IRREGULAR_VERBS[w];
+    if (w.length <= 3) return w;
     if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y';
     if (w.endsWith('ied') && w.length > 4) return w.slice(0, -3) + 'y';
-    if (w.endsWith('es') && w.length > 3 && /(s|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2);
-    if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && !w.endsWith('is') && w.length > 3) return w.slice(0, -1);
     if (w.endsWith('ing') && w.length > 5) {
-      let stem = w.slice(0, -3);
-      if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2] && !/[lsz]$/.test(stem)) stem = stem.slice(0, -1);
-      else if (wordsDict && wordsDict[stem + 'e']) stem = stem + 'e';
+      const stem = w.slice(0, -3);
+      if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2]) return stem.slice(0, -1);
       return stem;
     }
     if (w.endsWith('ed') && w.length > 4) {
-      let stem = w.slice(0, -2);
-      if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2] && !/[lsz]$/.test(stem)) stem = stem.slice(0, -1);
-      else if (wordsDict && wordsDict[stem + 'e']) stem = stem + 'e';
+      const stem = w.slice(0, -2);
+      if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2]) return stem.slice(0, -1);
       return stem;
+    }
+    if (w.endsWith('es') && w.length > 4 && /(ches|shes|xes|zes|sses)$/.test(w)) {
+      return w.slice(0, -2);
+    }
+    if (w.endsWith('s') && !w.endsWith('ss') && w.length > 3) {
+      return w.slice(0, -1);
     }
     return w;
   }
 
-  function importTokens(appData, raw, grp, st, doLem) {
-    const tokens = raw.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) || [];
-    let added = 0, updated = 0, skippedHigher = 0;
-    const convertedMap = new Map();
-    const stopSet = new Set(appData.stopWords || []);
+  function tokenizeText(text, useLemma) {
+    const clean = String(text || '').replace(/[\u2018\u2019]/g, "'");
+    const rawTokens = clean.match(/[A-Za-z]+(?:'[A-Za-z]+)*/g) || [];
+    const tokens = [];
 
-    tokens.forEach(tok => {
-      const parts = CONTRACTIONS[tok] || [tok];
-      parts.forEach(p => {
-        const finalW = doLem ? lemmatize(p, appData.words) : p;
-        if (!finalW) return;
-        if (doLem && finalW !== p) convertedMap.set(p, finalW);
-        stopSet.delete(finalW);
-        const existing = appData.words[finalW];
-        if (!existing) {
-          appData.words[finalW] = { status: st, group: grp };
-          added++;
-        } else if (GROUP_RANK[existing.group] < GROUP_RANK[grp] && GROUP_RANK[grp] <= 3) {
-          skippedHigher++;
-        } else if (existing.status !== st || existing.group !== grp) {
-          appData.words[finalW] = { status: st, group: grp };
-          updated++;
-        }
-      });
+    rawTokens.forEach((tok) => {
+      const lower = tok.toLowerCase();
+      if (useLemma && CONTRACTIONS[lower]) {
+        CONTRACTIONS[lower].forEach((part) => tokens.push(part));
+        return;
+      }
+      const stripped = lower.endsWith("'s") ? lower.slice(0, -2) : lower;
+      if (!stripped || stripped.length < 1) return;
+      tokens.push(useLemma ? lemmatizeWord(stripped) : stripped);
     });
 
-    appData.stopWords = [...stopSet];
-    return { added, updated, skippedHigher, convertedMap };
+    return tokens;
   }
 
-  function analyzeText(appData, text) {
-    const rawMatches = text.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || [];
-    const stopSet = new Set(appData.stopWords || []);
-    let totalTokens = 0, knownTokens = 0, newTokens = 0, ignTokens = 0;
-    const newFreq = new Map();
-    const ignFreq = new Map();
+  function analyzeText(text, useLemma, coreFirst) {
+    const st = getVocabState();
+    const knownSet = new Set(st.knownWords);
+    const ignoredSet = new Set(st.ignoredWords);
+    const coreSet = new Set(st.coreWords);
 
-    rawMatches.forEach((rawTok, idx) => {
-      const lower = rawTok.toLowerCase();
-      const isMidCapital = idx > 0 && /^[A-Z][a-z]+$/.test(rawTok) && !appData.words[lemmatize(lower, appData.words)];
-      if (isMidCapital) return;
-      const parts = CONTRACTIONS[lower] || [lower];
-      parts.forEach(p => {
-        const base = lemmatize(p, appData.words);
-        if (!base || stopSet.has(base)) return;
-        totalTokens++;
-        const entry = appData.words[base];
-        if (entry) {
-          if (entry.status === 'known') knownTokens++;
-          else { newTokens++; newFreq.set(base, (newFreq.get(base) || 0) + 1); }
-        } else {
-          ignTokens++;
-          ignFreq.set(base, (ignFreq.get(base) || 0) + 1);
-        }
-      });
+    const tokens = tokenizeText(text, useLemma);
+    const totalTokens = tokens.length;
+
+    let knownTokens = 0;
+    let ignoredTokens = 0;
+    let unknownTokens = 0;
+    const unknownFreq = new Map();
+
+    tokens.forEach((w) => {
+      if (knownSet.has(w)) {
+        knownTokens++;
+      } else if (ignoredSet.has(w)) {
+        ignoredTokens++;
+      } else {
+        unknownTokens++;
+        unknownFreq.set(w, (unknownFreq.get(w) || 0) + 1);
+      }
     });
 
-    if (totalTokens === 0) return null;
-    const pctKnown = +((knownTokens / totalTokens) * 100).toFixed(1);
-    const pctNew = +((newTokens / totalTokens) * 100).toFixed(1);
-    const pctIgn = +(100 - pctKnown - pctNew).toFixed(1);
-    return { totalTokens, knownTokens, newTokens, ignTokens, pctKnown, pctNew, pctIgn, newFreq, ignFreq };
+    const knownPct = totalTokens > 0 ? Number(((knownTokens / totalTokens) * 100).toFixed(1)) : 0;
+    const ignoredPct = totalTokens > 0 ? Number(((ignoredTokens / totalTokens) * 100).toFixed(1)) : 0;
+    const unknownPct = totalTokens > 0 ? Math.max(0, Number((100 - knownPct - ignoredPct).toFixed(1))) : 0;
+    const readinessPct = Number((knownPct + ignoredPct).toFixed(1));
+
+    const unknownList = Array.from(unknownFreq.entries()).map(([word, count]) => ({
+      word,
+      count,
+      isCore: coreSet.has(word)
+    }));
+
+    // Option 5A: Sort Oxford 3000 Core words first if enabled, then by frequency & alphabetical
+    unknownList.sort((a, b) => {
+      if (coreFirst && a.isCore !== b.isCore) return a.isCore ? -1 : 1;
+      if (b.count !== a.count) return b.count - a.count;
+      return a.word.localeCompare(b.word);
+    });
+
+    return {
+      totalTokens,
+      knownTokens,
+      ignoredTokens,
+      unknownTokens,
+      knownPct,
+      ignoredPct,
+      unknownPct,
+      readinessPct,
+      unknownList
+    };
   }
 
-  return {
-    GROUP_RANK,
-    getDefaultData,
-    migratePayload,
-    migrateOldData,
-    lemmatize,
-    importTokens,
+  window.VocabCore = {
+    createDefaultVocabState,
+    getVocabState,
+    commitVocabState,
+    undoVocab,
+    getUndoInfo,
+    lemmatizeWord,
     analyzeText
   };
 })();
