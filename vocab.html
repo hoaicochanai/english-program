@@ -24,7 +24,7 @@
 
   <main class="container">
     <!-- ====================================================================
-         1. HORIZONTAL WORKSPACE TABS
+         HORIZONTAL WORKSPACE TABS (3 CLEAN TABS - V5 RESTORED)
          ==================================================================== -->
     <nav class="tab-bar" role="tablist">
       <button type="button" class="tab-btn active" data-voc-tab="analyze" data-i18n="🔍 95/5 Text Analyzer">🔍 Phân Tích Tài Liệu 95/5</button>
@@ -33,72 +33,75 @@
     </nav>
 
     <!-- ====================================================================
-         TAB 1: 95/5 DOCUMENT ANALYZER + 30 WORDS/PAGE PAGINATION + IN-PLACE MARKING
+         TAB 1: 95/5 TEXT & FILE ANALYZER
          ==================================================================== -->
     <section id="voc-pane-analyze" class="tab-pane active">
-      <!-- Input Card -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="block-tag">Đầu vào</span>
-            <h2 class="card-title" data-i18n="📄 Paste Text or Load Document (.txt / .pdf / .docx)">📄 Dán Văn Bản Hoặc Nạp Tệp (.txt / .pdf / .docx)</h2>
+            <h2 class="card-title" data-i18n="📄 Paste Text or Load File (.txt / .pdf / .docx)">📄 Dán Văn Bản Hoặc Nạp Tệp (.txt / .pdf / .docx)</h2>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="btn-voc-load-file">📂 Nạp tệp (.txt / .pdf / .docx)</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <input type="file" id="input-voc-file" accept=".txt,.pdf,.docx" style="display:none;" />
-            <button type="button" class="btn btn-subtle btn-sm" id="btn-voc-clear-text">🧹 Xóa khung văn bản</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-voc-load-file" data-i18n="📂 Load File (.txt / .pdf / .docx)">📂 Nạp tệp (.txt / .pdf / .docx)</button>
+            <button type="button" class="btn btn-subtle btn-sm" id="btn-voc-clear-text" data-i18n="🧹 Clear Text">🧹 Xóa khung văn bản</button>
           </div>
         </div>
-        <div class="form-group">
-          <textarea id="voc-input-textarea" class="form-textarea" rows="5" placeholder="Dán đoạn văn, bài báo, transcript tiếng Anh hoặc nạp tệp .txt / .pdf / .docx vào đây..."></textarea>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:600;color:var(--navy);cursor:pointer;">
+
+        <textarea id="voc-input-textarea" class="form-textarea" rows="6" style="width:100%;font-family:monospace;" placeholder="Dán đoạn văn, bài báo, transcript tiếng Anh hoặc nạp tệp .txt / .pdf / .docx vào đây..."></textarea>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:700;color:var(--navy);cursor:pointer;">
             <input type="checkbox" id="chk-voc-lemmatize" checked />
-            <span data-i18n="Normalize word forms (e.g. running -> run, isn't -> be/not)">Tự động quy về từ gốc (VD: running → run, isn't → be / not)</span>
+            <span data-i18n="Auto-Lemmatize (running → run, isn't → be / not)">Tự động quy về từ gốc (VD: running → run, isn't → be / not)</span>
           </label>
-          <button type="button" class="btn" id="btn-voc-analyze">🔍 Phân Tích Chuẩn 95/5</button>
+          <button type="button" class="btn" id="btn-voc-analyze" data-i18n="🔍 Analyze 95/5 Coverage">🔍 Phân Tích Chuẩn 95/5</button>
         </div>
       </div>
 
-      <!-- Coverage Metrics & Results Card -->
+      <!-- Analysis Results Card -->
       <div class="card" id="voc-results-card" style="display:none;">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="block-tag">Kết quả 95/5</span>
-            <h2 class="card-title" id="voc-readiness-banner" data-i18n="📊 Comprehension Coverage">📊 Độ Phủ Hiểu Văn Bản</h2>
+            <h2 class="card-title" id="voc-readiness-banner">📊 Độ Phủ Hiểu Văn Bản: 0%</h2>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-subtle btn-sm" id="btn-voc-copy-unknown">📋 Sao chép danh sách từ mới</button>
-            <button type="button" class="btn btn-sm" id="btn-voc-commit-batch" data-i18n="💾 Save Marked Words to Warehouse">💾 Xác Nhận Lưu Vào Kho</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-voc-copy-unknown" data-i18n="📋 Copy Unknown Words">📋 Sao chép từ mới</button>
+            <button type="button" class="btn btn-sm" id="btn-voc-commit-batch" data-i18n="💾 Save Marked Words">💾 Lưu phân loại vào Kho</button>
           </div>
         </div>
 
-        <!-- 3-Part Breakdown Bar -->
-        <div class="pulse-bar" style="margin-bottom:12px;">
-          <div class="pulse-item">
+        <!-- 3-Part Coverage Breakdown -->
+        <div class="pulse-bar" style="margin-bottom:14px;">
+          <div class="pulse-item" style="border-left-color:var(--good);">
             <div class="pulse-label" data-i18n="✅ Known Words (Kho 1)">✅ Từ Đã Biết (Kho 1)</div>
             <div class="pulse-value" id="voc-stat-known" style="color:var(--good);">0% (0)</div>
           </div>
-          <div class="pulse-item">
+          <div class="pulse-item" style="border-left-color:#475569;">
             <div class="pulse-label" data-i18n="⏭️ Ignored / Names (Kho 2)">⏭️ Từ Bỏ Qua / Tên Riêng (Kho 2)</div>
-            <div class="pulse-value" id="voc-stat-ignored" style="color:var(--text-muted);">0% (0)</div>
+            <div class="pulse-value" id="voc-stat-ignored" style="color:#475569;">0% (0)</div>
           </div>
-          <div class="pulse-item">
-            <div class="pulse-label" data-i18n="🆕 New / Unknown Words">🆕 Từ Mới Cần Học</div>
+          <div class="pulse-item" style="border-left-color:var(--warn);">
+            <div class="pulse-label" data-i18n="🆕 Unknown Words">🆕 Từ Mới Chưa Có Trong Kho</div>
             <div class="pulse-value" id="voc-stat-unknown" style="color:var(--warn);">0% (0)</div>
           </div>
         </div>
 
-        <!-- In-Place Marking Instructions & Pagination Controls -->
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;background:var(--navy-tint);border-radius:6px;margin-bottom:10px;font-size:0.84rem;">
-          <div style="color:var(--navy);font-weight:600;" data-i18n="💡 Click buttons in-place (no row jumping). Unmarked words default to Kho 2 (Ignore) when saving.">
-            💡 Đánh dấu tại chỗ (không nhảy dòng): chọn <b>Đã biết (Kho 1)</b> hoặc <b>Bỏ qua (Kho 2)</b>. Từ chưa chọn sẽ mặc định vào <b>Kho 2 (Bỏ qua)</b> khi bấm Lưu.
+        <!-- Pagination Controls (V5 Style: 50 / 100 / 150) -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:0.85rem;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="voc-page-info" style="font-weight:700;color:var(--navy);">Trang 1 / 1 (0 từ mới)</span>
+            <select id="voc-page-size" class="form-select" style="padding:3px 8px;font-size:0.8rem;">
+              <option value="50" selected>50 từ / trang</option>
+              <option value="100">100 từ / trang</option>
+              <option value="150">150 từ / trang</option>
+            </select>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="btn btn-xs btn-subtle" id="btn-voc-page-prev">◀</button>
-            <span id="voc-page-info" style="font-weight:700;color:var(--navy);">Trang 1 / 1</span>
-            <button type="button" class="btn btn-xs btn-subtle" id="btn-voc-page-next">▶</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-xs btn-subtle" id="btn-voc-page-prev">◀ Trang trước</button>
+            <button type="button" class="btn btn-xs btn-subtle" id="btn-voc-page-next">Trang sau ▶</button>
           </div>
         </div>
 
@@ -106,10 +109,10 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width:45px;">#</th>
-                <th data-i18n="Word (Lemma)">Từ vựng (Gốc)</th>
-                <th style="width:90px;" data-i18n="Freq">Tần suất</th>
-                <th style="width:280px;" data-i18n="In-Place Decision">Đánh dấu tại chỗ</th>
+                <th style="width:55px;">#</th>
+                <th data-i18n="Word (Lemma)">Từ Vựng (Gốc)</th>
+                <th style="width:100px;" data-i18n="Frequency">Tần suất</th>
+                <th style="width:270px;" data-i18n="Classification">Phân loại nhanh</th>
               </tr>
             </thead>
             <tbody id="voc-unknown-tbody"></tbody>
@@ -119,72 +122,71 @@
     </section>
 
     <!-- ====================================================================
-         TAB 2: WORD WAREHOUSES (KHO 1: KNOWN & KHO 2: IGNORED)
+         TAB 2: WORD WAREHOUSES (KHO 1 & KHO 2)
          ==================================================================== -->
     <section id="voc-pane-warehouse" class="tab-pane">
       <div class="grid-2">
-        <!-- KHO 1: KNOWN WORDS -->
+        <!-- Warehouse 1: Known Words -->
         <div class="card">
           <div class="card-header">
             <div class="card-title-wrap">
               <span class="block-tag">Kho 1</span>
-              <h2 class="card-title" id="voc-kho1-title" data-i18n="✅ Warehouse 1: Known Words">✅ Kho 1: Từ Vựng Đã Biết (0)</h2>
+              <h2 class="card-title" id="voc-kho1-title">✅ Kho 1: Từ Vựng Đã Biết (0)</h2>
             </div>
-            <button type="button" class="btn btn-xs btn-danger" id="btn-voc-clear-kho1" data-i18n="Clear Kho 1">Xóa Kho 1</button>
+            <button type="button" class="btn btn-xs btn-danger" id="btn-voc-clear-kho1">Xóa Kho 1</button>
           </div>
-          <div class="form-row" style="margin-bottom:10px;">
-            <input type="text" id="voc-search-kho1" class="form-input" style="flex:1;" placeholder="Tìm từ trong Kho 1 (A-Z)..." />
-          </div>
-          <div id="voc-list-kho1" style="max-height:360px;overflow-y:auto;border:1px solid var(--border-light);border-radius:6px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+          <input type="text" id="voc-search-kho1" class="form-input" style="width:100%;margin-bottom:10px;" placeholder="Tìm từ trong Kho 1 (A-Z)..." />
+          <div id="voc-list-kho1" style="max-height:360px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--border-light);border-radius:6px;background:#FAFCFF;"></div>
         </div>
 
-        <!-- KHO 2: IGNORED / EXTENDED WORDS -->
+        <!-- Warehouse 2: Ignored / Proper Nouns -->
         <div class="card">
           <div class="card-header">
             <div class="card-title-wrap">
               <span class="block-tag">Kho 2</span>
-              <h2 class="card-title" id="voc-kho2-title" data-i18n="⏭️ Warehouse 2: Ignored / Names">⏭️ Kho 2: Từ Bỏ Qua / Tên Riêng (0)</h2>
+              <h2 class="card-title" id="voc-kho2-title">⏭️ Kho 2: Từ Bỏ Qua / Tên Riêng (0)</h2>
             </div>
-            <button type="button" class="btn btn-xs btn-danger" id="btn-voc-clear-kho2" data-i18n="Clear Kho 2">Xóa Kho 2</button>
+            <button type="button" class="btn btn-xs btn-danger" id="btn-voc-clear-kho2">Xóa Kho 2</button>
           </div>
-          <div class="form-row" style="margin-bottom:10px;">
-            <input type="text" id="voc-search-kho2" class="form-input" style="flex:1;" placeholder="Tìm từ trong Kho 2 (A-Z)..." />
-          </div>
-          <div id="voc-list-kho2" style="max-height:360px;overflow-y:auto;border:1px solid var(--border-light);border-radius:6px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+          <input type="text" id="voc-search-kho2" class="form-input" style="width:100%;margin-bottom:10px;" placeholder="Tìm từ trong Kho 2 (A-Z)..." />
+          <div id="voc-list-kho2" style="max-height:360px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--border-light);border-radius:6px;background:#FAFCFF;"></div>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         TAB 3: BATCH IMPORT INTO KHO 1 OR KHO 2
+         TAB 3: BATCH IMPORT INTO WAREHOUSES
          ==================================================================== -->
     <section id="voc-pane-import" class="tab-pane">
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="block-tag">Nạp kho</span>
-            <h2 class="card-title" data-i18n="📥 Batch Import Vocabulary List (Oxford 3000 / Custom)">📥 Nạp Danh Sách Từ Vựng Vào Kho (Oxford 3000 / Từ Riêng)</h2>
+            <h2 class="card-title" data-i18n="📥 Batch Import Vocabulary List">📥 Nạp Danh Sách Từ Vựng Vào Kho (Oxford 3000 / Từ Riêng)</h2>
           </div>
         </div>
+
         <div class="form-row" style="margin-bottom:10px;">
-          <div class="form-group" style="min-width:240px;">
+          <div class="form-group" style="min-width:220px;">
             <label class="form-label" for="voc-import-target" data-i18n="Target Warehouse">Chọn Kho Đích</label>
             <select id="voc-import-target" class="form-select">
               <option value="known">Kho 1 – Từ Đã Biết (Known Words)</option>
-              <option value="ignored">Kho 2 – Từ Bỏ Qua / Tên Riêng (Ignored Words)</option>
+              <option value="ignored">Kho 2 – Từ Bỏ Qua / Tên Riêng (Ignored)</option>
             </select>
           </div>
           <div class="form-group">
-            <label style="display:flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:600;color:var(--navy);cursor:pointer;margin-top:22px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:700;color:var(--navy);cursor:pointer;padding-bottom:6px;">
               <input type="checkbox" id="chk-voc-import-lemma" checked />
-              <span data-i18n="Lemmatize imported words">Quy về từ gốc khi nạp</span>
+              <span data-i18n="Lemmatize on import">Quy về từ gốc khi nạp</span>
             </label>
           </div>
         </div>
-        <div class="form-group">
-          <textarea id="voc-import-textarea" class="form-textarea" rows="6" placeholder="Dán danh sách từ vựng cần nạp (cách nhau bằng dấu cách, xuống dòng hoặc dấu phẩy)..."></textarea>
+
+        <textarea id="voc-import-textarea" class="form-textarea" rows="6" style="width:100%;font-family:monospace;" placeholder="Dán danh sách từ vựng cần nạp (cách nhau bằng dấu cách, xuống dòng hoặc dấu phẩy)..."></textarea>
+
+        <div style="margin-top:10px;">
+          <button type="button" class="btn" id="btn-voc-run-import" data-i18n="📥 Import Into Selected Warehouse">📥 Nạp Danh Sách Vào Kho Đã Chọn</button>
         </div>
-        <button type="button" class="btn" id="btn-voc-run-import" data-i18n="📥 Import Words into Selected Warehouse">📥 Nạp Danh Sách Vào Kho Đã Chọn</button>
       </div>
     </section>
   </main>
@@ -195,13 +197,13 @@
   <div class="modal-backdrop" id="modal-vocab-guide">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title" data-i18n="📖 95/5 Vocabulary Analyzer Guide">📖 Hướng Dẫn Phân Tích Từ Vựng Chuẩn 95/5</h3>
+        <h3 class="modal-title" data-i18n="📖 95/5 Vocab Tracker User Guide">📖 Hướng Dẫn Sử Dụng Phân Tích Từ Vựng 95/5</h3>
         <button type="button" class="btn btn-subtle btn-xs" id="btn-close-voc-guide-x">✖</button>
       </div>
       <div style="font-size:0.92rem;line-height:1.6;">
-        <p><b>1. Nguyên tắc 95/5:</b> Một tài liệu đọc hoặc nghe lý tưởng khi bạn hiểu từ <b>95% trở lên</b> tổng lượng từ (bao gồm từ đã biết ở Kho 1 và từ bỏ qua/tên riêng ở Kho 2), chỉ còn tối đa 5% từ mới để đoán nghĩa theo ngữ cảnh.</p>
-        <p><b>2. Phân trang 30 từ/trang &amp; Đánh dấu tại chỗ:</b> Khi phân tích tài liệu dài, danh sách từ mới được chia gọn 30 từ mỗi trang. Khi bạn bấm chọn <i>Đã biết</i> hoặc <i>Bỏ qua</i>, dòng đó giữ nguyên vị trí để tránh bấm nhầm.</p>
-        <p><b>3. Xác nhận trước khi lưu:</b> Sau khi lọc xong, bấm <b>💾 Xác Nhận Lưu Vào Kho</b>. Những từ bạn chưa chọn sẽ tự động được đưa vào <b>Kho 2 (Bỏ qua)</b> sau khi bạn xác nhận.</p>
+        <p><b>1. Nguyên tắc 95/5:</b> Một tài liệu đọc hoặc nghe lý tưởng để nạp ngôn ngữ tự nhiên nên có tổng tỷ lệ <b>Từ Đã Biết (Kho 1) + Từ Bỏ Qua (Kho 2) ≥ 95%</b>, chỉ còn tối đa <b>≤ 5%</b> từ mới.</p>
+        <p><b>2. Đánh dấu &amp; Lưu kho:</b> Sau khi phân tích, tích chọn các từ bạn đã thuộc vào <b>Kho 1</b> hoặc bỏ qua vào <b>Kho 2</b> rồi bấm <b>Lưu phân loại vào Kho</b>.</p>
+        <p><b>3. Nạp danh sách lớn:</b> Bạn có thể chuyển sang tab <b>Nạp Hàng Loạt Từ Vựng</b> để dán toàn bộ danh sách Oxford 3000 vào Kho 1 chỉ trong 1 giây.</p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn" id="btn-close-voc-guide-ok">Đã hiểu</button>
@@ -209,9 +211,6 @@
     </div>
   </div>
 
-  <!-- Dual CDN Fallback for PDF.js & Mammoth.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
   <script src="drive-sync.js?v=6" data-module="vocab"></script>
 </body>
 </html>

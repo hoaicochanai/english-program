@@ -5,7 +5,7 @@
   const VC = window.EP_VocabCore;
   if (!C || !VC) return;
 
-  const PAGE_SIZE = 30;
+  let pageSize = 50;
   let currentAnalysis = null;
   let currentPage = 1;
 
@@ -45,7 +45,6 @@
     const lang = C.getLang();
     const res = currentAnalysis;
 
-    // 1. Banner & 3-part breakdown
     const banner = document.getElementById('voc-readiness-banner');
     const isReady = res.readyPct >= 95;
     if (banner) {
@@ -58,9 +57,8 @@
     document.getElementById('voc-stat-ignored').textContent = `${res.ignoredPct.toFixed(1)}% (${res.ignoredTokens})`;
     document.getElementById('voc-stat-unknown').textContent = `${res.unknownPct.toFixed(1)}% (${res.unknownTokens})`;
 
-    // 2. Pagination (30 words/page)
     const list = res.unknownList;
-    const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
     if (currentPage > totalPages) currentPage = totalPages;
     if (currentPage < 1) currentPage = 1;
 
@@ -86,8 +84,8 @@
       return;
     }
 
-    const startIdx = (currentPage - 1) * PAGE_SIZE;
-    const slice = list.slice(startIdx, startIdx + PAGE_SIZE);
+    const startIdx = (currentPage - 1) * pageSize;
+    const slice = list.slice(startIdx, startIdx + pageSize);
 
     tbody.innerHTML = slice.map((item, i) => {
       const globalIdx = startIdx + i + 1;
@@ -112,7 +110,6 @@
         </tr>`;
     }).join('');
 
-    // In-place marking without row jumping
     tbody.querySelectorAll('[data-mark-word]').forEach(btn => {
       btn.onclick = () => {
         const w = btn.getAttribute('data-mark-word');
@@ -125,52 +122,41 @@
     });
   }
 
-  function commitMarkedWordsWithConfirm() {
+  function saveMarkedWordsV5() {
     if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
     const lang = C.getLang();
     const list = currentAnalysis.unknownList;
 
     const toKho1 = list.filter(x => x.decision === 'known').map(x => x.word);
-    const explicitKho2 = list.filter(x => x.decision === 'ignored').map(x => x.word);
-    const unmarkedToKho2 = list.filter(x => !x.decision).map(x => x.word);
-    const totalKho2 = explicitKho2.concat(unmarkedToKho2);
+    const toKho2 = list.filter(x => x.decision === 'ignored').map(x => x.word);
 
-    const msg = lang === 'en'
-      ? `Confirm saving analyzed words into storage?<br><br>
-         • <b>Kho 1 (Known):</b> ${toKho1.length} words<br>
-         • <b>Kho 2 (Ignored):</b> ${totalKho2.length} words (${explicitKho2.length} marked + ${unmarkedToKho2.length} unmarked defaulting to Kho 2)`
-      : `Bạn có chắc chắn muốn lưu kết quả phân loại vào bộ nhớ không?<br><br>
-         • <b>Kho 1 (Từ đã biết):</b> ${toKho1.length} từ<br>
-         • <b>Kho 2 (Từ bỏ qua):</b> ${totalKho2.length} từ (gồm ${explicitKho2.length} từ đã chọn Bỏ qua + ${unmarkedToKho2.length} từ chưa đánh dấu mặc định vào Kho 2)`;
+    if (!toKho1.length && !toKho2.length) {
+      C.showToast(lang === 'en' ? 'No words marked yet!' : 'Bạn chưa đánh dấu từ nào để lưu!');
+      return;
+    }
 
-    C.confirmAction(
-      lang === 'en' ? '💾 Confirm Save to Warehouses' : '💾 Xác Nhận Lưu Từ Vựng Vào Kho',
-      msg,
-      () => {
-        const db = VC.ensureVocabState();
-        const k1Set = new Set(db.vocab.knownWords.map(w => w.toLowerCase()));
-        const k2Set = new Set(db.vocab.ignoredWords.map(w => w.toLowerCase()));
+    const db = VC.ensureVocabState();
+    const k1Set = new Set(db.vocab.knownWords.map(w => w.toLowerCase()));
+    const k2Set = new Set(db.vocab.ignoredWords.map(w => w.toLowerCase()));
 
-        toKho1.forEach(w => {
-          k2Set.delete(w);
-          k1Set.add(w);
-        });
-        totalKho2.forEach(w => {
-          if (!k1Set.has(w)) k2Set.add(w);
-        });
+    toKho1.forEach(w => {
+      k2Set.delete(w);
+      k1Set.add(w);
+    });
+    toKho2.forEach(w => {
+      k1Set.delete(w);
+      k2Set.add(w);
+    });
 
-        db.vocab.knownWords = Array.from(k1Set).sort();
-        db.vocab.ignoredWords = Array.from(k2Set).sort();
-        C.saveMasterDB(db);
+    db.vocab.knownWords = Array.from(k1Set).sort();
+    db.vocab.ignoredWords = Array.from(k2Set).sort();
+    C.saveMasterDB(db);
 
-        runAnalysis();
-        renderWarehouses();
-        C.showToast(lang === 'en'
-          ? `Saved ${toKho1.length} to Kho 1 & ${totalKho2.length} to Kho 2!`
-          : `Đã lưu ${toKho1.length} từ vào Kho 1 và ${totalKho2.length} từ vào Kho 2!`);
-      },
-      false
-    );
+    runAnalysis();
+    renderWarehouses();
+    C.showToast(lang === 'en'
+      ? `Saved ${toKho1.length} to Kho 1 & ${toKho2.length} to Kho 2!`
+      : `Đã lưu ${toKho1.length} từ vào Kho 1 và ${toKho2.length} từ vào Kho 2!`);
   }
 
   function renderWarehouses() {
@@ -193,7 +179,7 @@
 
     if (list1) {
       const filtered1 = q1 ? k1All.filter(w => w.includes(q1)) : k1All;
-      list1.innerHTML = filtered1.slice(0, 400).map(w => `
+      list1.innerHTML = filtered1.slice(0, 500).map(w => `
         <span class="badge badge-good" style="display:inline-flex;align-items:center;gap:5px;">
           ${w}
           <button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-k1="${w}">×</button>
@@ -212,7 +198,7 @@
 
     if (list2) {
       const filtered2 = q2 ? k2All.filter(w => w.includes(q2)) : k2All;
-      list2.innerHTML = filtered2.slice(0, 400).map(w => `
+      list2.innerHTML = filtered2.slice(0, 500).map(w => `
         <span class="badge badge-navy" style="display:inline-flex;align-items:center;gap:5px;">
           ${w}
           <button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-k2="${w}">×</button>
@@ -275,6 +261,15 @@
       };
     }
 
+    const sizeSel = document.getElementById('voc-page-size');
+    if (sizeSel) {
+      sizeSel.onchange = () => {
+        pageSize = Number(sizeSel.value || 50);
+        currentPage = 1;
+        renderAnalysisResults();
+      };
+    }
+
     const prevBtn = document.getElementById('btn-voc-page-prev');
     const nextBtn = document.getElementById('btn-voc-page-next');
     if (prevBtn) prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderAnalysisResults(); } };
@@ -293,7 +288,7 @@
     }
 
     const commitBtn = document.getElementById('btn-voc-commit-batch');
-    if (commitBtn) commitBtn.onclick = commitMarkedWordsWithConfirm;
+    if (commitBtn) commitBtn.onclick = saveMarkedWordsV5;
 
     const s1 = document.getElementById('voc-search-kho1');
     const s2 = document.getElementById('voc-search-kho2');

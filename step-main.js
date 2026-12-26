@@ -36,6 +36,7 @@
     const step = db.step;
     const lang = C.getLang();
     const today = C.todayISO();
+    const unitHours = SC.getSlotHours(step);
 
     if (!initializedWeek) {
       currentWeekIdx = Math.max(0, SC.getWeekIndex(step.startDate, today));
@@ -71,14 +72,15 @@
       return;
     }
 
-    // Build 3-row Google Sheets-style Header: Row 1 = Where, Row 2 = Slot Name, Row 3 = Program Dropdown per column
+    // Build 3-row Google Sheets-style Header:
+    // Row 1 = Where (Context), Row 2 = Slot Name, Row 3 = Curriculum Dropdown per column
     const progOptionsHTML = (selectedProgId) => (step.programs || []).map(p => {
       const parent = (step.programParents || []).find(g => g.id === p.parentId);
       const label = parent ? `${parent.name} - ${p.name}` : p.name;
       return `<option value="${p.id}" ${p.id === selectedProgId ? 'selected' : ''}>${label}</option>`;
     }).join('');
 
-    let row1 = `<th rowspan="3" style="min-width:145px;background:var(--navy);color:#fff;">${lang === 'en' ? 'Day / Date' : 'Thứ / Ngày'}</th>`;
+    let row1 = `<th rowspan="3" style="min-width:135px;background:var(--navy);color:#fff;">${lang === 'en' ? 'Day / Date' : 'Thứ / Ngày'}</th>`;
     let row2 = '';
     let row3 = '';
 
@@ -88,9 +90,9 @@
       const effProg = (step.programs || []).find(p => p.id === effProgId);
       const progTint = effProg && effProg.color ? effProg.color : '#1E3A8A';
 
-      row1 += `<th class="sheet-where-row" style="background:${bg};color:#fff;min-width:128px;">${sl.where || 'Study'}</th>`;
-      row2 += `<th class="sheet-slot-row" style="background:${bg};opacity:0.92;color:#fff;">${sl.name} <span style="font-weight:400;font-size:0.74rem;">(${sl.hours}h)</span></th>`;
-      row3 += `<th class="sheet-prog-row" style="background:#F0F4F9;padding:4px;">
+      row1 += `<th style="background:${bg};color:#fff;min-width:128px;font-size:0.8rem;">${sl.where || 'Study'}</th>`;
+      row2 += `<th style="background:${bg};opacity:0.93;color:#fff;font-size:0.86rem;">${sl.name}</th>`;
+      row3 += `<th style="background:#F0F4F9;padding:4px;">
         <select class="sheet-prog-select" data-week-prog-slot="${sl.id}" style="border-left:4px solid ${progTint};">
           ${progOptionsHTML(effProgId)}
         </select>
@@ -98,10 +100,9 @@
     });
 
     row1 += `<th rowspan="3" style="min-width:85px;background:var(--navy);color:#fff;">${lang === 'en' ? 'Daily Hrs' : 'Tổng Giờ'}</th>`;
-
     thead.innerHTML = `<tr>${row1}</tr><tr>${row2}</tr><tr>${row3}</tr>`;
 
-    // Bind weekly program selector (inherits forward, keeps past untouched)
+    // Bind weekly curriculum selector (inherits forward, keeps past untouched)
     thead.querySelectorAll('[data-week-prog-slot]').forEach(sel => {
       sel.onchange = () => {
         const slotId = sel.getAttribute('data-week-prog-slot');
@@ -109,13 +110,14 @@
         SC.setWeekProgramForward(cur.step, weekMonISO, slotId, sel.value);
         C.saveMasterDB(cur);
         renderWeeklySheet();
+        window.dispatchEvent(new Event('ep-step-stats-changed'));
         C.showToast(lang === 'en'
-          ? 'Updated program for this week & forward!'
+          ? 'Updated curriculum for this week & forward!'
           : 'Đã cập nhật giáo trình cho tuần này và kế thừa sang các tuần sau!');
       };
     });
 
-    // Build 7 Day Rows
+    // Build 7 Clean Day Rows (NO Study/Rest toggle button as requested)
     let weekHours = 0;
     let weekStudyDays = 0;
     let bodyHTML = '';
@@ -123,7 +125,6 @@
     for (let d = 0; d < 7; d++) {
       const dateISO = C.addDaysISO(weekMonISO, d);
       const isToday = dateISO === today;
-      const isRest = Boolean(step.restDays && step.restDays[dateISO]);
       const dayLabel = lang === 'en' ? DAY_NAMES_EN[d] : DAY_NAMES_VI[d];
       const dayLog = (step.logs && step.logs[dateISO]) || {};
 
@@ -132,13 +133,13 @@
 
       activeSlots.forEach(sl => {
         const status = dayLog[sl.id] || '';
-        if (status === 'good') dailyHours += Number(sl.hours || 0);
-        else if (status === 'inprocess') dailyHours += Number(sl.hours || 0) * 0.5;
+        if (status === 'good') dailyHours += unitHours;
+        else if (status === 'inprocess') dailyHours += unitHours * 0.5;
 
         const cls = status ? `status-${status}` : '';
         cellsHTML += `
           <td style="padding:3px;">
-            <select class="cell-select ${cls}" data-cell-date="${dateISO}" data-cell-slot="${sl.id}" ${isRest ? 'disabled' : ''}>
+            <select class="cell-select ${cls}" data-cell-date="${dateISO}" data-cell-slot="${sl.id}">
               <option value="" ${status === '' ? 'selected' : ''}>—</option>
               <option value="good" ${status === 'good' ? 'selected' : ''}>Good</option>
               <option value="inprocess" ${status === 'inprocess' ? 'selected' : ''}>Inprocess</option>
@@ -153,24 +154,15 @@
         weekStudyDays += 1;
       }
 
-      const rowStyle = isRest
-        ? 'background:#F1F5F9;opacity:0.75;'
-        : (isToday ? 'background:#EFF6FF;' : '');
+      const rowStyle = isToday ? 'background:#EFF6FF;' : '';
 
       bodyHTML += `
         <tr style="${rowStyle}">
           <td class="sheet-day-cell">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <div>
-                <div style="font-weight:700;color:${isToday ? '#1D4ED8' : 'var(--navy)'};">
-                  ${dayLabel} ${isToday ? '📍' : ''}
-                </div>
-                <div style="font-size:0.78rem;color:var(--text-muted);">${C.formatVNDate(dateISO)}</div>
-              </div>
-              <button type="button" class="btn btn-xs ${isRest ? 'btn-danger' : 'btn-subtle'}" data-toggle-rest="${dateISO}" title="${lang === 'en' ? 'Toggle Rest Day' : 'Bật/Tắt ngày nghỉ'}">
-                ${isRest ? (lang === 'en' ? 'Rest' : 'Nghỉ') : (lang === 'en' ? 'Study' : 'Học')}
-              </button>
+            <div style="font-weight:700;color:${isToday ? '#1D4ED8' : 'var(--navy)'};">
+              ${dayLabel} ${isToday ? '📍' : ''}
             </div>
+            <div style="font-size:0.78rem;color:var(--text-muted);">${C.formatVNDate(dateISO)}</div>
           </td>
           ${cellsHTML}
           <td style="font-weight:800;color:${dailyHours > 0 ? 'var(--good)' : 'var(--text-muted)'};">
@@ -189,8 +181,8 @@
 
     if (statsLine) {
       statsLine.textContent = lang === 'en'
-        ? `This week: ${weekHours.toFixed(1)} / ${target} hrs (${pct}%) • ${weekStudyDays} study days`
-        : `Tuần này: ${weekHours.toFixed(1)} / ${target} giờ (${pct}%) • ${weekStudyDays} ngày thực học`;
+        ? `This week: ${weekHours.toFixed(1)} / ${target} hrs (${pct}%) • ${weekStudyDays} study days (${step.slotMinutes || 25} mins/slot)`
+        : `Tuần này: ${weekHours.toFixed(1)} / ${target} giờ (${pct}%) • ${weekStudyDays} ngày thực học (${step.slotMinutes || 25} phút/slot)`;
     }
     if (progBar) {
       progBar.style.width = `${pct}%`;
@@ -213,18 +205,6 @@
         }
       };
     });
-
-    // Bind Rest/Study Day Toggle
-    tbody.querySelectorAll('[data-toggle-rest]').forEach(btn => {
-      btn.onclick = () => {
-        const dKey = btn.getAttribute('data-toggle-rest');
-        const cur = SC.ensureStepState();
-        if (!cur.step.restDays) cur.step.restDays = {};
-        cur.step.restDays[dKey] = !cur.step.restDays[dKey];
-        C.saveMasterDB(cur);
-        renderWeeklySheet();
-      };
-    });
   }
 
   function updateCellStatus(dateISO, slotId, newStatus) {
@@ -237,6 +217,7 @@
     }
     C.saveMasterDB(cur);
     renderWeeklySheet();
+    window.dispatchEvent(new Event('ep-step-stats-changed'));
   }
 
   function bindMainEvents() {

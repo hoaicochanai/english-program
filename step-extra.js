@@ -12,7 +12,7 @@
     document.querySelectorAll('.tab-pane').forEach(pane => {
       pane.classList.toggle('active', pane.id === `step-pane-${tabName}`);
     });
-    if (tabName === 'curriculum') renderStages();
+    if (tabName === 'curriculum') renderTab2();
     if (tabName === 'exam200') renderExams();
     if (tabName === 'settings') renderSettings();
   }
@@ -25,18 +25,44 @@
   }
 
   /* ========================================================================
-     TAB 2: SEQUENTIAL CURRICULUM STAGES + AUTO-LOCK COMPLETED LESSONS
+     TAB 2: CURRICULUM HOURS BREAKDOWN + SEQUENTIAL STAGES & AUTO-LOCK
      ======================================================================== */
-  function renderStages() {
+  function renderTab2() {
     const db = SC.ensureStepState();
     const step = db.step;
     const lang = C.getLang();
+
+    // 2A. Curriculum Hours & Actual Study Days Table
+    const statsTbody = document.getElementById('step-curriculum-stats-tbody');
+    if (statsTbody) {
+      const breakdown = SC.computeCurriculumBreakdown(step);
+      statsTbody.innerHTML = (step.programs || []).map(p => {
+        const parent = (step.programParents || []).find(g => g.id === p.parentId);
+        const st = breakdown[p.id] || { hours: 0, days: new Set(), goodSlots: 0 };
+        const dayCount = st.days ? st.days.size : 0;
+        return `
+          <tr>
+            <td style="font-weight:700;color:var(--navy);">${parent ? parent.name : '—'}</td>
+            <td>
+              <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color || '#002D62'};margin-right:6px;"></span>
+              <span style="font-weight:700;">${p.name}</span>
+            </td>
+            <td style="font-weight:800;color:var(--good);">${st.hours.toFixed(1)} ${lang === 'en' ? 'hrs' : 'giờ'}</td>
+            <td>${dayCount} ${lang === 'en' ? 'days' : 'ngày'}</td>
+            <td><span class="badge badge-navy">${st.goodSlots} Slot</span></td>
+          </tr>`;
+      }).join('');
+    }
+
+    // 2B. Sequential Curriculum Stages
     const container = document.getElementById('step-stages-container');
     if (!container) return;
 
     if (!step.stages.length) {
       container.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-weight:600;">
-        ${lang === 'en' ? 'No curriculum stages yet. Click "+ Add stage" to create one.' : 'Chưa có giai đoạn giáo trình nào. Bấm "➕ Thêm giai đoạn" để tạo lộ trình nối tiếp.'}
+        ${lang === 'en'
+          ? 'No curriculum stages yet. Click "+ Add stage" to create your sequential study roadmap.'
+          : 'Chưa có giai đoạn giáo trình nào. Bấm "➕ Thêm giai đoạn" để tạo lộ trình nối tiếp (VD: Effortless English → Original → Session 01..30).'}
       </div>`;
       return;
     }
@@ -83,7 +109,6 @@
         </div>`;
     }).join('');
 
-    // Bind Lesson Toggle with Auto-Lock & Unlock Confirmation
     container.querySelectorAll('[data-stage-idx]').forEach(chk => {
       chk.onchange = () => {
         const sIdx = Number(chk.getAttribute('data-stage-idx'));
@@ -95,9 +120,8 @@
         if (chk.checked) {
           lesson.done = true;
           C.saveMasterDB(cur);
-          renderStages();
+          renderTab2();
         } else {
-          // Revert visually until user confirms unlocking
           chk.checked = true;
           C.confirmAction(
             lang === 'en' ? '🔓 Unlock Completed Lesson?' : '🔓 Mở Khóa Bài Học Đã Hoàn Thành?',
@@ -109,7 +133,7 @@
               if (latest.step.stages[sIdx] && latest.step.stages[sIdx].lessons[lIdx]) {
                 latest.step.stages[sIdx].lessons[lIdx].done = false;
                 C.saveMasterDB(latest);
-                renderStages();
+                renderTab2();
               }
             },
             false
@@ -124,7 +148,7 @@
         const cur = SC.ensureStepState();
         cur.step.stages.splice(idx, 1);
         C.saveMasterDB(cur);
-        renderStages();
+        renderTab2();
       };
     });
   }
@@ -170,27 +194,28 @@
   }
 
   /* ========================================================================
-     TAB 4: FLEXIBLE SLOTS & DIRECT-EDIT PARENT-CHILD PROGRAM GROUPS
+     TAB 4: FLEXIBLE SLOTS (WHERE + SLOT + ON/OFF) & MAJOR -> CURRICULA
      ======================================================================== */
   function renderSettings() {
     const db = SC.ensureStepState();
     const step = db.step;
-    const lang = C.getLang();
 
     const startInp = document.getElementById('step-cfg-start-date');
+    const minsInp = document.getElementById('step-cfg-slot-mins');
     const targetInp = document.getElementById('step-cfg-weekly-target');
     if (startInp) startInp.value = C.formatVNDate(step.startDate);
+    if (minsInp) minsInp.value = step.slotMinutes || 25;
     if (targetInp) targetInp.value = step.weeklyTargetHours || 15;
 
-    // 1. Slots Table
+    // 1. Flexible Slots Table (NO slot multiplier, NO fixed clock hours)
     const slotsTbody = document.getElementById('step-slots-tbody');
     if (slotsTbody) {
       slotsTbody.innerHTML = step.slots.map((sl, idx) => `
         <tr>
+          <td style="font-weight:700;color:var(--text-muted);">${idx + 1}</td>
           <td><input type="text" class="form-input" data-slot-field="where" data-slot-idx="${idx}" value="${sl.where || ''}" /></td>
           <td><input type="text" class="form-input" data-slot-field="name" data-slot-idx="${idx}" value="${sl.name || ''}" /></td>
           <td><input type="color" data-slot-field="color" data-slot-idx="${idx}" value="${sl.color || '#002D62'}" style="width:42px;height:32px;border:1px solid var(--border);border-radius:5px;cursor:pointer;" /></td>
-          <td><input type="number" class="form-input" step="0.1" min="0.1" max="12" data-slot-field="hours" data-slot-idx="${idx}" value="${sl.hours || 0.5}" style="width:95px;" /></td>
           <td>
             <label style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--navy);cursor:pointer;">
               <input type="checkbox" data-slot-active="${idx}" ${sl.active !== false ? 'checked' : ''} />
@@ -208,7 +233,7 @@
           const field = inp.getAttribute('data-slot-field');
           const cur = SC.ensureStepState();
           if (!cur.step.slots[idx]) return;
-          cur.step.slots[idx][field] = field === 'hours' ? Math.max(0.1, Number(inp.value || 0.5)) : inp.value;
+          cur.step.slots[idx][field] = inp.value;
           C.saveMasterDB(cur);
           window.dispatchEvent(new Event('ep-step-refresh'));
         };
@@ -238,7 +263,7 @@
       });
     }
 
-    // 2. Parent-Child Program Groups (Direct Edit + Non-Duplicate Suggested Color)
+    // 2. Major Program -> Curricula Tree (Direct Edit + Non-Duplicate Color)
     const pSel = document.getElementById('step-child-pgroup-select');
     if (pSel) {
       pSel.innerHTML = step.programParents.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
@@ -255,14 +280,14 @@
         return `
           <div style="border:1px solid var(--border-light);border-radius:6px;padding:10px;margin-bottom:10px;background:#FAFCFF;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-              <input type="text" class="form-input" data-edit-pgroup="${g.id}" value="${g.name}" style="font-weight:700;color:var(--navy);max-width:320px;" />
+              <input type="text" class="form-input" data-edit-pgroup="${g.id}" value="${g.name}" style="font-weight:700;color:var(--navy);max-width:340px;" />
               ${step.programParents.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-del-pgroup="${g.id}">✖</button>` : ''}
             </div>
-            <div style="display:flex;flex-direction:column;gap:6px;padding-left:12px;">
+            <div style="display:flex;flex-direction:column;gap:6px;padding-left:14px;">
               ${children.map(c => `
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <input type="color" data-edit-pchild-color="${c.id}" value="${c.color || '#002D62'}" style="width:36px;height:30px;border:1px solid var(--border);border-radius:4px;cursor:pointer;" />
-                  <input type="text" class="form-input" data-edit-pchild-name="${c.id}" value="${c.name}" style="max-width:280px;" />
+                  <input type="text" class="form-input" data-edit-pchild-name="${c.id}" value="${c.name}" style="max-width:300px;" />
                   ${step.programs.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-pchild="${c.id}">✖</button>` : ''}
                 </div>`).join('')}
             </div>
@@ -317,7 +342,7 @@
           cur.step.programParents = cur.step.programParents.filter(x => x.id !== id);
           cur.step.programs = cur.step.programs.filter(x => x.parentId !== id);
           if (!cur.step.programs.length) {
-            cur.step.programs.push({ id: SC.uid('pc'), parentId: cur.step.programParents[0].id, name: 'Main Course', color: '#002D62' });
+            cur.step.programs.push({ id: SC.uid('pc'), parentId: cur.step.programParents[0].id, name: 'Original', color: '#002D62' });
           }
           C.saveMasterDB(cur);
           renderSettings();
@@ -344,7 +369,6 @@
       btn.onclick = () => switchTab(btn.getAttribute('data-step-tab'));
     });
 
-    // Guide Modal
     const guideModal = document.getElementById('modal-step-guide');
     const openG = document.getElementById('btn-step-guide');
     if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
@@ -378,8 +402,8 @@
       saveStageBtn.onclick = () => {
         const progId = document.getElementById('step-stage-program').value;
         const goal = document.getElementById('step-stage-goal').value.trim();
-        const prefix = document.getElementById('step-stage-prefix').value.trim() || 'Lesson';
-        const count = Math.max(1, Math.min(200, Number(document.getElementById('step-stage-count').value || 10)));
+        const prefix = document.getElementById('step-stage-prefix').value.trim() || 'Session';
+        const count = Math.max(1, Math.min(200, Number(document.getElementById('step-stage-count').value || 30)));
 
         const lessons = [];
         for (let i = 1; i <= count; i++) {
@@ -395,7 +419,7 @@
         });
         C.saveMasterDB(db);
         stageModal.classList.remove('open');
-        renderStages();
+        renderTab2();
         C.showToast(C.getLang() === 'en' ? `Created stage with ${count} lessons!` : `Đã tạo giai đoạn mới gồm ${count} bài học!`);
       };
     }
@@ -439,11 +463,12 @@
         }
         const db = SC.ensureStepState();
         db.step.startDate = SC.getMondayISO(isoStart);
+        db.step.slotMinutes = Math.max(5, Math.min(180, Number(document.getElementById('step-cfg-slot-mins').value || 25)));
         db.step.weeklyTargetHours = Math.max(1, Number(document.getElementById('step-cfg-weekly-target').value || 15));
         C.saveMasterDB(db);
         renderSettings();
         window.dispatchEvent(new Event('ep-step-refresh'));
-        C.showToast(lang === 'en' ? 'Saved general settings!' : 'Đã lưu cấu hình chung!');
+        C.showToast(lang === 'en' ? 'Saved general settings!' : 'Đã lưu tham số chung!');
       };
     }
 
@@ -455,10 +480,9 @@
         const n = db.step.slots.length + 1;
         db.step.slots.push({
           id: SC.uid('slot'),
-          where: 'Tự học (Home)',
+          where: 'Home',
           name: `Slot ${n}`,
           color: '#002D62',
-          hours: 0.5,
           active: true
         });
         C.saveMasterDB(db);
@@ -467,7 +491,7 @@
       };
     }
 
-    // Add Parent & Child Program Groups
+    // Add Major Program & Child Curriculum
     const addPgBtn = document.getElementById('btn-step-add-pgroup');
     if (addPgBtn) {
       addPgBtn.onclick = () => {
@@ -501,19 +525,20 @@
     }
 
     window.addEventListener('ep-db-updated', () => {
-      renderStages();
+      renderTab2();
       renderExams();
       renderSettings();
     });
+    window.addEventListener('ep-step-stats-changed', renderTab2);
     window.addEventListener('ep-lang-changed', () => {
-      renderStages();
+      renderTab2();
       renderExams();
       renderSettings();
     });
   }
 
   bindExtraEvents();
-  renderStages();
+  renderTab2();
   renderExams();
   renderSettings();
 })();
