@@ -153,9 +153,8 @@
   }
 
   function tokenizeText(rawText, useLemma) {
-    var text = (rawText || '').replace(/[‘’]/g, "'");
-    var sentences = text.split(/[.!?;
-]+/);
+    var text = (rawText || '').replace(/[\u2018\u2019]/g, "'");
+    var sentences = text.split(/[.!?;\n\r]+/);
     var tokens = [];
 
     sentences.forEach(function (sent) {
@@ -253,8 +252,7 @@
       for (var p = 1; p <= pdf.numPages; p++) {
         var page = await pdf.getPage(p);
         var content = await page.getTextContent();
-        fullText += content.items.map(function (it) { return it.str; }).join(' ') + '
-';
+        fullText += content.items.map(function (it) { return it.str; }).join(' ') + '\n';
       }
       return fullText;
     }

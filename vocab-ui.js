@@ -22,9 +22,7 @@
       window.EP_Core.confirmAction(title, body, onYes, isDanger);
     } else {
       var plain = body.replace(/<[^>]+>/g, '');
-      if (window.confirm(title + '
-
-' + plain)) {
+      if (window.confirm(title + '\n\n' + plain)) {
         onYes();
       }
     }
@@ -359,8 +357,7 @@
     if (btnCopyUnk) {
       btnCopyUnk.onclick = function () {
         if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
-        var listStr = currentAnalysis.unknownList.map(function (x) { return x.word; }).join('
-');
+        var listStr = currentAnalysis.unknownList.map(function (x) { return x.word; }).join('\n');
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(listStr).then(function () {
             toast('Đã sao chép ' + currentAnalysis.unknownList.length + ' từ mới vào bộ nhớ tạm!');
