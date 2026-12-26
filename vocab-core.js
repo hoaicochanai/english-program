@@ -1,10 +1,7 @@
 (function () {
   'use strict';
 
-  const C = window.EP_Core;
-  if (!C) return;
-
-  const IRREGULAR_LEMMAS = {
+  var IRREGULAR_LEMMAS = {
     am: 'be', is: 'be', are: 'be', was: 'be', were: 'be', been: 'be', being: 'be',
     has: 'have', had: 'have', having: 'have',
     does: 'do', did: 'do', done: 'do', doing: 'do',
@@ -69,7 +66,7 @@
     better: 'good', best: 'good', worse: 'bad', worst: 'bad'
   };
 
-  const CONTRACTIONS = {
+  var CONTRACTIONS = {
     "isn't": ['be', 'not'], "aren't": ['be', 'not'], "wasn't": ['be', 'not'], "weren't": ['be', 'not'],
     "don't": ['do', 'not'], "doesn't": ['do', 'not'], "didn't": ['do', 'not'],
     "haven't": ['have', 'not'], "hasn't": ['have', 'not'], "hadn't": ['have', 'not'],
@@ -85,21 +82,50 @@
     "there's": ['there', 'be'], "what's": ['what', 'be'], "who's": ['who', 'be']
   };
 
+  function getDB() {
+    if (window.EP_Core && typeof window.EP_Core.getMasterDB === 'function') {
+      return window.EP_Core.getMasterDB();
+    }
+    try {
+      var raw = localStorage.getItem('ep_master_db_v50');
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveDB(db, silent) {
+    if (window.EP_Core && typeof window.EP_Core.saveMasterDB === 'function') {
+      window.EP_Core.saveMasterDB(db, silent);
+      return;
+    }
+    try {
+      db.updatedAt = new Date().toISOString();
+      localStorage.setItem('ep_master_db_v50', JSON.stringify(db));
+    } catch (e) {}
+  }
+
   function ensureVocabState() {
-    const db = C.getMasterDB();
-    let mutated = false;
+    var db = getDB();
+    var mutated = false;
     if (!db.vocab || typeof db.vocab !== 'object') {
       db.vocab = { knownWords: [], ignoredWords: [] };
       mutated = true;
     }
-    if (!Array.isArray(db.vocab.knownWords)) { db.vocab.knownWords = []; mutated = true; }
-    if (!Array.isArray(db.vocab.ignoredWords)) { db.vocab.ignoredWords = []; mutated = true; }
-    if (mutated) C.saveMasterDB(db, true);
+    if (!Array.isArray(db.vocab.knownWords)) {
+      db.vocab.knownWords = [];
+      mutated = true;
+    }
+    if (!Array.isArray(db.vocab.ignoredWords)) {
+      db.vocab.ignoredWords = [];
+      mutated = true;
+    }
+    if (mutated) saveDB(db, true);
     return db;
   }
 
   function lemmatizeSingle(word) {
-    const w = (word || '').toLowerCase().trim();
+    var w = (word || '').toLowerCase().trim();
     if (!w || w.length <= 1) return w;
     if (IRREGULAR_LEMMAS[w]) return IRREGULAR_LEMMAS[w];
 
@@ -110,41 +136,42 @@
       return w.slice(0, -1);
     }
     if (w.endsWith('ing') && w.length > 5) {
-      let stem = w.slice(0, -3);
-      if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2] && !/[lsz]$/.test(stem)) {
-        stem = stem.slice(0, -1);
+      var stemIng = w.slice(0, -3);
+      if (stemIng.length >= 3 && stemIng[stemIng.length - 1] === stemIng[stemIng.length - 2] && !/[lsz]$/.test(stemIng)) {
+        stemIng = stemIng.slice(0, -1);
       }
-      return stem;
+      return stemIng;
     }
     if (w.endsWith('ed') && w.length > 4) {
-      let stem = w.slice(0, -2);
-      if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2] && !/[lsz]$/.test(stem)) {
-        stem = stem.slice(0, -1);
+      var stemEd = w.slice(0, -2);
+      if (stemEd.length >= 3 && stemEd[stemEd.length - 1] === stemEd[stemEd.length - 2] && !/[lsz]$/.test(stemEd)) {
+        stemEd = stemEd.slice(0, -1);
       }
-      return stem;
+      return stemEd;
     }
     return w;
   }
 
   function tokenizeText(rawText, useLemma) {
-    const text = (rawText || '').replace(/[‘’]/g, "'");
-    const sentences = text.split(/[.!?;
+    var text = (rawText || '').replace(/[‘’]/g, "'");
+    var sentences = text.split(/[.!?;
 ]+/);
-    const tokens = [];
+    var tokens = [];
 
-    sentences.forEach(sent => {
-      const words = sent.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || [];
-      words.forEach((rawWord, idx) => {
-        const lower = rawWord.toLowerCase();
-        // Filter mid-sentence capitalized proper nouns (except I and contractions)
+    sentences.forEach(function (sent) {
+      var words = sent.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || [];
+      words.forEach(function (rawWord, idx) {
+        var lower = rawWord.toLowerCase();
         if (idx > 0 && /^[A-Z][a-z]+$/.test(rawWord) && rawWord !== 'I' && !CONTRACTIONS[lower]) {
           return;
         }
         if (CONTRACTIONS[lower]) {
-          CONTRACTIONS[lower].forEach(part => tokens.push(useLemma ? lemmatizeSingle(part) : part));
+          CONTRACTIONS[lower].forEach(function (part) {
+            tokens.push(useLemma ? lemmatizeSingle(part) : part);
+          });
           return;
         }
-        const clean = lower.replace(/'s$/, '');
+        var clean = lower.replace(/'s$/, '');
         if (!clean || !/^[a-z]+$/.test(clean)) return;
         tokens.push(useLemma ? lemmatizeSingle(clean) : clean);
       });
@@ -154,17 +181,17 @@
   }
 
   function analyzeTokens(tokens) {
-    const db = ensureVocabState();
-    const k1Set = new Set(db.vocab.knownWords.map(w => w.toLowerCase()));
-    const k2Set = new Set(db.vocab.ignoredWords.map(w => w.toLowerCase()));
+    var db = ensureVocabState();
+    var k1Set = new Set(db.vocab.knownWords.map(function (w) { return String(w).toLowerCase(); }));
+    var k2Set = new Set(db.vocab.ignoredWords.map(function (w) { return String(w).toLowerCase(); }));
 
-    const totalTokens = tokens.length;
-    let knownTokens = 0;
-    let ignoredTokens = 0;
-    let unknownTokens = 0;
-    const unknownFreq = {};
+    var totalTokens = tokens.length;
+    var knownTokens = 0;
+    var ignoredTokens = 0;
+    var unknownTokens = 0;
+    var unknownFreq = {};
 
-    tokens.forEach(w => {
+    tokens.forEach(function (w) {
       if (k1Set.has(w)) {
         knownTokens += 1;
       } else if (k2Set.has(w) || w.length === 1) {
@@ -175,45 +202,40 @@
       }
     });
 
-    const unknownList = Object.keys(unknownFreq)
-      .map(word => ({ word, count: unknownFreq[word], decision: null }))
-      .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
+    var unknownList = Object.keys(unknownFreq)
+      .map(function (word) { return { word: word, count: unknownFreq[word], decision: null }; })
+      .sort(function (a, b) { return b.count - a.count || a.word.localeCompare(b.word); });
 
-    const safeTotal = Math.max(1, totalTokens);
-    const knownPct = (knownTokens / safeTotal) * 100;
-    const ignoredPct = (ignoredTokens / safeTotal) * 100;
-    const unknownPct = (unknownTokens / safeTotal) * 100;
-    const readyPct = ((knownTokens + ignoredTokens) / safeTotal) * 100;
-
+    var safeTotal = Math.max(1, totalTokens);
     return {
-      totalTokens,
-      knownTokens,
-      ignoredTokens,
-      unknownTokens,
-      knownPct,
-      ignoredPct,
-      unknownPct,
-      readyPct,
-      unknownList
+      totalTokens: totalTokens,
+      knownTokens: knownTokens,
+      ignoredTokens: ignoredTokens,
+      unknownTokens: unknownTokens,
+      knownPct: (knownTokens / safeTotal) * 100,
+      ignoredPct: (ignoredTokens / safeTotal) * 100,
+      unknownPct: (unknownTokens / safeTotal) * 100,
+      readyPct: ((knownTokens + ignoredTokens) / safeTotal) * 100,
+      unknownList: unknownList
     };
   }
 
   function loadScriptOnce(src) {
-    return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[src="${src}"]`)) {
+    return new Promise(function (resolve, reject) {
+      if (document.querySelector('script[src="' + src + '"]')) {
         resolve();
         return;
       }
-      const s = document.createElement('script');
+      var s = document.createElement('script');
       s.src = src;
-      s.onload = () => resolve();
-      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('Failed to load ' + src)); };
       document.head.appendChild(s);
     });
   }
 
   async function extractTextFromFile(file) {
-    const name = (file.name || '').toLowerCase();
+    var name = (file.name || '').toLowerCase();
     if (name.endsWith('.txt')) {
       return await file.text();
     }
@@ -225,13 +247,13 @@
             'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         }
       }
-      const buf = await file.arrayBuffer();
-      const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-      let fullText = '';
-      for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const content = await page.getTextContent();
-        fullText += content.items.map(it => it.str).join(' ') + '
+      var buf = await file.arrayBuffer();
+      var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+      var fullText = '';
+      for (var p = 1; p <= pdf.numPages; p++) {
+        var page = await pdf.getPage(p);
+        var content = await page.getTextContent();
+        fullText += content.items.map(function (it) { return it.str; }).join(' ') + '
 ';
       }
       return fullText;
@@ -240,18 +262,20 @@
       if (!window.mammoth) {
         await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
       }
-      const buf = await file.arrayBuffer();
-      const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
+      var docBuf = await file.arrayBuffer();
+      var res = await window.mammoth.extractRawText({ arrayBuffer: docBuf });
       return res.value || '';
     }
     throw new Error('Unsupported file format');
   }
 
   window.EP_VocabCore = {
-    ensureVocabState,
-    lemmatizeSingle,
-    tokenizeText,
-    analyzeTokens,
-    extractTextFromFile
+    getDB: getDB,
+    saveDB: saveDB,
+    ensureVocabState: ensureVocabState,
+    lemmatizeSingle: lemmatizeSingle,
+    tokenizeText: tokenizeText,
+    analyzeTokens: analyzeTokens,
+    extractTextFromFile: extractTextFromFile
   };
 })();
