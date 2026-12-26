@@ -1,50 +1,61 @@
 /* ==========================================================================
-   ENGLISH PROGRAM V5.2 - UNIFIED CONDUCTOR, MASTER DB & GOOGLE DRIVE SYNC
-   - Preserves 100% V5 fixed Google OAuth Client ID & 1-tap sync flow
-   - Strict local ISO YYYY-MM-DD internal storage & real-calendar DD/MM/YYYY
-   - Full Bilingual VI <-> EN dictionary engine across all pages
-   - Global Workspace Focus Control: auto Collapse/Expand button on all cards
-   - Auto-Migration from V1.x, V4.x, V5.0, V5.1
+   ENGLISH PROGRAM V5.1 - ORCHESTRATOR, STRICT CALENDAR VALIDATOR,
+   BILINGUAL ENGINE (VI / EN), WORKSPACE COLLAPSE MANAGER & GOOGLE DRIVE SYNC
+   - App Version: V5.1 (Anti-Cache dynamic script loader)
+   - Strict Real-Calendar Date Validation (DD/MM/YYYY, leap year, days/month)
+   - Global Workspace Focus Control: Collapsible state saved per card ID
+   - Full Bilingual Dictionary & Auto DOM Translator (VI <-> EN)
+   - Google Drive Sync in dedicated folder 'English_Program_Sync'
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const APP_VERSION = '5.2';
-  const MASTER_KEY = 'ep_master_db_v50';
-  const LEGACY_MASTER_KEY = 'ep_master_db_v40';
-  const CLIENT_ID = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk.apps.googleusercontent.com';
-  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  const DRIVE_FOLDER_NAME = 'English_Program_Sync';
-  const MASTER_FILE_NAME = 'English_Program_Master_DB.json';
+  const APP_VERSION = '5.1';
+  const DB_KEY = 'english_program_master_db_v5';
+  const LEGACY_KEYS = [
+    'english_program_master_db_v4',
+    'english_program_master_db_v1',
+    'english_step_tracker_v2',
+    'english_review_tracker_v1',
+    'oxford_95_5_vocab_db_v2'
+  ];
 
-  const TOKEN_KEY = 'ep_gdrive_token_v5';
-  const EXPIRY_KEY = 'ep_gdrive_expiry_v5';
-  const EMAIL_KEY = 'ep_gdrive_email_v5';
-  const LANG_KEY = 'ep_ui_lang_v5';
+  const DRIVE_CLIENT_ID_KEY = 'ep_gdrive_client_id';
+  const DRIVE_TOKEN_KEY = 'ep_gdrive_access_token';
+  const DRIVE_TOKEN_EXP_KEY = 'ep_gdrive_token_exp';
+  const DRIVE_EMAIL_KEY = 'ep_gdrive_login_hint';
+  const DRIVE_FOLDER_NAME = 'English_Program_Sync';
+  const DRIVE_FILE_NAME = 'English_Program_Master_DB.json';
+  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
   /* ========================================================================
-     1. STRICT REAL-CALENDAR DATE ENGINE (YYYY-MM-DD <-> DD/MM/YYYY)
+     1. STRICT REAL-CALENDAR DATE ENGINE (DD/MM/YYYY <-> YYYY-MM-DD)
      ======================================================================== */
-  function pad2(n) {
-    return String(n).padStart(2, '0');
+  function isLeapYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
   }
 
-  function toLocalISO(d) {
-    const dt = d instanceof Date ? d : new Date();
-    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  function daysInMonth(month, year) {
+    if (month < 1 || month > 12) return 0;
+    const days = [0, 31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return days[month];
+  }
+
+  function isValidCalendarYMD(year, month, day) {
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+    if (year < 1900 || year > 2200) return false;
+    if (month < 1 || month > 12) return false;
+    const maxD = daysInMonth(month, year);
+    return day >= 1 && day <= maxD;
   }
 
   function todayISO() {
-    return toLocalISO(new Date());
-  }
-
-  function isValidCalendarParts(day, month, year) {
-    if (!Number.isInteger(day) || !Number.isInteger(month) || !Number.isInteger(year)) return false;
-    if (year < 1900 || year > 2100) return false;
-    if (month < 1 || month > 12) return false;
-    const daysInMonth = new Date(year, month, 0).getDate();
-    return day >= 1 && day <= daysInMonth;
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
 
   function parseLocalISO(isoStr) {
@@ -52,31 +63,40 @@
     const m = isoStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
     const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-    if (!isValidCalendarParts(d, mo, y)) return null;
-    return new Date(y, mo - 1, d);
+    if (!isValidCalendarYMD(y, mo, d)) return null;
+    return new Date(y, mo - 1, d, 0, 0, 0, 0);
+  }
+
+  function toLocalISO(dateObj) {
+    if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return todayISO();
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
 
   function formatVNDate(isoStr) {
-    if (!isoStr) return '--/--/----';
-    const clean = String(isoStr).trim().slice(0, 10);
-    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-    const vn = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (vn) return `${pad2(vn[1])}/${pad2(vn[2])}/${vn[3]}`;
-    return clean;
+    const dt = parseLocalISO(isoStr);
+    if (!dt) return '--/--/----';
+    const d = String(dt.getDate()).padStart(2, '0');
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const y = dt.getFullYear();
+    return `${d}/${m}/${y}`;
   }
 
   function parseVNDateToISO(vnStr) {
     if (!vnStr || typeof vnStr !== 'string') return null;
-    const s = vnStr.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-      return parseLocalISO(s) ? s : null;
+    const clean = vnStr.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      return parseLocalISO(clean) ? clean : null;
     }
-    const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    const m = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (!m) return null;
-    const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
-    if (!isValidCalendarParts(d, mo, y)) return null;
-    return `${y}-${pad2(mo)}-${pad2(d)}`;
+    const day = Number(m[1]);
+    const month = Number(m[2]);
+    const year = Number(m[3]);
+    if (!isValidCalendarYMD(year, month, day)) return null;
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
 
   function addDaysISO(isoStr, days) {
@@ -92,201 +112,295 @@
     return Math.round((b.getTime() - a.getTime()) / 86400000);
   }
 
-  function formatVNDateInputMask(el) {
-    if (!el) return;
-    let v = el.value.replace(/[^\d]/g, '').slice(0, 8);
-    if (v.length >= 2) {
-      let dd = Number(v.slice(0, 2));
-      if (dd > 31) v = '31' + v.slice(2);
-      else if (dd === 0) v = '01' + v.slice(2);
+  function formatVNDateInputMask(inputEl) {
+    let digits = inputEl.value.replace(/\D/g, '').slice(0, 8);
+    if (digits.length >= 5) {
+      inputEl.value = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+    } else if (digits.length >= 3) {
+      inputEl.value = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    } else {
+      inputEl.value = digits;
     }
-    if (v.length >= 4) {
-      let mm = Number(v.slice(2, 4));
-      if (mm > 12) v = v.slice(0, 2) + '12' + v.slice(4);
-      else if (mm === 0) v = v.slice(0, 2) + '01' + v.slice(4);
+    if (digits.length === 8) {
+      const ok = Boolean(parseVNDateToISO(inputEl.value));
+      inputEl.classList.toggle('input-invalid', !ok);
+    } else {
+      inputEl.classList.remove('input-invalid');
     }
-    if (v.length >= 5) v = `${v.slice(0, 2)}/${v.slice(2, 4)}/${v.slice(4)}`;
-    else if (v.length >= 3) v = `${v.slice(0, 2)}/${v.slice(2)}`;
-    el.value = v;
   }
 
-  function bindGlobalDateGuards() {
-    document.querySelectorAll('.input-date-vn, input[data-vn-date]').forEach((inp) => {
-      if (inp.dataset.vnBound) return;
-      inp.dataset.vnBound = '1';
-      inp.addEventListener('input', () => formatVNDateInputMask(inp));
-      inp.addEventListener('blur', () => {
-        const val = inp.value.trim();
-        if (!val) return;
-        const iso = parseVNDateToISO(val);
-        if (!iso) {
-          showToast(getLang() === 'en'
-            ? `❌ Invalid calendar date "${val}". Use real DD/MM/YYYY.`
-            : `❌ Ngày "${val}" không tồn tại trên lịch thực tế! Hãy nhập đúng DD/MM/YYYY.`);
-          inp.focus();
-        } else {
-          inp.value = formatVNDate(iso);
-        }
+  /* ========================================================================
+     2. FULL BILINGUAL ENGINE (VI <-> EN) ACROSS ALL PAGES & DYNAMIC CONTENT
+     ======================================================================== */
+  const EN_PHRASES = [
+    ['HỆ THỐNG HỌC TIẾNG ANH', 'ENGLISH LEARNING HUB'],
+    ['TRUNG TÂM ĐIỀU KHIỂN HỌC TIẾNG ANH', 'ENGLISH PROGRAM COMMAND CENTER'],
+    ['Tổng quan hành trình', 'Journey Overview'],
+    ['Tổng giờ thực học', 'Total Net Study Hours'],
+    ['Bài cần ôn hôm nay', 'Due Reviews Today'],
+    ['Kho từ vựng đã nắm', 'Known Vocabulary Bank'],
+    ['Độ phủ từ vựng 95/5', '95/5 Vocabulary Readiness'],
+    ['Độ phủ 95/5 gần nhất', 'Latest 95/5 Readiness'],
+    ['Chưa kết nối', 'Not Connected'],
+    ['Đã kết nối', 'Connected'],
+    ['Hướng dẫn sử dụng', 'User Guide'],
+    ['Làm trắng dữ liệu', 'Reset to Blank'],
+    ['Hoàn tác', 'Undo'],
+    ['Thu gọn', 'Collapse'],
+    ['Mở rộng', 'Expand'],
+    ['Lưu kho', 'Save to Bank'],
+    ['Phân tích 95/5', 'Analyze 95/5'],
+    ['Xóa văn bản', 'Clear Text'],
+    ['Nạp tệp', 'Load File'],
+    ['Đã nắm', 'Known'],
+    ['Bỏ qua', 'Ignored'],
+    ['Chưa biết', 'Unknown'],
+    ['Từ cốt lõi', 'Core Words'],
+    ['Sao chép danh sách từ mới', 'Copy Unknown Words'],
+    ['Lịch Học Tuần & Slot', 'Weekly Schedule & Slots'],
+    ['Giáo Trình, Giai Đoạn & Tiến Độ', 'Courses, Stages & Progress'],
+    ['Timeline Mốc Vàng, Heatmap & Thi 200h', 'Milestones Timeline, Heatmap & 200h Exams'],
+    ['Cài Đặt Slot, Nhóm Cha–Con & Ngày Nghỉ', 'Settings: Slots, Groups & Rest Day'],
+    ['Tuần trước', 'Prev Week'],
+    ['Tuần sau', 'Next Week'],
+    ['Tuần hiện tại', 'Current Week'],
+    ['Ngày Học ⇄ Ngày Nghỉ', 'Study ⇄ Rest Day'],
+    ['Ngày Nghỉ ⇄ Ngày Học', 'Rest ⇄ Study Day'],
+    ['Ngày Nghỉ', 'Rest Day'],
+    ['Ngày Học', 'Study Day'],
+    ['Danh Sách Slot Hàng Ngày', 'Daily Slots List'],
+    ['Thêm Slot mới', 'Add New Slot'],
+    ['Thêm giai đoạn', 'Add Stage'],
+    ['Thêm bộ giáo trình', 'Add Course'],
+    ['Đã chinh phục', 'Conquered'],
+    ['Kế Hoạch Ôn Tập Chủ Động', 'Active Review Plan'],
+    ['Thêm bài ôn tập mới', 'Add New Review Lesson'],
+    ['Danh Sách Bài Ôn Tập', 'Review Lessons List'],
+    ['Bộ Cha', 'Parent Group'],
+    ['Bộ Con', 'Child Deck'],
+    ['Cần ôn hôm nay', 'Due Today'],
+    ['Quá hạn', 'Overdue'],
+    ['Xác nhận', 'Confirm'],
+    ['Hủy', 'Cancel']
+  ];
+
+  function getLang() {
+    try {
+      const raw = localStorage.getItem(DB_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.uiLang) return parsed.uiLang;
+      }
+    } catch (_) {}
+    return 'vi';
+  }
+
+  function setLang(lang) {
+    const db = getMasterDB();
+    db.uiLang = lang === 'en' ? 'en' : 'vi';
+    saveMasterDB(db, true);
+    applyLanguageToDOM();
+    window.dispatchEvent(new CustomEvent('ep-lang-changed', { detail: { lang: db.uiLang } }));
+  }
+
+  function tr(viText, enText) {
+    if (getLang() === 'en') {
+      if (enText) return enText;
+      let out = viText;
+      EN_PHRASES.forEach(([vi, en]) => {
+        if (out.includes(vi)) out = out.split(vi).join(en);
       });
+      return out;
+    }
+    return viText;
+  }
+
+  function applyLanguageToDOM() {
+    const lang = getLang();
+    const btnLang = document.getElementById('btn-toggle-lang');
+    if (btnLang) {
+      btnLang.textContent = lang === 'en' ? '🌐 Tiếng Việt' : '🌐 English';
+    }
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parentTag = node.parentElement && node.parentElement.tagName;
+      if (!parentTag || ['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT'].includes(parentTag)) continue;
+      if (!node._viOriginal) node._viOriginal = node.nodeValue;
+
+      if (lang === 'en') {
+        let translated = node._viOriginal;
+        EN_PHRASES.forEach(([vi, en]) => {
+          if (translated.includes(vi)) translated = translated.split(vi).join(en);
+        });
+        node.nodeValue = translated;
+      } else {
+        node.nodeValue = node._viOriginal;
+      }
+    }
+  }
+
+  /* ========================================================================
+     3. GLOBAL WORKSPACE FOCUS CONTROL (COLLAPSIBLE CARDS ON ALL PAGES)
+     ======================================================================== */
+  function initCollapsibleCards() {
+    const db = getMasterDB();
+    if (!db.collapsedCards || typeof db.collapsedCards !== 'object') {
+      db.collapsedCards = {};
+    }
+
+    const pagePrefix = document.body.getAttribute('data-module-page') || location.pathname.split('/').pop() || 'page';
+    const cards = document.querySelectorAll('.card');
+
+    cards.forEach((card, idx) => {
+      if (card.getAttribute('data-collapsible-ready') === '1') return;
+      const header = card.querySelector('.card-header');
+      if (!header) return;
+
+      card.setAttribute('data-collapsible-ready', '1');
+      const cardId = card.id || `${pagePrefix}_card_${idx}`;
+      card.id = cardId;
+
+      // Wrap everything after .card-header inside .card-body
+      const bodyWrap = document.createElement('div');
+      bodyWrap.className = 'card-body';
+      const children = Array.from(card.children).filter((el) => el !== header);
+      children.forEach((el) => bodyWrap.appendChild(el));
+      card.appendChild(bodyWrap);
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'btn-collapse-card';
+      toggleBtn.title = 'Ẩn / Hiện nội dung khối này';
+
+      const applyState = (isCollapsed) => {
+        card.classList.toggle('card-collapsed', isCollapsed);
+        toggleBtn.textContent = isCollapsed ? '👁️ Mở rộng' : '🙈 Thu gọn';
+        if (getLang() === 'en') applyLanguageToDOM();
+      };
+
+      applyState(Boolean(db.collapsedCards[cardId]));
+
+      toggleBtn.onclick = () => {
+        const curDb = getMasterDB();
+        if (!curDb.collapsedCards) curDb.collapsedCards = {};
+        const nextState = !card.classList.contains('card-collapsed');
+        curDb.collapsedCards[cardId] = nextState;
+        saveMasterDB(curDb, true);
+        applyState(nextState);
+      };
+
+      header.appendChild(toggleBtn);
     });
   }
 
   /* ========================================================================
-     2. DEFAULT MASTER DB & AUTO-MIGRATION (V1 / V4 / V5.0 -> V5.2)
+     4. MASTER DATABASE & AUTO-MIGRATION
      ======================================================================== */
-  function createEmptyMasterDB() {
+  function createBlankMasterDB() {
     return {
-      version: APP_VERSION,
-      lastUpdated: Date.now(),
+      schemaVersion: APP_VERSION,
+      updatedAt: new Date().toISOString(),
+      uiLang: 'vi',
       collapsedCards: {},
-      step: null,
-      review: null,
-      vocab: null
+      review: {
+        parentGroups: ['Effortless English', 'Coach Chad', 'Pronunciation'],
+        decks: [],
+        activeDeckFilter: [],
+        planSettings: {
+          maxDecksPerDay: 3,
+          maxLessonsPerDeck: 2,
+          targetRoundsPerLesson: 5
+        },
+        lastSelectedDeckId: '',
+        items: []
+      },
+      vocab: {
+        knownWords: [],
+        ignoredWords: [],
+        coreWords: []
+      },
+      step: null
     };
   }
 
-  function migrateOldDataIfNeeded() {
-    let raw = localStorage.getItem(MASTER_KEY);
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          parsed.version = APP_VERSION;
-          if (!parsed.collapsedCards || typeof parsed.collapsedCards !== 'object') {
-            parsed.collapsedCards = {};
-          }
-          return parsed;
-        }
-      } catch (e) {}
-    }
-
-    const db = createEmptyMasterDB();
+  function migrateLegacyIfNeeded(db) {
     let migrated = false;
-
-    const rawV4 = localStorage.getItem(LEGACY_MASTER_KEY);
-    if (rawV4) {
+    LEGACY_KEYS.forEach((oldKey) => {
       try {
-        const v4 = JSON.parse(rawV4);
-        if (v4 && typeof v4 === 'object') {
-          if (v4.step) db.step = v4.step;
-          if (v4.review) db.review = v4.review;
-          if (v4.vocab) db.vocab = v4.vocab;
-          db.lastUpdated = v4.lastUpdated || Date.now();
+        const raw = localStorage.getItem(oldKey);
+        if (!raw) return;
+        const oldData = JSON.parse(raw);
+        if (!oldData || typeof oldData !== 'object') return;
+
+        if (oldData.review && Array.isArray(oldData.review.items) && !db.review.items.length) {
+          db.review.items = oldData.review.items;
+          if (Array.isArray(oldData.review.decks)) db.review.decks = oldData.review.decks;
           migrated = true;
         }
-      } catch (e) {}
-    }
-
-    if (!db.step) {
-      const sOld = localStorage.getItem('english_step_tracker_v2') || localStorage.getItem('english_step_tracker_v1');
-      if (sOld) { try { db.step = JSON.parse(sOld); migrated = true; } catch (e) {} }
-    }
-    if (!db.review) {
-      const rOld = localStorage.getItem('sunday_review_tracker_v1');
-      if (rOld) { try { db.review = JSON.parse(rOld); migrated = true; } catch (e) {} }
-    }
-    if (!db.vocab) {
-      const vOld = localStorage.getItem('vocab_95_5_tracker_v1') || localStorage.getItem('ep_vocab_v1');
-      if (vOld) { try { db.vocab = JSON.parse(vOld); migrated = true; } catch (e) {} }
-    }
-
-    if (migrated) {
-      db.version = APP_VERSION;
-      localStorage.setItem(MASTER_KEY, JSON.stringify(db));
-    }
-    return db;
+        if (oldData.vocab && Array.isArray(oldData.vocab.knownWords) && !db.vocab.knownWords.length) {
+          db.vocab.knownWords = oldData.vocab.knownWords;
+          db.vocab.ignoredWords = oldData.vocab.ignoredWords || [];
+          db.vocab.coreWords = oldData.vocab.coreWords || [];
+          migrated = true;
+        }
+        if (oldData.step && !db.step) {
+          db.step = oldData.step;
+          migrated = true;
+        }
+      } catch (_) {}
+    });
+    return migrated;
   }
 
   function getMasterDB() {
-    return migrateOldDataIfNeeded();
+    let db = null;
+    try {
+      const raw = localStorage.getItem(DB_KEY);
+      if (raw) db = JSON.parse(raw);
+    } catch (_) {}
+
+    if (!db || typeof db !== 'object') {
+      db = createBlankMasterDB();
+      migrateLegacyIfNeeded(db);
+      saveMasterDB(db, true);
+    }
+    if (!db.uiLang) db.uiLang = 'vi';
+    if (!db.collapsedCards) db.collapsedCards = {};
+    if (!db.review) db.review = createBlankMasterDB().review;
+    if (!db.vocab) db.vocab = createBlankMasterDB().vocab;
+    return db;
   }
 
-  function saveMasterDB(db, skipDrivePush) {
-    if (!db || typeof db !== 'object') return;
-    db.version = APP_VERSION;
-    db.lastUpdated = Date.now();
-    localStorage.setItem(MASTER_KEY, JSON.stringify(db));
-    window.dispatchEvent(new CustomEvent('ep-db-updated', { detail: db }));
-    if (!skipDrivePush && getValidToken()) {
-      scheduleBackgroundDriveSync();
+  function saveMasterDB(db, silent) {
+    db.schemaVersion = APP_VERSION;
+    db.updatedAt = new Date().toISOString();
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+    if (!silent) {
+      window.dispatchEvent(new CustomEvent('ep-db-updated'));
+      scheduleAutoDriveUpload();
     }
   }
 
-  function hasAnyLocalData(db) {
-    if (!db) return false;
-    const hasStep = db.step && ((db.step.logs && Object.keys(db.step.logs).length > 0) || (db.step.programs && db.step.programs.length > 0));
-    const hasRev = db.review && ((db.review.items && db.review.items.length > 0) || (db.review.decks && db.review.decks.length > 0));
-    const hasVoc = db.vocab && ((db.vocab.knownWords && db.vocab.knownWords.length > 0) || (db.vocab.coreWords && db.vocab.coreWords.length > 0));
-    return Boolean(hasStep || hasRev || hasVoc);
-  }
-
   /* ========================================================================
-     3. GLOBAL COLLAPSE / EXPAND CONTROLLER FOR ALL CARDS ACROSS THE WEB
+     5. TOAST & CONFIRMATION MODAL
      ======================================================================== */
-  function attachGlobalCardCollapseButtons() {
-    const db = getMasterDB();
-    const pageKey = window.location.pathname.split('/').pop() || 'index.html';
-    const cards = document.querySelectorAll('.card');
-    const lang = getLang();
-
-    cards.forEach((card, idx) => {
-      const header = card.querySelector(':scope > .card-header');
-      if (!header) return;
-
-      const cardId = card.id || `${pageKey}_card_${idx}`;
-      const isCollapsed = Boolean(db.collapsedCards && db.collapsedCards[cardId]);
-      card.classList.toggle('is-collapsed', isCollapsed);
-
-      let btn = header.querySelector('.btn-card-collapse');
-      if (!btn) {
-        btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-subtle btn-xs btn-card-collapse';
-        btn.style.marginLeft = '6px';
-        header.appendChild(btn);
-
-        btn.onclick = () => {
-          const curDB = getMasterDB();
-          if (!curDB.collapsedCards) curDB.collapsedCards = {};
-          const nextState = !card.classList.contains('is-collapsed');
-          curDB.collapsedCards[cardId] = nextState;
-          card.classList.toggle('is-collapsed', nextState);
-          btn.textContent = nextState
-            ? (getLang() === 'en' ? '👁️ Expand' : '👁️ Mở rộng')
-            : (getLang() === 'en' ? '🙈 Collapse' : '🙈 Thu gọn');
-          saveMasterDB(curDB, true);
-        };
-      }
-
-      btn.textContent = isCollapsed
-        ? (lang === 'en' ? '👁️ Expand' : '👁️ Mở rộng')
-        : (lang === 'en' ? '🙈 Collapse' : '🙈 Thu gọn');
-    });
-  }
-
-  /* ========================================================================
-     4. UI HELPERS: TOAST & SAFE DESTRUCTIVE GUARD MODAL
-     ======================================================================== */
-  function showToast(msg, duration) {
-    let box = document.getElementById('ep-toast-container');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'ep-toast-container';
-      box.className = 'toast-container';
-      document.body.appendChild(box);
+  function showToast(msg) {
+    let toast = document.getElementById('ep-global-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'ep-global-toast';
+      toast.className = 'toast-banner';
+      document.body.appendChild(toast);
     }
-    const item = document.createElement('div');
-    item.className = 'toast-msg';
-    item.textContent = msg;
-    box.appendChild(item);
-    setTimeout(() => {
-      item.style.opacity = '0';
-      item.style.transition = 'opacity 0.25s ease';
-      setTimeout(() => item.remove(), 260);
-    }, duration || 3200);
+    toast.textContent = tr(msg);
+    toast.classList.add('show');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => toast.classList.remove('show'), 3200);
   }
 
-  function confirmAction(title, message, onConfirm, isDestructive) {
+  function confirmAction(title, htmlBody, onConfirm, isDanger) {
     let modal = document.getElementById('ep-global-confirm-modal');
     if (!modal) {
       modal = document.createElement('div');
@@ -295,566 +409,303 @@
       modal.innerHTML = `
         <div class="modal-box" style="max-width:480px;">
           <div class="modal-header">
-            <h3 class="modal-title" id="ep-confirm-title"></h3>
-            <button type="button" class="btn btn-subtle btn-xs" id="ep-confirm-close">✖</button>
+            <h3 class="modal-title" id="ep-cfm-title"></h3>
+            <button type="button" class="btn btn-subtle btn-xs" id="ep-cfm-close">✖</button>
           </div>
-          <div id="ep-confirm-body" style="font-size:0.94rem;line-height:1.55;color:#1A1A1A;"></div>
+          <div id="ep-cfm-body" style="font-size:0.9rem;line-height:1.55;"></div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-subtle" id="ep-confirm-cancel"></button>
-            <button type="button" class="btn" id="ep-confirm-ok"></button>
+            <button type="button" class="btn btn-subtle" id="ep-cfm-cancel">Hủy</button>
+            <button type="button" class="btn" id="ep-cfm-ok">Xác nhận</button>
           </div>
         </div>`;
       document.body.appendChild(modal);
     }
 
-    const lang = getLang();
-    document.getElementById('ep-confirm-title').textContent = title || (lang === 'en' ? 'Confirm Action' : 'Xác nhận thao tác');
-    document.getElementById('ep-confirm-body').innerHTML = message;
-    const cancelBtn = document.getElementById('ep-confirm-cancel');
-    const okBtn = document.getElementById('ep-confirm-ok');
-    const closeBtn = document.getElementById('ep-confirm-close');
+    document.getElementById('ep-cfm-title').textContent = title;
+    document.getElementById('ep-cfm-body').innerHTML = htmlBody;
+    const okBtn = document.getElementById('ep-cfm-ok');
+    okBtn.className = isDanger ? 'btn btn-danger' : 'btn';
 
-    cancelBtn.textContent = lang === 'en' ? 'Cancel' : 'Hủy bỏ';
-    okBtn.textContent = lang === 'en' ? 'Confirm' : 'Đồng ý xác nhận';
-    okBtn.className = isDestructive ? 'btn btn-danger' : 'btn';
-
-    const closeModal = () => modal.classList.remove('open');
-    cancelBtn.onclick = closeModal;
-    closeBtn.onclick = closeModal;
+    const close = () => modal.classList.remove('open');
+    document.getElementById('ep-cfm-close').onclick = close;
+    document.getElementById('ep-cfm-cancel').onclick = close;
     okBtn.onclick = () => {
-      closeModal();
+      close();
       if (typeof onConfirm === 'function') onConfirm();
     };
+
     modal.classList.add('open');
+    if (getLang() === 'en') applyLanguageToDOM();
   }
 
   /* ========================================================================
-     5. FULL BILINGUAL ENGINE (VI <-> EN ACROSS ALL PAGES & SUB-TOOLS)
+     6. GOOGLE DRIVE SYNC (DEDICATED FOLDER 'English_Program_Sync')
      ======================================================================== */
-  const EN_DICT = {
-    '🏠 Trang chủ': '🏠 Home',
-    '☁️ Đồng bộ Google Drive': '☁️ Sync Google Drive',
-    '📖 Hướng dẫn sử dụng': '📖 User Guide',
-    '⬇ Export Data (.json)': '⬇ Export Data (.json)',
-    '⬆ Import Data (.json)': '⬆ Import Data (.json)',
-    '🗑 Làm trắng dữ liệu': '🗑 Reset Data',
-    '🗑️ Làm trắng dữ liệu': '🗑️ Reset Data',
-    '◀ Tuần trước': '◀ Prev Week',
-    'Tuần sau ▶': 'Next Week ▶',
-    '📍 Tuần hiện tại': '📍 Current Week',
-    '◀ Ngày trước': '◀ Prev Day',
-    'Ngày sau ▶': 'Next Day ▶',
-    '📍 Hôm nay': '📍 Today',
-    '➕ Thêm giai đoạn': '➕ Add Stage',
-    '➕ Thêm bộ giáo trình': '➕ Add Course',
-    '➕ Ghi điểm thi 200h': '➕ Log 200h Exam',
-    '💾 Lưu cấu hình chung': '💾 Save General Settings',
-    '➕ Thêm chương trình': '➕ Add Program',
-    '➕ Thêm Slot mới': '➕ Add New Slot',
-    '➕ Thêm bài ôn mới': '➕ Add Review Lesson',
-    '📚 Quản lý Bộ Giáo Trình': '📚 Manage Decks',
-    '🔍 Phân Tích Chuẩn 95/5': '🔍 Analyze 95/5 Text',
-    '📂 Nạp tệp (.txt / .pdf / .docx)': '📂 Load File (.txt / .pdf / .docx)',
-    '🧹 Xóa khung văn bản': '🧹 Clear Text',
-    '📋 Sao chép danh sách từ mới': '📋 Copy Unknown Words',
-    '💾 Lưu kho': '💾 Save to Banks',
-    'Hủy': 'Cancel',
-    'Đóng': 'Close',
-    'Đã hiểu': 'Got It',
-    'Hoàn tất': 'Done',
-    '🙈 Thu gọn': '🙈 Collapse',
-    '👁️ Mở rộng': '👁️ Expand'
-  };
+  let uploadTimer = null;
 
-  function getLang() {
-    return localStorage.getItem(LANG_KEY) || 'vi';
-  }
-
-  function applyLanguageToDOM() {
-    const lang = getLang();
-    document.querySelectorAll('[data-i18n]').forEach((el) => {
-      const viText = el.getAttribute('data-vi') || el.textContent;
-      if (!el.getAttribute('data-vi')) el.setAttribute('data-vi', viText);
-      const enText = el.getAttribute('data-i18n');
-      el.textContent = lang === 'en' ? enText : viText;
-    });
-
-    // Translate common buttons & headers cleanly
-    document.querySelectorAll('button, a.btn, span.badge, h2.card-title').forEach((el) => {
-      if (el.children.length > 0) return;
-      const current = el.textContent.trim();
-      if (lang === 'en') {
-        if (EN_DICT[current]) {
-          el.setAttribute('data-orig-vi', current);
-          el.textContent = EN_DICT[current];
-        }
-      } else {
-        const orig = el.getAttribute('data-orig-vi');
-        if (orig) el.textContent = orig;
-      }
-    });
-  }
-
-  function setLang(lang) {
-    const next = lang === 'en' ? 'en' : 'vi';
-    localStorage.setItem(LANG_KEY, next);
-    updateInjectedHeaderControls();
-    applyLanguageToDOM();
-    attachGlobalCardCollapseButtons();
-    window.dispatchEvent(new CustomEvent('ep-lang-changed', { detail: next }));
-  }
-
-  function toggleLang() {
-    setLang(getLang() === 'vi' ? 'en' : 'vi');
-  }
-
-  /* ========================================================================
-     6. GOOGLE DRIVE SYNC (PRESERVES 100% V5 CLIENT_ID & FOLDER FLOW)
-     ======================================================================== */
-  let tokenClient = null;
-  let gisLoaded = false;
-  let syncTimer = null;
-  let cachedFolderId = null;
-
-  function getValidToken() {
-    const tok = localStorage.getItem(TOKEN_KEY);
-    const exp = Number(localStorage.getItem(EXPIRY_KEY) || 0);
-    if (tok && Date.now() < exp - 60000) return tok;
+  function getSavedToken() {
+    const tok = localStorage.getItem(DRIVE_TOKEN_KEY);
+    const exp = Number(localStorage.getItem(DRIVE_TOKEN_EXP_KEY) || 0);
+    if (tok && exp > Date.now() + 30000) return tok;
     return null;
   }
 
-  function setDrivePill(status, text) {
+  function updateDrivePill(text) {
     const pill = document.getElementById('drive-status-pill');
-    if (!pill) return;
-    pill.className = 'drive-status-pill' + (status ? ' ' + status : '');
-    pill.textContent = text;
-  }
-
-  function loadGisScript() {
-    return new Promise((resolve) => {
-      if (gisLoaded || (window.google && window.google.accounts && window.google.accounts.oauth2)) {
-        gisLoaded = true;
-        return resolve(true);
-      }
-      const s = document.createElement('script');
-      s.src = 'https://accounts.google.com/gsi/client';
-      s.async = true;
-      s.defer = true;
-      s.onload = () => { gisLoaded = true; resolve(true); };
-      s.onerror = () => resolve(false);
-      document.head.appendChild(s);
-    });
-  }
-
-  async function initTokenClient(callback) {
-    const ok = await loadGisScript();
-    if (!ok || !window.google || !window.google.accounts) return false;
-    tokenClient = window.google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID,
-      scope: DRIVE_SCOPE,
-      callback: (resp) => {
-        if (resp && resp.access_token) {
-          const expiresIn = Number(resp.expires_in || 3599) * 1000;
-          localStorage.setItem(TOKEN_KEY, resp.access_token);
-          localStorage.setItem(EXPIRY_KEY, String(Date.now() + expiresIn));
-          fetchUserEmail(resp.access_token);
-          if (typeof callback === 'function') callback(resp.access_token);
-        }
-      }
-    });
-    return true;
-  }
-
-  async function fetchUserEmail(token) {
-    try {
-      const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
-        headers: { Authorization: 'Bearer ' + token }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.user && data.user.emailAddress) {
-          localStorage.setItem(EMAIL_KEY, data.user.emailAddress);
-          updateStatusBadgeConnected();
-        }
-      }
-    } catch (e) {}
-  }
-
-  function updateStatusBadgeConnected() {
-    const lang = getLang();
-    const email = localStorage.getItem(EMAIL_KEY) || '';
-    const label = lang === 'en'
-      ? `☁️ Drive: Synced${email ? ' (' + email + ')' : ''}`
-      : `☁️ Drive: Đã đồng bộ${email ? ' (' + email + ')' : ''}`;
-    setDrivePill('connected', label);
+    if (pill) pill.textContent = text;
   }
 
   async function driveFetch(url, options, token) {
-    const tk = token || getValidToken();
-    if (!tk) throw new Error('NO_TOKEN');
-    const headers = Object.assign({}, options && options.headers ? options.headers : {}, {
-      Authorization: 'Bearer ' + tk
-    });
-    const res = await fetch(url, Object.assign({}, options, { headers }));
-    if (res.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(EXPIRY_KEY);
-      throw new Error('TOKEN_EXPIRED');
-    }
+    const res = await fetch(url, Object.assign({}, options, {
+      headers: Object.assign({ Authorization: `Bearer ${token}` }, (options && options.headers) || {})
+    }));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res;
   }
 
   async function ensureSyncFolder(token) {
-    if (cachedFolderId) return cachedFolderId;
     const q = encodeURIComponent(`name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-    const res = await driveFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc`,
-      {},
-      token
-    );
+    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {}, token);
     const data = await res.json();
-    if (data.files && data.files.length > 0) {
-      cachedFolderId = data.files[0].id;
-      return cachedFolderId;
-    }
-    const createRes = await driveFetch(
-      'https://www.googleapis.com/drive/v3/files',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: DRIVE_FOLDER_NAME,
-          mimeType: 'application/vnd.google-apps.folder'
-        })
-      },
-      token
-    );
-    const folder = await createRes.json();
-    cachedFolderId = folder.id;
-    return cachedFolderId;
+    if (data.files && data.files.length) return data.files[0].id;
+
+    const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
+    }, token);
+    const created = await createRes.json();
+    return created.id;
   }
 
-  async function findBestDriveFile(fileName, folderId, token) {
-    const q = encodeURIComponent(`name='${fileName}' and trashed=false`);
-    const res = await driveFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,size,modifiedTime,parents)`,
-      {},
-      token
-    );
-    const data = await res.json();
-    const files = data.files || [];
-    if (!files.length) return null;
+  async function uploadMasterDBToDrive(silent) {
+    const token = getSavedToken();
+    if (!token) return;
+    try {
+      updateDrivePill('☁️ Drive: Đang đồng bộ...');
+      const folderId = await ensureSyncFolder(token);
+      const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and '${folderId}' in parents and trashed=false`);
+      const listRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {}, token);
+      const listData = await listRes.json();
+      const payload = JSON.stringify(getMasterDB(), null, 2);
 
-    files.sort((a, b) => {
-      const sa = Number(a.size || 0);
-      const sb = Number(b.size || 0);
-      if (sb !== sa) return sb - sa;
-      return new Date(b.modifiedTime || 0).getTime() - new Date(a.modifiedTime || 0).getTime();
-    });
-
-    const best = files[0];
-    if (folderId && (!best.parents || !best.parents.includes(folderId))) {
-      try {
-        const prevParents = (best.parents || []).join(',');
-        await driveFetch(
-          `https://www.googleapis.com/drive/v3/files/${best.id}?addParents=${folderId}${prevParents ? '&removeParents=' + prevParents : ''}`,
-          { method: 'PATCH' },
-          token
-        );
-      } catch (e) {}
-    }
-    return best;
-  }
-
-  async function uploadOrOverwriteDriveFile(fileName, jsonObj, token) {
-    const tk = token || getValidToken();
-    if (!tk) return false;
-    const folderId = await ensureSyncFolder(tk);
-    const existing = await findBestDriveFile(fileName, folderId, tk);
-    const content = JSON.stringify(jsonObj, null, 2);
-
-    const boundary = 'ep_v52_boundary_' + Date.now();
-    const metadata = existing
-      ? { name: fileName, mimeType: 'application/json' }
-      : { name: fileName, mimeType: 'application/json', parents: [folderId] };
-
-    const body =
-      `--${boundary}\r\n` +
-      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
-      `${JSON.stringify(metadata)}\r\n` +
-      `--${boundary}\r\n` +
-      `Content-Type: application/json\r\n\r\n` +
-      `${content}\r\n` +
-      `--${boundary}--`;
-
-    const url = existing
-      ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
-      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
-
-    const res = await driveFetch(
-      url,
-      {
-        method: existing ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-        body
-      },
-      tk
-    );
-    return res.ok;
-  }
-
-  async function downloadDriveFileContent(fileId, token) {
-    const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {}, token);
-    if (!res.ok) return null;
-    return await res.json();
-  }
-
-  async function listBackupFilesInFolder(token) {
-    const tk = token || getValidToken();
-    if (!tk) return [];
-    const folderId = await ensureSyncFolder(tk);
-    const q = encodeURIComponent(`'${folderId}' in parents and mimeType='application/json' and trashed=false`);
-    const res = await driveFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,size,modifiedTime)&orderBy=modifiedTime desc`,
-      {},
-      tk
-    );
-    const data = await res.json();
-    return data.files || [];
-  }
-
-  async function syncWithDrive(manualTrigger) {
-    const lang = getLang();
-    let tk = getValidToken();
-
-    if (!tk) {
-      if (!manualTrigger) {
-        const savedEmail = localStorage.getItem(EMAIL_KEY);
-        if (savedEmail) {
-          const ok = await initTokenClient(async (newTk) => {
-            await performTwoWaySync(newTk, false);
-          });
-          if (ok && tokenClient) {
-            try { tokenClient.requestAccessToken({ prompt: '', login_hint: savedEmail }); } catch (e) {}
-          }
-        }
-        return;
+      if (listData.files && listData.files.length) {
+        const fileId = listData.files[0].id;
+        await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload
+        }, token);
+      } else {
+        const boundary = 'ep_sync_boundary_' + Date.now();
+        const meta = JSON.stringify({ name: DRIVE_FILE_NAME, parents: [folderId] });
+        const multipartBody =
+          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+          `--${boundary}\r\nContent-Type: application/json\r\n\r\n${payload}\r\n--${boundary}--`;
+        await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+          method: 'POST',
+          headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+          body: multipartBody
+        }, token);
       }
-      const ok = await initTokenClient(async (newTk) => {
-        await performTwoWaySync(newTk, true);
-      });
-      if (!ok || !tokenClient) {
-        showToast(lang === 'en' ? 'Could not load Google Auth.' : 'Không thể tải thư viện xác thực Google.');
-        return;
-      }
-      const hint = localStorage.getItem(EMAIL_KEY);
-      tokenClient.requestAccessToken(hint ? { prompt: '', login_hint: hint } : { prompt: 'select_account' });
-      return;
-    }
 
-    await performTwoWaySync(tk, manualTrigger);
+      const email = localStorage.getItem(DRIVE_EMAIL_KEY) || '';
+      updateDrivePill(`☁️ Drive: Đã đồng bộ${email ? ' (' + email + ')' : ''}`);
+      if (!silent) showToast('☁️ Đã đồng bộ Master DB lên Google Drive!');
+    } catch (err) {
+      updateDrivePill('☁️ Drive: Lỗi đồng bộ');
+      if (!silent) showToast(`⚠️ Lỗi Google Drive: ${err.message}`);
+    }
   }
 
-  async function performTwoWaySync(token, manualTrigger) {
-    const lang = getLang();
-    setDrivePill('', lang === 'en' ? '☁️ Drive: Syncing...' : '☁️ Drive: Đang đồng bộ...');
+  async function downloadMasterDBFromDrive(isManual) {
+    const token = getSavedToken();
+    if (!token) return;
     try {
       const folderId = await ensureSyncFolder(token);
-      const localDB = getMasterDB();
-      const remoteFile = await findBestDriveFile(MASTER_FILE_NAME, folderId, token);
-
-      if (!remoteFile) {
-        await uploadOrOverwriteDriveFile(MASTER_FILE_NAME, localDB, token);
-        updateStatusBadgeConnected();
-        if (manualTrigger) showToast(lang === 'en' ? 'Uploaded Master DB to Drive!' : 'Đã tạo & đồng bộ dữ liệu lên Google Drive!');
+      const q = encodeURIComponent(`name='${DRIVE_FILE_NAME}' and '${folderId}' in parents and trashed=false`);
+      const listRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,modifiedTime)`, {}, token);
+      const listData = await listRes.json();
+      if (!listData.files || !listData.files.length) {
+        if (isManual) showToast('☁️ Chưa có bản sao lưu trên Google Drive.');
         return;
       }
-
-      const remoteDB = await downloadDriveFileContent(remoteFile.id, token);
-      if (!remoteDB || typeof remoteDB !== 'object') {
-        await uploadOrOverwriteDriveFile(MASTER_FILE_NAME, localDB, token);
-        updateStatusBadgeConnected();
-        return;
+      const fileId = listData.files[0].id;
+      const dlRes = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {}, token);
+      const cloudDB = await dlRes.json();
+      if (cloudDB && typeof cloudDB === 'object') {
+        saveMasterDB(cloudDB, true);
+        window.dispatchEvent(new CustomEvent('ep-db-updated'));
+        if (isManual) showToast('☁️ Đã tải dữ liệu từ Google Drive về máy!');
       }
-
-      if (!hasAnyLocalData(localDB) && hasAnyLocalData(remoteDB)) {
-        updateStatusBadgeConnected();
-        confirmAction(
-          lang === 'en' ? '☁️ Cloud Backup Found (V5.2)' : '☁️ Phát Hiện Dữ Liệu Sao Lưu Trên Drive',
-          lang === 'en'
-            ? 'Your browser currently has no study data, but a backup exists in <b>English_Program_Sync</b>. Restore it now?'
-            : 'Trình duyệt hiện chưa có dữ liệu học tập, nhưng trên thư mục <b>English_Program_Sync</b> của Google Drive đã có bản sao lưu. Bạn có muốn khôi phục ngay không?',
-          () => {
-            remoteDB.version = APP_VERSION;
-            localStorage.setItem(MASTER_KEY, JSON.stringify(remoteDB));
-            showToast(lang === 'en' ? 'Restored data from Google Drive!' : 'Đã khôi phục dữ liệu từ Google Drive thành công!');
-            setTimeout(() => window.location.reload(), 500);
-          },
-          false
-        );
-        return;
-      }
-
-      const localTime = Number(localDB.lastUpdated || 0);
-      const remoteTime = Number(remoteDB.lastUpdated || 0);
-
-      if (remoteTime > localTime + 2000 && hasAnyLocalData(remoteDB)) {
-        remoteDB.version = APP_VERSION;
-        localStorage.setItem(MASTER_KEY, JSON.stringify(remoteDB));
-        window.dispatchEvent(new CustomEvent('ep-db-updated', { detail: remoteDB }));
-        if (manualTrigger) showToast(lang === 'en' ? 'Pulled latest data from Drive!' : 'Đã cập nhật dữ liệu mới nhất từ Google Drive!');
-      } else {
-        await uploadOrOverwriteDriveFile(MASTER_FILE_NAME, localDB, token);
-        if (manualTrigger) showToast(lang === 'en' ? 'Synced to Google Drive!' : 'Đã đồng bộ dữ liệu lên Google Drive!');
-      }
-      updateStatusBadgeConnected();
     } catch (err) {
-      setDrivePill('error', lang === 'en' ? '☁️ Drive: Reconnect needed' : '☁️ Drive: Cần kết nối lại');
-      if (manualTrigger) showToast(lang === 'en' ? 'Drive sync failed. Please reconnect.' : 'Lỗi đồng bộ Drive. Vui lòng bấm kết nối lại.');
+      if (isManual) showToast(`⚠️ Không thể tải từ Drive: ${err.message}`);
     }
   }
 
-  function scheduleBackgroundDriveSync() {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      const tk = getValidToken();
-      if (tk) {
-        uploadOrOverwriteDriveFile(MASTER_FILE_NAME, getMasterDB(), tk)
-          .then((ok) => { if (ok) updateStatusBadgeConnected(); })
-          .catch(() => {});
+  function scheduleAutoDriveUpload() {
+    if (!getSavedToken()) return;
+    clearTimeout(uploadTimer);
+    uploadTimer = setTimeout(() => uploadMasterDBToDrive(true), 2000);
+  }
+
+  function connectGoogleDrive(forceConsent) {
+    const clientId = (localStorage.getItem(DRIVE_CLIENT_ID_KEY) || '').trim();
+    if (!clientId) {
+      const entered = prompt('Nhập Google OAuth Client ID của bạn để bật đồng bộ Google Drive 1 chạm:', '');
+      if (!entered || !entered.trim()) return;
+      localStorage.setItem(DRIVE_CLIENT_ID_KEY, entered.trim());
+    }
+    const finalClientId = localStorage.getItem(DRIVE_CLIENT_ID_KEY);
+    if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+      showToast('⚠️ Thư viện Google Identity chưa sẵn sàng, hãy kiểm tra kết nối mạng.');
+      return;
+    }
+    const loginHint = localStorage.getItem(DRIVE_EMAIL_KEY) || undefined;
+    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: finalClientId,
+      scope: DRIVE_SCOPE,
+      hint: loginHint,
+      prompt: forceConsent ? 'consent' : '',
+      callback: async (resp) => {
+        if (resp && resp.access_token) {
+          localStorage.setItem(DRIVE_TOKEN_KEY, resp.access_token);
+          localStorage.setItem(DRIVE_TOKEN_EXP_KEY, String(Date.now() + (Number(resp.expires_in || 3500) * 1000)));
+          try {
+            const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${resp.access_token}` }
+            });
+            if (uRes.ok) {
+              const u = await uRes.json();
+              if (u.email) localStorage.setItem(DRIVE_EMAIL_KEY, u.email);
+            }
+          } catch (_) {}
+          updateDrivePill(`☁️ Drive: Đã kết nối (${localStorage.getItem(DRIVE_EMAIL_KEY) || 'OK'})`);
+          await downloadMasterDBFromDrive(false);
+          await uploadMasterDBToDrive(true);
+        }
       }
-    }, 2500);
+    });
+    tokenClient.requestAccessToken();
   }
 
   /* ========================================================================
-     7. DYNAMIC MODULE LOADER & UNIFIED HEADER CONTROLS
+     7. JSON EXPORT / IMPORT & DYNAMIC MODULE LOADER
      ======================================================================== */
-  function updateInjectedHeaderControls() {
-    const lang = getLang();
-    const homeBtn = document.getElementById('ep-injected-home-btn');
-    if (homeBtn) {
-      homeBtn.textContent = lang === 'en' ? '🏠 Home' : '🏠 Trang chủ';
-    }
-    const langBtn = document.getElementById('btn-toggle-lang');
-    if (langBtn) {
-      langBtn.textContent = lang === 'en' ? '🌐 EN ⇄ Tiếng Việt' : '🌐 Tiếng Việt ⇄ EN';
-    }
+  function exportMasterJSON() {
+    const blob = new Blob([JSON.stringify(getMasterDB(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `English_Program_Master_DB_${todayISO()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('📥 Đã xuất tệp sao lưu English_Program_Master_DB.json!');
   }
 
-  function setupUnifiedHeader(mod) {
-    const actions = document.querySelector('.header-actions');
-    if (!actions) return;
+  function importMasterJSON(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        if (!parsed || typeof parsed !== 'object') throw new Error('Tệp JSON không hợp lệ.');
+        saveMasterDB(parsed, false);
+        showToast('📤 Đã khôi phục dữ liệu từ tệp JSON!');
+        setTimeout(() => location.reload(), 450);
+      } catch (err) {
+        showToast(`⚠️ Lỗi đọc tệp JSON: ${err.message}`);
+      }
+    };
+    reader.readAsText(file);
+  }
 
-    if (mod !== 'hub' && !document.getElementById('ep-injected-home-btn')) {
-      const homeLink = document.createElement('a');
-      homeLink.id = 'ep-injected-home-btn';
-      homeLink.href = `index.html?v=${APP_VERSION}`;
-      homeLink.className = 'btn btn-header btn-sm';
-      actions.insertBefore(homeLink, actions.firstChild);
-    }
+  function injectHeaderControls() {
+    const actionsEl = document.querySelector('.header-actions');
+    if (!actionsEl) return;
 
+    // Bilingual VI <-> EN toggle button on every single page
     if (!document.getElementById('btn-toggle-lang')) {
-      const langBtn = document.createElement('button');
-      langBtn.id = 'btn-toggle-lang';
-      langBtn.type = 'button';
-      langBtn.className = 'btn btn-header btn-sm';
-      langBtn.onclick = toggleLang;
-      actions.appendChild(langBtn);
+      const btnLang = document.createElement('button');
+      btnLang.type = 'button';
+      btnLang.id = 'btn-toggle-lang';
+      btnLang.className = 'btn btn-header btn-sm';
+      btnLang.textContent = getLang() === 'en' ? '🌐 Tiếng Việt' : '🌐 English';
+      btnLang.onclick = () => setLang(getLang() === 'en' ? 'vi' : 'en');
+      actionsEl.prepend(btnLang);
     }
 
-    if (mod !== 'hub') {
-      const syncBtn = document.getElementById('btn-drive-sync');
-      if (syncBtn) syncBtn.style.display = 'none';
-    } else {
-      const syncBtn = document.getElementById('btn-drive-sync');
-      if (syncBtn) syncBtn.onclick = () => syncWithDrive(true);
+    const tok = getSavedToken();
+    const email = localStorage.getItem(DRIVE_EMAIL_KEY) || '';
+    if (tok) {
+      updateDrivePill(`☁️ Drive: Sẵn sàng${email ? ' (' + email + ')' : ''}`);
     }
-
-    updateInjectedHeaderControls();
   }
 
-  function loadScriptsSequentially(scripts) {
-    return scripts.reduce((promise, src) => {
-      return promise.then(() => new Promise((resolve) => {
+  function loadModuleScripts() {
+    const scriptTag = document.querySelector('script[data-module]');
+    const mod = scriptTag ? scriptTag.getAttribute('data-module') : '';
+
+    const moduleMap = {
+      review: ['review-app.js'],
+      vocab: ['vocab-core.js', 'vocab-ui.js'],
+      step: ['step-core.js', 'step-main.js', 'step-extra.js']
+    };
+
+    const files = moduleMap[mod] || [];
+    files.reduce((prevPromise, src) => {
+      return prevPromise.then(() => new Promise((resolve) => {
         const s = document.createElement('script');
         s.src = `${src}?v=${APP_VERSION}`;
-        s.onload = () => resolve();
-        s.onerror = () => {
-          console.error('Failed to load module:', src);
+        s.onload = () => {
+          initCollapsibleCards();
+          applyLanguageToDOM();
           resolve();
         };
+        s.onerror = resolve;
         document.body.appendChild(s);
       }));
     }, Promise.resolve());
   }
 
-  /* ========================================================================
-     8. EXPORT PUBLIC API & BOOTSTRAP
-     ======================================================================== */
   window.EP_Core = {
     APP_VERSION,
-    MASTER_KEY,
-    DRIVE_FOLDER_NAME,
-    MASTER_FILE_NAME,
     todayISO,
-    toLocalISO,
-    isValidCalendarParts,
     parseLocalISO,
+    toLocalISO,
     formatVNDate,
     parseVNDateToISO,
     addDaysISO,
     diffDaysISO,
     formatVNDateInputMask,
-    bindGlobalDateGuards,
-    attachGlobalCardCollapseButtons,
-    applyLanguageToDOM,
-    getMasterDB,
-    saveMasterDB,
-    createEmptyMasterDB,
-    hasAnyLocalData,
-    showToast,
-    confirmAction,
+    isValidCalendarYMD,
     getLang,
     setLang,
-    toggleLang,
-    getValidToken,
-    syncWithDrive,
-    uploadOrOverwriteDriveFile,
-    downloadDriveFileContent,
-    listBackupFilesInFolder
+    tr,
+    applyLanguageToDOM,
+    initCollapsibleCards,
+    getMasterDB,
+    saveMasterDB,
+    createBlankMasterDB,
+    showToast,
+    confirmAction,
+    connectGoogleDrive,
+    uploadMasterDBToDrive,
+    downloadMasterDBFromDrive,
+    exportMasterJSON,
+    importMasterJSON
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
-    const scriptTag = document.querySelector('script[data-module]');
-    const mod = scriptTag ? scriptTag.getAttribute('data-module') : 'hub';
-
-    setupUnifiedHeader(mod);
-    bindGlobalDateGuards();
-    attachGlobalCardCollapseButtons();
+  function boot() {
+    injectHeaderControls();
+    initCollapsibleCards();
     applyLanguageToDOM();
+    loadModuleScripts();
+  }
 
-    if (getValidToken()) {
-      updateStatusBadgeConnected();
-    } else {
-      const lang = getLang();
-      setDrivePill('', lang === 'en' ? '☁️ Drive: Not connected' : '☁️ Drive: Chưa kết nối');
-    }
-
-    syncWithDrive(false);
-
-    const moduleMap = {
-      hub: [],
-      step: ['step-core.js', 'step-main.js', 'step-extra.js'],
-      review: ['review-app.js'],
-      vocab: ['vocab-core.js', 'vocab-ui.js']
-    };
-
-    const files = moduleMap[mod] || [];
-    loadScriptsSequentially(files).then(() => {
-      bindGlobalDateGuards();
-      attachGlobalCardCollapseButtons();
-      applyLanguageToDOM();
-      window.dispatchEvent(new CustomEvent('ep-modules-ready', { detail: { mod, version: APP_VERSION } }));
-    });
-  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
 })();

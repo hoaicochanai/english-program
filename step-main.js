@@ -1,23 +1,23 @@
 /* ==========================================================================
-   STEP TRACKER V5.2 - WEEKLY SLOT MATRIX & QUICK PROGRAM BRUSH ENGINE
-   - Fixes all visual flaws from V5.1 weekly table:
-     1. Unified Navy header row across STT/Slot + all 7 days (Mon -> Sun)
-     2. Today column highlighted with crisp gold border & badge; Rest days
-        clearly styled with toggle button
-     3. Quick Program Brush Bar: pick a program once, then 1-click cells
-        (cycles Empty -> Good -> Inprocess -> Bad -> Ignore -> Empty) or use
-        hover hotkeys (1=Good, 2=Inprocess, 3=Bad, 4=Ignore, 0=Clear)
-     4. Daily Summary Footer row showing completed slots & exact net hours/day
+   STEP TRACKER V5.1 - TAB 1 (USER-DRIVEN WEEKLY GRID & SLOTS)
+   AND TAB 2 (USER-DEFINED SEQUENTIAL STAGES, HOURS/DAYS STATS,
+   AUTO-PARENT SELECTION, BULK LESSON CREATOR & AUTO-LOCK COMPLETED LESSONS)
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const DAY_SHORT_VI = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-  const STATUS_CYCLE = ['', 'Good', 'Inprocess', 'Bad', 'Ignore'];
+  const DAY_NAMES = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+  const STATUS_OPTIONS = [
+    { value: '', label: '— Trống —', cls: '' },
+    { value: 'Good', label: 'Good', cls: 'slot-Good' },
+    { value: 'Inprocess', label: 'Inprocess', cls: 'slot-Inprocess' },
+    { value: 'Bad', label: 'Bad', cls: 'slot-Bad' },
+    { value: 'Ignore', label: 'Ignore', cls: 'slot-Ignore' }
+  ];
 
-  let weekAnchorISO = EP_Core.todayISO();
-  let hoveredCell = null; // { dateISO, slotId }
+  let currentMondayISO = null;
+  let activePopover = null;
 
   function escapeHTML(str) {
     return String(str || '')
@@ -27,395 +27,681 @@
       .replace(/"/g, '&quot;');
   }
 
-  function updateUndoBtn() {
-    const btn = document.getElementById('btn-step-undo');
-    if (!btn) return;
-    const top = EP_StepCore.getUndoInfo();
-    if (!top) {
-      btn.disabled = true;
-      btn.textContent = '↩️ Hoàn tác (0)';
-    } else {
-      btn.disabled = false;
-      btn.textContent = `↩️ Hoàn tác: ${top.label}`;
+  function closeSlotPopover() {
+    if (activePopover) {
+      activePopover.remove();
+      activePopover = null;
     }
   }
 
   /* ========================================================================
-     1. QUICK PROGRAM BRUSH BAR
+     TAB 1: USER-DRIVEN WEEKLY GRID (NO DELOAD, NO LOCK-DAY, NO COPY-DAY)
      ======================================================================== */
-  function renderProgramBrushBar(st) {
-    const bar = document.getElementById('step-program-brush-bar');
-    if (!bar) return;
+  function openSlotEditorPopover(anchorEl, dateISO, slotId) {
+    closeSlotPopover();
+    const s = StepCore.getStepState();
+    const dayLog = s.logs[dateISO] || {};
+    const rawEntry = dayLog[slotId];
+    const currentStatus = typeof rawEntry === 'string' ? rawEntry : ((rawEntry && rawEntry.status) || '');
+    const currentProgId = (rawEntry && typeof rawEntry === 'object' && rawEntry.programId) || (s.programs[0] ? s.programs[0].id : '');
 
-    const noneActive = !st.activeProgramId;
-    let html = `<button type="button" class="pill-btn ${noneActive ? 'active' : ''}" data-brush-prog="">⚪ Giữ nguyên chương trình ô</button>`;
+    const pop = document.createElement('div');
+    pop.className = 'slot-popover';
 
-    st.programs.forEach((p) => {
-      const isAct = st.activeProgramId === p.id;
-      html += `<button type="button" class="pill-btn ${isAct ? 'active' : ''}" data-brush-prog="${p.id}">🖌️ ${escapeHTML(p.name)}</button>`;
-    });
+    const progOptions = `<option value="">-- Chọn Nhánh Con (tùy ý) --</option>` +
+      s.programs.map((p) => `<option value="${p.id}" ${p.id === currentProgId ? 'selected' : ''}>[${escapeHTML(p.parentGroup)}] ${escapeHTML(p.name)}</option>`).join('');
 
-    if (!st.programs.length) {
-      html += `<span style="font-size:0.82rem;color:var(--text-muted);margin-left:6px;">(Bấm <b>⚙️ Quản lý Chương trình</b> bên phải để thêm tên giáo trình/kỹ năng)</span>`;
-    }
+    pop.innerHTML = `
+      <div style="font-size:0.78rem;font-weight:700;color:var(--navy);margin-bottom:6px;">
+        📅 ${EP_Core.formatVNDate(dateISO)}
+      </div>
+      <div style="margin-bottom:8px;">
+        <label style="display:block;font-size:0.74rem;font-weight:700;color:var(--text-muted);margin-bottom:3px;">Chương trình học (Nhánh Con):</label>
+        <select id="pop-slot-program" class="select" style="width:100%;font-size:0.8rem;padding:4px 6px;">
+          ${progOptions}
+        </select>
+      </div>
+      <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Trạng thái hoàn thành:</div>
+      <div class="pop-status-grid">
+        ${STATUS_OPTIONS.map((opt) => `
+          <button type="button" class="pop-status-btn ${opt.cls}" data-st="${opt.value}" style="${opt.value === currentStatus ? 'outline:2px solid var(--navy);' : ''}">
+            ${opt.label}
+          </button>
+        `).join('')}
+      </div>
+    `;
 
-    bar.innerHTML = html;
-    bar.querySelectorAll('[data-brush-prog]').forEach((btn) => {
-      btn.onclick = () => {
-        const cur = EP_StepCore.getStepState();
-        cur.activeProgramId = btn.getAttribute('data-brush-prog') || '';
-        EP_StepCore.commitStepState(cur, null);
-      };
-    });
-  }
+    document.body.appendChild(pop);
+    activePopover = pop;
 
-  /* ========================================================================
-     2. CELL MUTATION (CYCLE OR DIRECT STATUS + PROGRAM STAMP)
-     ======================================================================== */
-  function applyCellStatus(dateISO, slotId, forcedStatus) {
-    const st = EP_StepCore.getStepState();
-    if (!st.logs[dateISO]) st.logs[dateISO] = {};
-    const rawPrev = st.logs[dateISO][slotId];
-    const prevStatus = typeof rawPrev === 'string' ? rawPrev : (rawPrev && rawPrev.status) || '';
-    const prevProg = (typeof rawPrev === 'object' && rawPrev && rawPrev.programId) || '';
+    const rect = anchorEl.getBoundingClientRect();
+    const top = Math.min(window.innerHeight - 230, rect.bottom + window.scrollY + 4);
+    const left = Math.min(window.innerWidth - 265, Math.max(8, rect.left + window.scrollX));
+    pop.style.top = `${top}px`;
+    pop.style.left = `${left}px`;
 
-    let nextStatus = forcedStatus;
-    if (nextStatus === undefined) {
-      const idx = STATUS_CYCLE.indexOf(prevStatus);
-      nextStatus = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-    }
-
-    if (!nextStatus) {
-      delete st.logs[dateISO][slotId];
-      if (Object.keys(st.logs[dateISO]).length === 0) delete st.logs[dateISO];
-      EP_StepCore.commitStepState(st, `Xóa ô ${EP_Core.formatVNDate(dateISO)}`);
-      return;
-    }
-
-    const chosenProg = st.activeProgramId || prevProg || (st.programs[0] ? st.programs[0].id : '');
-    st.logs[dateISO][slotId] = {
-      status: nextStatus,
-      programId: chosenProg
+    const selProg = pop.querySelector('#pop-slot-program');
+    selProg.onchange = () => {
+      const cur = StepCore.getStepState();
+      if (!cur.logs[dateISO]) cur.logs[dateISO] = {};
+      const prev = cur.logs[dateISO][slotId];
+      const prevSt = typeof prev === 'string' ? prev : ((prev && prev.status) || 'Good');
+      cur.logs[dateISO][slotId] = { status: prevSt, programId: selProg.value };
+      StepCore.saveStepState(cur);
     };
 
-    const slotObj = st.slots.find((s) => s.id === slotId);
-    const slotLabel = slotObj ? slotObj.name : slotId;
-    EP_StepCore.commitStepState(st, `${slotLabel} (${EP_Core.formatVNDate(dateISO)}) ➔ ${nextStatus}`);
-  }
-
-  function toggleDayOffOverride(dateISO) {
-    const st = EP_StepCore.getStepState();
-    const currentlyOff = EP_StepCore.isDayOff(st, dateISO);
-    st.offDays[dateISO] = !currentlyOff;
-    EP_StepCore.commitStepState(
-      st,
-      !currentlyOff
-        ? `Đặt ngày nghỉ ${EP_Core.formatVNDate(dateISO)}`
-        : `Mở ngày học ${EP_Core.formatVNDate(dateISO)}`
-    );
-  }
-
-  /* ========================================================================
-     3. RENDER REDESIGNED WEEKLY MATRIX TABLE (CLEAN, UNIFIED & SCIENTIFIC)
-     ======================================================================== */
-  function getProgramNameById(st, progId) {
-    if (!progId) return '';
-    const found = st.programs.find((p) => p.id === progId);
-    return found ? found.name : '';
-  }
-
-  function getStatusVisual(status) {
-    if (status === 'Good') {
-      return {
-        bg: 'var(--good-bg)',
-        border: 'var(--good-border)',
-        color: 'var(--good-text)',
-        icon: '✅',
-        label: 'Good'
+    pop.querySelectorAll('[data-st]').forEach((btn) => {
+      btn.onclick = () => {
+        const chosenSt = btn.getAttribute('data-st');
+        const chosenProg = selProg.value;
+        const cur = StepCore.getStepState();
+        if (!cur.logs[dateISO]) cur.logs[dateISO] = {};
+        if (!chosenSt) {
+          delete cur.logs[dateISO][slotId];
+        } else {
+          cur.logs[dateISO][slotId] = { status: chosenSt, programId: chosenProg };
+        }
+        closeSlotPopover();
+        StepCore.saveStepState(cur);
       };
-    }
-    if (status === 'Inprocess') {
-      return {
-        bg: 'var(--inprocess-bg)',
-        border: 'var(--inprocess-border)',
-        color: 'var(--inprocess-text)',
-        icon: '⏳',
-        label: 'Inprocess'
-      };
-    }
-    if (status === 'Bad') {
-      return {
-        bg: 'var(--bad-bg)',
-        border: 'var(--bad-border)',
-        color: 'var(--bad-text)',
-        icon: '⚠️',
-        label: 'Bad'
-      };
-    }
-    if (status === 'Ignore') {
-      return {
-        bg: 'var(--ignore-bg)',
-        border: 'var(--ignore-border)',
-        color: 'var(--ignore-text)',
-        icon: '🚫',
-        label: 'Ignore'
-      };
-    }
-    return null;
+    });
   }
 
   function renderWeeklyGrid() {
-    const st = EP_StepCore.getStepState();
-    const inpWeek = document.getElementById('inp-step-week-date');
-    if (inpWeek) inpWeek.value = EP_Core.formatVNDate(weekAnchorISO);
+    const s = StepCore.getStepState();
+    if (!currentMondayISO) currentMondayISO = StepCore.getMondayOfWeek(EP_Core.todayISO());
 
-    renderProgramBrushBar(st);
+    const sundayISO = EP_Core.addDaysISO(currentMondayISO, 6);
+    document.getElementById('lbl-week-range').textContent =
+      `${EP_Core.formatVNDate(currentMondayISO)} → ${EP_Core.formatVNDate(sundayISO)}`;
 
-    const weekDates = EP_StepCore.getWeekDatesISO(weekAnchorISO);
-    const today = EP_Core.todayISO();
+    const netHoursPerGood = s.netMinutesPerBlock / 60;
+    const progMap = {};
+    s.programs.forEach((p) => { progMap[p.id] = p; });
 
-    // Calculate weekly totals
-    let weekGood = 0;
-    let weekInprocess = 0;
-    let weekBad = 0;
-    const perDaySummary = weekDates.map((dISO) => {
-      const dayLog = st.logs[dISO] || {};
-      let g = 0, inp = 0, b = 0;
-      Object.values(dayLog).forEach((cell) => {
-        const s = typeof cell === 'string' ? cell : (cell && cell.status);
-        if (s === 'Good') g++;
-        else if (s === 'Inprocess') inp++;
-        else if (s === 'Bad') b++;
+    const weekDates = [];
+    let weekGoodCount = 0;
+    for (let i = 0; i < 7; i++) {
+      const dISO = EP_Core.addDaysISO(currentMondayISO, i);
+      const dayLog = s.logs[dISO] || {};
+      let dayGood = 0;
+      s.slots.forEach((sl) => {
+        const entry = dayLog[sl.id];
+        const st = typeof entry === 'string' ? entry : (entry && entry.status);
+        if (st === 'Good') {
+          dayGood++;
+          weekGoodCount++;
+        }
       });
-      weekGood += g;
-      weekInprocess += inp;
-      weekBad += b;
-      return {
-        dateISO: dISO,
-        good: g,
-        inprocess: inp,
-        bad: b,
-        netHours: (g * st.netMinutesPerBlock) / 60
-      };
-    });
-
-    const weekNetHours = (weekGood * st.netMinutesPerBlock) / 60;
-    const targetH = Number(st.weeklyTargetHours || 15);
-    const pct = targetH > 0 ? Math.min(100, Math.round((weekNetHours / targetH) * 100)) : 0;
-
-    const sumBar = document.getElementById('step-week-summary-bar');
-    if (sumBar) {
-      sumBar.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          <span class="badge badge-navy">📅 Tuần: ${EP_Core.formatVNDate(weekDates[0])} – ${EP_Core.formatVNDate(weekDates[6])}</span>
-          <span class="badge ${weekNetHours >= targetH ? 'badge-good' : 'badge-warn'}">⏱ Thực học: ${weekNetHours.toFixed(1)} / ${targetH} giờ (${pct}%)</span>
-          <span class="badge badge-good">✅ Good: ${weekGood}</span>
-          <span class="badge badge-warn">⏳ Inprocess: ${weekInprocess}</span>
-          <span class="badge badge-bad">⚠️ Bad: ${weekBad}</span>
-        </div>
-        <div style="font-size:0.78rem;color:var(--text-muted);">
-          💡 Bấm ô để đổi trạng thái · Rê chuột + phím <b>1</b> Good, <b>2</b> Inprocess, <b>3</b> Bad, <b>4</b> Ignore, <b>0</b> Xóa
-        </div>`;
+      weekDates.push({
+        iso: dISO,
+        dayName: DAY_NAMES[i],
+        isRest: StepCore.isDateRestDay(s, dISO),
+        dayHours: (dayGood * netHoursPerGood).toFixed(1)
+      });
     }
 
-    const wrap = document.getElementById('step-week-grid-wrap');
-    if (!wrap) return;
+    document.getElementById('lbl-week-hours').textContent =
+      `Tuần này: ${(weekGoodCount * netHoursPerGood).toFixed(1)} giờ`;
 
-    // Unified Navy Table Header for STT/Slot + all 7 days
-    const headerCols = weekDates.map((dISO, idx) => {
-      const dt = EP_Core.parseLocalISO(dISO);
-      const dayName = dt ? DAY_SHORT_VI[dt.getDay()] : `Ngày ${idx + 1}`;
-      const isToday = dISO === today;
-      const isOff = EP_StepCore.isDayOff(st, dISO);
-      const ddmm = EP_Core.formatVNDate(dISO).slice(0, 5);
-      const sum = perDaySummary[idx];
+    const todayISO = EP_Core.todayISO();
 
-      const colHighlight = isToday
-        ? 'background:#001F44;box-shadow:inset 0 3px 0 #FBBF24;'
-        : (isOff ? 'background:#1B365D;opacity:0.92;' : '');
+    const headerCols = weekDates.map((d) => `
+      <th style="min-width:128px;${d.iso === todayISO ? 'background:#001F44;' : ''}">
+        <div>${d.dayName} (${EP_Core.formatVNDate(d.iso).slice(0, 5)})</div>
+        <div style="font-size:0.74rem;font-weight:500;opacity:0.9;margin:2px 0;">
+          ${d.isRest ? '🏖️ Ngày Nghỉ' : `⏱ ${d.dayHours} giờ`}
+        </div>
+        <button type="button" class="btn btn-header btn-xs" data-toggle-rest="${d.iso}" style="margin-top:2px;font-size:0.7rem;">
+          ${d.isRest ? 'Ngày Nghỉ ⇄ Ngày Học' : 'Ngày Học ⇄ Ngày Nghỉ'}
+        </button>
+      </th>
+    `).join('');
 
-      return `
-        <th style="text-align:center;min-width:128px;padding:8px 6px;border-left:1px solid rgba(255,255,255,0.18);${colHighlight}">
-          <div style="font-size:0.86rem;font-weight:700;">
-            ${isToday ? '📍 ' : ''}${dayName} (${ddmm})
-          </div>
-          <div style="font-size:0.76rem;font-weight:600;color:#CBD5E1;margin:2px 0 4px;">
-            ⏱ ${sum.netHours.toFixed(1)} giờ · ${sum.good}/${st.slots.length} Slot
-          </div>
-          <button type="button" data-toggle-off="${dISO}" style="cursor:pointer;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);background:${isOff ? '#F59E0B' : 'rgba(255,255,255,0.14)'};color:${isOff ? '#000' : '#FFF'};">
-            ${isOff ? '🌴 Ngày nghỉ (Mở học)' : '📘 Ngày học (Đặt nghỉ)'}
-          </button>
-        </th>`;
-    }).join('');
-
-    // Body rows: each Slot row
-    const bodyRows = st.slots.map((slot, sIdx) => {
-      const cellsHtml = weekDates.map((dISO) => {
-        const isToday = dISO === today;
-        const isOff = EP_StepCore.isDayOff(st, dISO);
-        const dayLog = st.logs[dISO] || {};
-        const rawCell = dayLog[slot.id];
-        const status = typeof rawCell === 'string' ? rawCell : (rawCell && rawCell.status) || '';
-        const progId = (typeof rawCell === 'object' && rawCell && rawCell.programId) || '';
-        const progName = getProgramNameById(st, progId);
-        const vis = getStatusVisual(status);
-
-        const tdBg = isToday
-          ? 'background:#F4F8FF;'
-          : (isOff ? 'background:#F8FAFC;' : 'background:#FFFFFF;');
-
-        if (!vis) {
-          return `
-            <td data-cell-date="${dISO}" data-cell-slot="${slot.id}" style="text-align:center;padding:6px;border-left:1px solid var(--border-light);${tdBg}cursor:pointer;">
-              <div style="border:1px dashed ${isOff ? '#CBD5E1' : '#94A3B8'};border-radius:6px;padding:7px 4px;font-size:0.76rem;color:${isOff ? '#94A3B8' : '#64748B'};transition:all 0.12s;">
-                ${isOff ? '🌴 Nghỉ' : '+ Chấm'}
-              </div>
-            </td>`;
+    const bodyRows = s.slots.map((sl, idx) => {
+      const cells = weekDates.map((d) => {
+        if (d.isRest) {
+          return `<td class="rest-day-col" style="color:var(--text-muted);font-size:0.78rem;">Nghỉ</td>`;
         }
+        const dayLog = s.logs[d.iso] || {};
+        const entry = dayLog[sl.id];
+        const st = typeof entry === 'string' ? entry : ((entry && entry.status) || '');
+        const progId = (entry && typeof entry === 'object' && entry.programId) || '';
+        const prog = progId ? progMap[progId] : null;
+
+        const cls = st ? `slot-cell slot-${st}` : 'slot-cell';
+        const progBadge = prog
+          ? `<span class="slot-prog-tag" style="background:${prog.color};">${escapeHTML(prog.name)}</span>`
+          : '';
+        const stLabel = st ? `<div style="font-weight:700;font-size:0.76rem;">${st}</div>` : `<div style="color:#9CA3AF;font-size:0.74rem;">+ Chọn</div>`;
 
         return `
-          <td data-cell-date="${dISO}" data-cell-slot="${slot.id}" style="text-align:center;padding:5px;border-left:1px solid var(--border-light);${tdBg}cursor:pointer;">
-            <div style="background:${vis.bg};border:1.5px solid ${vis.border};color:${vis.color};border-radius:7px;padding:5px 6px;box-shadow:0 1px 2px rgba(0,0,0,0.04);">
-              ${progName ? `<div style="font-size:0.72rem;font-weight:700;background:var(--navy);color:#FFF;padding:1px 6px;border-radius:4px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHTML(progName)}">${escapeHTML(progName)}</div>` : ''}
-              <div style="font-size:0.8rem;font-weight:700;">${vis.icon} ${vis.label}</div>
-            </div>
+          <td class="${cls}" data-date="${d.iso}" data-slot="${sl.id}">
+            ${progBadge}
+            ${stLabel}
           </td>`;
       }).join('');
 
       return `
         <tr>
-          <td style="padding:7px 10px;background:#F8FAFC;border-right:1.5px solid var(--border-color);white-space:nowrap;">
-            <div style="font-weight:700;color:var(--navy);font-size:0.86rem;">
-              <span class="badge badge-navy" style="padding:1px 6px;margin-right:4px;">#${sIdx + 1}</span>
-              ${escapeHTML(slot.name)}
-            </div>
-            ${slot.timeRange ? `<div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px;">⏰ ${escapeHTML(slot.timeRange)}</div>` : ''}
+          <td class="slot-label-col">
+            <span style="color:var(--text-muted);margin-right:4px;">#${idx + 1}</span> ${escapeHTML(sl.name)}
           </td>
-          ${cellsHtml}
+          ${cells}
         </tr>`;
     }).join('');
 
-    // Footer summary row
-    const footerCols = perDaySummary.map((sum) => {
-      const isToday = sum.dateISO === today;
-      return `
-        <td style="text-align:center;padding:8px 6px;border-left:1px solid var(--border-light);background:${isToday ? '#E6EFFB' : '#F1F5F9'};font-size:0.8rem;font-weight:700;color:var(--navy);">
-          ✅ ${sum.good}/${st.slots.length} Slot · ⏱ ${sum.netHours.toFixed(1)}h
-        </td>`;
-    }).join('');
-
+    const wrap = document.getElementById('weekly-grid-container');
     wrap.innerHTML = `
-      <table class="data-table" style="border-collapse:collapse;">
+      <table class="weekly-table">
         <thead>
           <tr>
-            <th style="min-width:140px;padding:10px;background:var(--navy);color:#FFF;">STT / Tên Slot</th>
+            <th style="width:140px;">STT / Slot</th>
             ${headerCols}
           </tr>
         </thead>
-        <tbody>
-          ${bodyRows}
-        </tbody>
-        <tfoot>
-          <tr style="border-top:2px solid var(--navy);">
-            <td style="padding:8px 10px;background:#E2E8F0;font-weight:700;color:var(--navy);font-size:0.82rem;">📊 Tổng kết ngày</td>
-            ${footerCols}
-          </tr>
-        </tfoot>
+        <tbody>${bodyRows}</tbody>
       </table>`;
 
-    // Bind cell click & hover
-    wrap.querySelectorAll('[data-cell-date]').forEach((td) => {
-      const dISO = td.getAttribute('data-cell-date');
-      const sId = td.getAttribute('data-cell-slot');
-      td.onmouseenter = () => { hoveredCell = { dateISO: dISO, slotId: sId }; };
-      td.onmouseleave = () => { hoveredCell = null; };
-      td.onclick = () => applyCellStatus(dISO, sId, undefined);
+    wrap.querySelectorAll('[data-toggle-rest]').forEach((btn) => {
+      btn.onclick = () => {
+        const dISO = btn.getAttribute('data-toggle-rest');
+        const cur = StepCore.getStepState();
+        const currentlyRest = StepCore.isDateRestDay(cur, dISO);
+        cur.restOverrides[dISO] = !currentlyRest;
+        StepCore.saveStepState(cur);
+      };
     });
 
-    // Bind day-off toggle buttons
-    wrap.querySelectorAll('[data-toggle-off]').forEach((btn) => {
-      btn.onclick = (e) => {
+    wrap.querySelectorAll('td.slot-cell').forEach((td) => {
+      td.onclick = (e) => {
         e.stopPropagation();
-        toggleDayOffOverride(btn.getAttribute('data-toggle-off'));
+        openSlotEditorPopover(td, td.getAttribute('data-date'), td.getAttribute('data-slot'));
       };
     });
   }
 
   /* ========================================================================
-     4. KEYBOARD SHORTCUTS ON HOVERED SLOT CELL (1, 2, 3, 4, 0)
+     TAB 2 — KHỐI 2A: USER-DEFINED SEQUENTIAL STAGES (UNLOCKS AT 100%)
      ======================================================================== */
-  function handleGridKeydown(e) {
-    if (!hoveredCell) return;
-    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  function renderStages(s, analytics) {
+    document.getElementById('lbl-total-hours-badge').textContent =
+      `Tổng giờ thực học: ${analytics.totalHours.toFixed(1)} giờ`;
 
-    if (e.key === '1') {
-      e.preventDefault();
-      applyCellStatus(hoveredCell.dateISO, hoveredCell.slotId, 'Good');
-    } else if (e.key === '2') {
-      e.preventDefault();
-      applyCellStatus(hoveredCell.dateISO, hoveredCell.slotId, 'Inprocess');
-    } else if (e.key === '3') {
-      e.preventDefault();
-      applyCellStatus(hoveredCell.dateISO, hoveredCell.slotId, 'Bad');
-    } else if (e.key === '4') {
-      e.preventDefault();
-      applyCellStatus(hoveredCell.dateISO, hoveredCell.slotId, 'Ignore');
-    } else if (e.key === '0' || e.key === 'Delete' || e.key === 'Backspace') {
-      e.preventDefault();
-      applyCellStatus(hoveredCell.dateISO, hoveredCell.slotId, '');
+    const wrap = document.getElementById('stages-container');
+    if (!s.stages.length) {
+      wrap.innerHTML = `<div style="padding:14px;color:var(--text-muted);">Chưa có giai đoạn nào. Bấm <b>➕ Thêm giai đoạn</b> để tự thiết kế lộ trình của bạn.</div>`;
+      return;
     }
+
+    let remainingHoursPool = analytics.totalHours;
+    let previousStageCompleted = true;
+
+    wrap.innerHTML = s.stages.map((stg, idx) => {
+      const target = Math.max(1, Number(stg.targetHours || 50));
+      const isUnlocked = previousStageCompleted;
+      const earnedInStage = isUnlocked ? Math.min(target, Math.max(0, remainingHoursPool)) : 0;
+      if (isUnlocked) remainingHoursPool = Math.max(0, remainingHoursPool - earnedInStage);
+
+      const pct = Math.min(100, (earnedInStage / target) * 100);
+      const isCompleted = isUnlocked && earnedInStage >= target;
+      previousStageCompleted = isCompleted;
+
+      let statusBadge = `<span class="badge badge-gray">🔒 Chờ giai đoạn trước đạt 100%</span>`;
+      if (isCompleted) statusBadge = `<span class="badge badge-good">🏆 Đã hoàn thành 100%</span>`;
+      else if (isUnlocked) statusBadge = `<span class="badge badge-navy">🔓 Đang thực hiện (${pct.toFixed(1)}%)</span>`;
+
+      return `
+        <div class="pulse-item" style="opacity:${isUnlocked ? '1' : '0.72'};border-left:4px solid ${isCompleted ? 'var(--good-border)' : (isUnlocked ? 'var(--navy)' : 'var(--border)')};">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">
+            <div>
+              <div style="font-weight:700;color:var(--navy);font-size:0.93rem;">
+                #${idx + 1}. ${escapeHTML(stg.name)}
+              </div>
+              <div style="margin-top:3px;">${statusBadge}</div>
+            </div>
+            <div class="crud-actions">
+              <button type="button" class="crud-btn" data-stg-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Chuyển lên">⬆</button>
+              <button type="button" class="crud-btn" data-stg-move="down" data-idx="${idx}" ${idx === s.stages.length - 1 ? 'disabled' : ''} title="Chuyển xuống">⬇</button>
+              <button type="button" class="crud-btn" data-stg-edit="${stg.id}" title="Sửa giai đoạn">✏️</button>
+              <button type="button" class="crud-btn del" data-stg-del="${stg.id}" title="Xóa giai đoạn">🗑️</button>
+            </div>
+          </div>
+
+          <div style="font-size:0.82rem;color:var(--text-body);margin-bottom:8px;">
+            ${escapeHTML(stg.desc || '')}
+          </div>
+
+          <div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:700;margin-bottom:4px;">
+            <span>Tiến độ giờ: ${earnedInStage.toFixed(1)} / ${target} giờ</span>
+            <span>${pct.toFixed(1)}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${isCompleted ? 'good' : ''}" style="width:${pct}%;"></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    wrap.querySelectorAll('[data-stg-move]').forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        const dir = btn.getAttribute('data-stg-move');
+        const cur = StepCore.getStepState();
+        const swapIdx = dir === 'up' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= cur.stages.length) return;
+        const tmp = cur.stages[idx];
+        cur.stages[idx] = cur.stages[swapIdx];
+        cur.stages[swapIdx] = tmp;
+        StepCore.saveStepState(cur);
+      };
+    });
+
+    wrap.querySelectorAll('[data-stg-edit]').forEach((btn) => {
+      btn.onclick = () => openStageModal(btn.getAttribute('data-stg-edit'));
+    });
+
+    wrap.querySelectorAll('[data-stg-del]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-stg-del');
+        const cur = StepCore.getStepState();
+        const stg = cur.stages.find((x) => x.id === id);
+        if (!stg) return;
+        EP_Core.confirmAction('🗑️ Xóa Giai Đoạn', `Xóa giai đoạn <b>${escapeHTML(stg.name)}</b>?`, () => {
+          cur.stages = cur.stages.filter((x) => x.id !== id);
+          StepCore.saveStepState(cur);
+        }, true);
+      };
+    });
   }
 
   /* ========================================================================
-     5. BOOTSTRAP & NAVIGATION WIRING
+     TAB 2 — KHỐI 2B: HIERARCHICAL STATS (ONLY HOURS & STUDY DAYS, NO BLOCKS)
      ======================================================================== */
-  function initStepMain() {
-    const inpWeek = document.getElementById('inp-step-week-date');
-    if (inpWeek) {
-      inpWeek.addEventListener('input', () => EP_Core.formatVNDateInputMask(inpWeek));
-      inpWeek.addEventListener('change', () => {
-        const iso = EP_Core.parseVNDateToISO(inpWeek.value);
-        if (iso) {
-          weekAnchorISO = iso;
-          renderWeeklyGrid();
-        } else {
-          EP_Core.showToast('❌ Ngày không tồn tại trên lịch thực tế! Vui lòng nhập đúng DD/MM/YYYY.');
-          inpWeek.value = EP_Core.formatVNDate(weekAnchorISO);
-        }
-      });
+  function renderHierarchyStats(s, analytics) {
+    const wrap = document.getElementById('hierarchy-stats-container');
+
+    const html = s.parentGroups.map((parentName) => {
+      const pHours = (analytics.hoursByParent[parentName] || 0).toFixed(1);
+      const pDays = analytics.daysByParent[parentName] ? analytics.daysByParent[parentName].size : 0;
+      const children = s.programs.filter((p) => p.parentGroup === parentName);
+
+      const childRows = children.map((p) => {
+        const cHours = (analytics.hoursByProgram[p.id] || 0).toFixed(1);
+        const cDays = analytics.daysByProgram[p.id] ? analytics.daysByProgram[p.id].size : 0;
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid var(--border-light);border-radius:6px;background:var(--white);">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${p.color};"></span>
+              <b style="font-size:0.84rem;">${escapeHTML(p.name)}</b>
+            </div>
+            <div style="font-size:0.8rem;font-weight:700;color:var(--navy);">
+              ${cHours} giờ · ${cDays} ngày
+            </div>
+          </div>`;
+      }).join('');
+
+      return `
+        <div class="pulse-item" style="margin-bottom:10px;border-left:4px solid var(--navy);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="font-weight:700;color:var(--navy);font-size:0.92rem;">📂 Nhóm Cha: ${escapeHTML(parentName)}</div>
+            <span class="badge badge-navy">Tổng: ${pHours} giờ · ${pDays} ngày thực học</span>
+          </div>
+          <div class="grid-3">${childRows || '<div style="font-size:0.8rem;color:var(--text-muted);">Chưa có Nhánh Con.</div>'}</div>
+        </div>`;
+    }).join('');
+
+    wrap.innerHTML = html;
+  }
+
+  /* ========================================================================
+     TAB 2 — KHỐI 2C: COURSES, AUTO-LOCK COMPLETED LESSONS & COLLAPSE PER COURSE
+     ======================================================================== */
+  function renderCoursesList(s) {
+    const wrap = document.getElementById('courses-list-container');
+    if (!s.courses.length) {
+      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có bộ giáo trình nào. Bấm <b>➕ Thêm bộ giáo trình</b> để tạo nhanh toàn bộ danh sách bài học.</div>`;
+      return;
     }
 
-    document.getElementById('btn-step-prev-week').onclick = () => {
-      weekAnchorISO = EP_Core.addDaysISO(weekAnchorISO, -7);
-      renderWeeklyGrid();
-    };
-    document.getElementById('btn-step-next-week').onclick = () => {
-      weekAnchorISO = EP_Core.addDaysISO(weekAnchorISO, 7);
-      renderWeeklyGrid();
-    };
-    document.getElementById('btn-step-cur-week').onclick = () => {
-      weekAnchorISO = EP_Core.todayISO();
-      renderWeeklyGrid();
-    };
+    const progMap = {};
+    s.programs.forEach((p) => { progMap[p.id] = p; });
 
-    document.getElementById('btn-step-undo').onclick = () => {
-      EP_StepCore.undoStepAction();
-    };
+    wrap.innerHTML = s.courses.map((crs) => {
+      const prog = progMap[crs.programId];
+      const isHidden = Boolean(s.collapsedCourses[crs.id]);
+      const completedLessons = crs.lessons.filter((ls) => ls.rounds >= ls.estRounds).length;
+      const pct = crs.lessons.length ? Math.round((completedLessons / crs.lessons.length) * 100) : 0;
 
-    document.addEventListener('keydown', handleGridKeydown);
+      const lessonRows = crs.lessons.map((ls, idx) => {
+        const isDone = ls.rounds >= ls.estRounds;
+        const isLocked = Boolean(ls.locked);
 
-    window.addEventListener('ep-step-updated', () => {
-      renderWeeklyGrid();
-      updateUndoBtn();
+        return `
+          <tr style="${isDone ? 'background:var(--good-bg);' : ''}">
+            <td style="width:48px;">${idx + 1}</td>
+            <td>
+              <b>${escapeHTML(ls.title)}</b>
+              ${isLocked ? `<span class="badge badge-good" style="margin-left:6px;">🔒 Đã khóa hoàn thành</span>` : ''}
+            </td>
+            <td style="width:140px;"><b>${ls.rounds} / ${ls.estRounds}</b> vòng</td>
+            <td style="width:230px;">
+              <div class="crud-actions">
+                ${isLocked
+                  ? `<button type="button" class="btn btn-outline btn-xs" data-ls-unlock="${crs.id}:${idx}">🔓 Mở khóa để sửa</button>`
+                  : `
+                    <button type="button" class="crud-btn" data-ls-step="${crs.id}:${idx}:-1" title="Giảm 1 vòng">➖</button>
+                    <button type="button" class="btn btn-good btn-xs" data-ls-step="${crs.id}:${idx}:1" title="Tăng 1 vòng">➕ 1 vòng</button>
+                    <button type="button" class="crud-btn" data-ls-rename="${crs.id}:${idx}" title="Đổi tên bài">✏️</button>
+                  `}
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+
+      return `
+        <div class="pulse-item" style="margin-bottom:12px;border-left:4px solid ${prog ? prog.color : 'var(--navy)'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div style="font-weight:700;color:var(--navy);font-size:0.96rem;">
+                📘 ${escapeHTML(crs.title)}
+                <span class="badge badge-navy" style="margin-left:6px;">${escapeHTML(crs.parentGroup)} ➔ ${prog ? escapeHTML(prog.name) : ''}</span>
+              </div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                Hoàn thành: <b>${completedLessons}/${crs.lessons.length}</b> bài (${pct}%)
+              </div>
+            </div>
+            <div class="crud-actions">
+              <button type="button" class="btn btn-subtle btn-xs" data-crs-toggle="${crs.id}">
+                ${isHidden ? '👁️ Hiện bài học' : '🙈 Ẩn bớt'}
+              </button>
+              <button type="button" class="crud-btn del" data-crs-del="${crs.id}" title="Xóa bộ giáo trình">🗑️</button>
+            </div>
+          </div>
+
+          ${isHidden ? '' : `
+            <div class="table-wrap" style="margin-top:10px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Tên Bài Học</th>
+                    <th>Số Vòng</th>
+                    <th>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody>${lessonRows}</tbody>
+              </table>
+            </div>
+          `}
+        </div>`;
+    }).join('');
+
+    // Toggle collapse per course
+    wrap.querySelectorAll('[data-crs-toggle]').forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.getAttribute('data-crs-toggle');
+        const cur = StepCore.getStepState();
+        cur.collapsedCourses[cid] = !cur.collapsedCourses[cid];
+        StepCore.saveStepState(cur);
+      };
     });
-    window.addEventListener('ep-db-updated', () => {
-      renderWeeklyGrid();
-      updateUndoBtn();
+
+    // Delete course
+    wrap.querySelectorAll('[data-crs-del]').forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.getAttribute('data-crs-del');
+        const cur = StepCore.getStepState();
+        const crs = cur.courses.find((x) => x.id === cid);
+        if (!crs) return;
+        EP_Core.confirmAction('🗑️ Xóa Bộ Giáo Trình', `Xóa toàn bộ giáo trình <b>${escapeHTML(crs.title)}</b>?`, () => {
+          cur.courses = cur.courses.filter((x) => x.id !== cid);
+          StepCore.saveStepState(cur);
+        }, true);
+      };
     });
 
+    // Increment / decrement lesson rounds (auto-locks immediately upon reaching estRounds)
+    wrap.querySelectorAll('[data-ls-step]').forEach((btn) => {
+      btn.onclick = () => {
+        const [cid, idxStr, deltaStr] = btn.getAttribute('data-ls-step').split(':');
+        const idx = Number(idxStr);
+        const delta = Number(deltaStr);
+        const cur = StepCore.getStepState();
+        const crs = cur.courses.find((x) => x.id === cid);
+        if (!crs || !crs.lessons[idx]) return;
+
+        const ls = crs.lessons[idx];
+        ls.rounds = Math.max(0, ls.rounds + delta);
+        if (ls.rounds >= ls.estRounds) {
+          ls.locked = true;
+          ls.manualUnlocked = false;
+          EP_Core.showToast(`🔒 Bài "${ls.title}" đã đạt ${ls.rounds}/${ls.estRounds} vòng và tự động khóa lại!`);
+        }
+        StepCore.saveStepState(cur);
+      };
+    });
+
+    // Unlock completed lesson with confirmation modal
+    wrap.querySelectorAll('[data-ls-unlock]').forEach((btn) => {
+      btn.onclick = () => {
+        const [cid, idxStr] = btn.getAttribute('data-ls-unlock').split(':');
+        const idx = Number(idxStr);
+        const cur = StepCore.getStepState();
+        const crs = cur.courses.find((x) => x.id === cid);
+        if (!crs || !crs.lessons[idx]) return;
+        const ls = crs.lessons[idx];
+
+        EP_Core.confirmAction(
+          '🔓 Xác Nhận Mở Khóa Bài Đã Hoàn Thành',
+          `Bài <b>${escapeHTML(ls.title)}</b> đã hoàn thành (${ls.rounds}/${ls.estRounds} vòng) và đang được khóa bảo vệ.<br/>Bạn có chắc chắn muốn mở khóa để chỉnh sửa không?`,
+          () => {
+            ls.locked = false;
+            ls.manualUnlocked = true;
+            StepCore.saveStepState(cur);
+          },
+          false
+        );
+      };
+    });
+
+    // Rename lesson
+    wrap.querySelectorAll('[data-ls-rename]').forEach((btn) => {
+      btn.onclick = () => {
+        const [cid, idxStr] = btn.getAttribute('data-ls-rename').split(':');
+        const idx = Number(idxStr);
+        const cur = StepCore.getStepState();
+        const crs = cur.courses.find((x) => x.id === cid);
+        if (!crs || !crs.lessons[idx]) return;
+        const nextName = prompt('Đổi tên bài học:', crs.lessons[idx].title);
+        if (!nextName || !nextName.trim()) return;
+        crs.lessons[idx].title = nextName.trim();
+        StepCore.saveStepState(cur);
+      };
+    });
+  }
+
+  /* ========================================================================
+     MODALS FOR STAGES (2A) & COURSES (2C)
+     ======================================================================== */
+  function openStageModal(editId) {
+    const s = StepCore.getStepState();
+    const modal = document.getElementById('stage-modal');
+    if (editId) {
+      const stg = s.stages.find((x) => x.id === editId);
+      if (!stg) return;
+      document.getElementById('stage-modal-title').textContent = '✏️ Sửa Giai Đoạn';
+      document.getElementById('hid-stage-id').value = stg.id;
+      document.getElementById('inp-stage-name').value = stg.name;
+      document.getElementById('inp-stage-hours').value = stg.targetHours;
+      document.getElementById('txt-stage-desc').value = stg.desc || '';
+    } else {
+      document.getElementById('stage-modal-title').textContent = '➕ Thêm Giai Đoạn Mới';
+      document.getElementById('hid-stage-id').value = '';
+      document.getElementById('inp-stage-name').value = `Giai đoạn ${s.stages.length + 1}`;
+      document.getElementById('inp-stage-hours').value = 50;
+      document.getElementById('txt-stage-desc').value = '';
+    }
+    modal.classList.add('open');
+  }
+
+  function openCourseModal() {
+    const s = StepCore.getStepState();
+    if (!s.programs.length) {
+      EP_Core.showToast('⚠️ Vui lòng tạo ít nhất 1 Nhánh Con ở Tab 4 (Cài Đặt) trước.');
+      return;
+    }
+    const sel = document.getElementById('sel-course-program');
+    sel.innerHTML = s.programs.map((p) =>
+      `<option value="${p.id}">${escapeHTML(p.name)} (Nhóm Cha: ${escapeHTML(p.parentGroup)})</option>`
+    ).join('');
+
+    const updatePreview = () => {
+      const chosen = s.programs.find((p) => p.id === sel.value);
+      document.getElementById('lbl-auto-parent-preview').textContent =
+        chosen ? `↳ Nhóm Cha tự động gắn theo cài đặt: ${chosen.parentGroup}` : '';
+    };
+    sel.onchange = updatePreview;
+    updatePreview();
+
+    document.getElementById('inp-course-title').value = '';
+    document.getElementById('txt-course-lesson-lines').value = '';
+    document.getElementById('course-modal').classList.add('open');
+  }
+
+  function renderMainTabs() {
+    const s = StepCore.getStepState();
+    const analytics = StepCore.computeAnalytics(s);
     renderWeeklyGrid();
-    updateUndoBtn();
+    renderStages(s, analytics);
+    renderHierarchyStats(s, analytics);
+    renderCoursesList(s);
+    if (EP_Core.getLang() === 'en') EP_Core.applyLanguageToDOM();
+  }
+
+  function initStepMain() {
+    currentMondayISO = StepCore.getMondayOfWeek(EP_Core.todayISO());
+
+    // Tab switcher
+    document.querySelectorAll('#step-tabs-nav .tab-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('#step-tabs-nav .tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const targetId = btn.getAttribute('data-tab');
+        document.querySelectorAll('.step-tab-panel').forEach((panel) => {
+          panel.style.display = panel.id === targetId ? 'block' : 'none';
+        });
+      };
+    });
+
+    // Week navigation
+    document.getElementById('btn-week-prev').onclick = () => {
+      currentMondayISO = EP_Core.addDaysISO(currentMondayISO, -7);
+      renderWeeklyGrid();
+    };
+    document.getElementById('btn-week-next').onclick = () => {
+      currentMondayISO = EP_Core.addDaysISO(currentMondayISO, 7);
+      renderWeeklyGrid();
+    };
+    document.getElementById('btn-week-today').onclick = () => {
+      currentMondayISO = StepCore.getMondayOfWeek(EP_Core.todayISO());
+      renderWeeklyGrid();
+    };
+
+    // Stage modal
+    document.getElementById('btn-add-stage').onclick = () => openStageModal(null);
+    document.getElementById('btn-close-stage-modal').onclick = () => document.getElementById('stage-modal').classList.remove('open');
+    document.getElementById('btn-cancel-stage-modal').onclick = () => document.getElementById('stage-modal').classList.remove('open');
+    document.getElementById('btn-save-stage-modal').onclick = () => {
+      const editId = document.getElementById('hid-stage-id').value;
+      const name = document.getElementById('inp-stage-name').value.trim();
+      const targetHours = Math.max(1, Number(document.getElementById('inp-stage-hours').value || 50));
+      const desc = document.getElementById('txt-stage-desc').value.trim();
+      if (!name) return;
+
+      const s = StepCore.getStepState();
+      if (editId) {
+        const stg = s.stages.find((x) => x.id === editId);
+        if (stg) { stg.name = name; stg.targetHours = targetHours; stg.desc = desc; }
+      } else {
+        s.stages.push({ id: 'stg_' + Date.now(), name, targetHours, desc });
+      }
+      document.getElementById('stage-modal').classList.remove('open');
+      StepCore.saveStepState(s);
+    };
+
+    // Course modal
+    document.getElementById('btn-open-course-modal').onclick = openCourseModal;
+    document.getElementById('btn-close-course-modal').onclick = () => document.getElementById('course-modal').classList.remove('open');
+    document.getElementById('btn-cancel-course-modal').onclick = () => document.getElementById('course-modal').classList.remove('open');
+
+    document.getElementById('sel-course-gen-mode').onchange = (e) => {
+      const isLines = e.target.value === 'lines';
+      document.getElementById('box-gen-lines').style.display = isLines ? 'block' : 'none';
+      document.getElementById('box-gen-prefix').style.display = isLines ? 'none' : 'flex';
+    };
+
+    document.getElementById('btn-save-course-modal').onclick = () => {
+      const s = StepCore.getStepState();
+      const programId = document.getElementById('sel-course-program').value;
+      const prog = s.programs.find((p) => p.id === programId);
+      const title = document.getElementById('inp-course-title').value.trim();
+      const estRounds = Math.max(1, Number(document.getElementById('inp-course-est-rounds').value || 7));
+      const mode = document.getElementById('sel-course-gen-mode').value;
+
+      if (!prog || !title) {
+        EP_Core.showToast('⚠️ Vui lòng nhập tên bộ giáo trình.');
+        return;
+      }
+
+      let lessons = [];
+      if (mode === 'lines') {
+        const lines = document.getElementById('txt-course-lesson-lines').value
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (!lines.length) {
+          EP_Core.showToast('⚠️ Vui lòng nhập ít nhất 1 dòng tên bài học.');
+          return;
+        }
+        lessons = lines.map((lineTitle) => ({
+          title: lineTitle,
+          rounds: 0,
+          estRounds,
+          locked: false
+        }));
+      } else {
+        const prefix = document.getElementById('inp-course-prefix').value || 'Lesson ';
+        const count = Math.min(300, Math.max(1, Number(document.getElementById('inp-course-count').value || 10)));
+        for (let i = 1; i <= count; i++) {
+          lessons.push({
+            title: `${prefix}${String(i).padStart(2, '0')}`,
+            rounds: 0,
+            estRounds,
+            locked: false
+          });
+        }
+      }
+
+      s.courses.unshift({
+        id: 'crs_' + Date.now(),
+        programId: prog.id,
+        parentGroup: prog.parentGroup,
+        title,
+        lessons
+      });
+
+      document.getElementById('course-modal').classList.remove('open');
+      StepCore.saveStepState(s);
+      EP_Core.showToast(`✅ Đã tạo giáo trình "${title}" với ${lessons.length} bài học!`);
+    };
+
+    document.addEventListener('click', (e) => {
+      if (activePopover && !activePopover.contains(e.target)) closeSlotPopover();
+    });
+
+    window.addEventListener('step-state-changed', renderMainTabs);
+    window.addEventListener('ep-db-updated', renderMainTabs);
+    renderMainTabs();
   }
 
   if (document.readyState === 'loading') {
