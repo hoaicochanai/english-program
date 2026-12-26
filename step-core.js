@@ -1,235 +1,166 @@
-/* ==========================================================================
-   STEP TRACKER V5.1 - CORE STATE, AUTO-MIGRATION, UNIQUE COLOR PICKER,
-   USER-DEFINED SLOTS, SEQUENTIAL STAGES & HOURS/DAYS ANALYTICS
-   ========================================================================== */
-
 (function () {
   'use strict';
 
-  const DISTINCT_PALETTE = [
-    '#002D62', '#1B5E20', '#8E1B1B', '#92400E', '#4A148C',
-    '#006064', '#AD1457', '#283593', '#2E7D32', '#BF360C',
-    '#0D47A1', '#37474F', '#6A1B9A', '#004D40', '#880E4F',
-    '#1565C0', '#558B2F', '#D84315', '#4527A0', '#00838F'
+  const C = window.EP_Core;
+  if (!C) return;
+
+  const SUGGESTED_COLORS = [
+    '#002D62', '#1D4ED8', '#047857', '#B45309', '#7C3AED',
+    '#BE123C', '#0F766E', '#4338CA', '#C2410C', '#15803D',
+    '#0369A1', '#A21CAF'
   ];
 
-  function createDefaultStepState() {
-    const defaultSlots = [];
-    for (let i = 1; i <= 11; i++) {
-      defaultSlots.push({
-        id: 'slot_' + i,
-        name: `Slot ${i}`
-      });
-    }
-
-    return {
-      netMinutesPerBlock: 25,
-      defaultRestDay: 0, // 0 = Sunday
-      restOverrides: {}, // { 'YYYY-MM-DD': true | false }
-      parentGroups: ['Effortless English', 'Coach Chad', 'Pronunciation'],
-      programs: [
-        { id: 'prog_1', parentGroup: 'Effortless English', name: 'Mini-Story', color: '#002D62' },
-        { id: 'prog_2', parentGroup: 'Effortless English', name: 'Point of View', color: '#1B5E20' },
-        { id: 'prog_3', parentGroup: 'Effortless English', name: 'Main Audio', color: '#006064' },
-        { id: 'prog_4', parentGroup: 'Coach Chad', name: 'Morning Shadowing', color: '#92400E' },
-        { id: 'prog_5', parentGroup: 'Pronunciation', name: 'Transatlantic Drill', color: '#4A148C' }
-      ],
-      slots: defaultSlots,
-      logs: {}, // { 'YYYY-MM-DD': { 'slot_1': { status: 'Good', programId: 'prog_1' } } }
-      stages: [
-        {
-          id: 'stg_1',
-          name: 'Giai đoạn 1 — Khởi Động & Nền Tảng Nghe Sâu',
-          targetHours: 50,
-          desc: 'Tập trung làm quen nhịp độ nghe hằng ngày và xây dựng thói quen kỷ luật.'
-        },
-        {
-          id: 'stg_2',
-          name: 'Giai đoạn 2 — Phản Xạ Mini-Story & Ngữ Âm',
-          targetHours: 150,
-          desc: 'Tăng tốc phản xạ hỏi – đáp nhanh và luyện phát âm chuẩn xác.'
-        }
-      ],
-      courses: [],
-      collapsedCourses: {},
-      examScores: []
-    };
+  function uid(prefix) {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   }
 
-  function getStepState() {
-    const db = EP_Core.getMasterDB();
+  function getMondayISO(isoStr) {
+    const dt = C.parseLocalISO(isoStr) || new Date();
+    const day = dt.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    dt.setDate(dt.getDate() + diff);
+    return C.toLocalISO(dt);
+  }
+
+  function ensureStepState() {
+    const db = C.getMasterDB();
     if (!db.step || typeof db.step !== 'object') {
-      db.step = createDefaultStepState();
-      EP_Core.saveMasterDB(db, true);
+      const pg1 = uid('pg');
+      const pc1 = uid('pc');
+      const pc2 = uid('pc');
+      db.step = {
+        startDate: '2026-09-07',
+        weeklyTargetHours: 15,
+        programParents: [{ id: pg1, name: 'Effortless English' }],
+        programs: [
+          { id: pc1, parentId: pg1, name: 'Flow English', color: '#002D62' },
+          { id: pc2, parentId: pg1, name: 'Pronunciation & Speaking', color: '#047857' }
+        ],
+        slots: [
+          { id: uid('slot'), where: 'Sáng (Tại nhà)', name: 'Slot 1', color: '#002D62', hours: 0.5, active: true },
+          { id: uid('slot'), where: 'Sáng (Tại nhà)', name: 'Slot 2', color: '#002D62', hours: 0.5, active: true },
+          { id: uid('slot'), where: 'Trưa (Văn phòng)', name: 'Slot 3', color: '#1D4ED8', hours: 0.5, active: true },
+          { id: uid('slot'), where: 'Tối (Tại nhà)', name: 'Slot 4', color: '#047857', hours: 0.5, active: true },
+          { id: uid('slot'), where: 'Tối (Tại nhà)', name: 'Slot 5', color: '#047857', hours: 0.5, active: true },
+          { id: uid('slot'), where: 'Tối (Tại nhà)', name: 'Slot 6', color: '#047857', hours: 0.5, active: true }
+        ],
+        weekPrograms: {},
+        logs: {},
+        restDays: {},
+        stages: [],
+        exams: []
+      };
+      C.saveMasterDB(db, true);
     }
 
     const s = db.step;
-    s.netMinutesPerBlock = Math.max(1, Number(s.netMinutesPerBlock || 25));
-    if (typeof s.defaultRestDay !== 'number') s.defaultRestDay = 0;
-    if (!s.restOverrides || typeof s.restOverrides !== 'object') s.restOverrides = {};
-    if (!Array.isArray(s.parentGroups) || !s.parentGroups.length) {
-      s.parentGroups = ['Effortless English', 'Coach Chad', 'Pronunciation'];
+    if (!s.startDate) s.startDate = '2026-09-07';
+    if (!s.weeklyTargetHours) s.weeklyTargetHours = 15;
+    if (!Array.isArray(s.programParents) || !s.programParents.length) {
+      s.programParents = [{ id: uid('pg'), name: 'General Programs' }];
     }
-    if (!Array.isArray(s.programs)) s.programs = [];
+    if (!Array.isArray(s.programs) || !s.programs.length) {
+      s.programs = [{ id: uid('pc'), parentId: s.programParents[0].id, name: 'Main Course', color: '#002D62' }];
+    }
     if (!Array.isArray(s.slots) || !s.slots.length) {
-      s.slots = createDefaultStepState().slots;
+      s.slots = [{ id: uid('slot'), where: 'Home', name: 'Slot 1', color: '#002D62', hours: 0.5, active: true }];
     }
+    if (!s.weekPrograms || typeof s.weekPrograms !== 'object') s.weekPrograms = {};
     if (!s.logs || typeof s.logs !== 'object') s.logs = {};
+    if (!s.restDays || typeof s.restDays !== 'object') s.restDays = {};
     if (!Array.isArray(s.stages)) s.stages = [];
-    if (!Array.isArray(s.courses)) s.courses = [];
-    if (!s.collapsedCourses || typeof s.collapsedCourses !== 'object') s.collapsedCourses = {};
-    if (!Array.isArray(s.examScores)) s.examScores = [];
+    if (!Array.isArray(s.exams)) s.exams = [];
+    return db;
+  }
 
-    // Ensure every program has valid parentGroup and unique color
-    s.programs.forEach((p, idx) => {
-      if (!p.id) p.id = 'prog_' + Date.now() + '_' + idx;
-      if (!p.parentGroup) p.parentGroup = s.parentGroups[0];
-      if (!s.parentGroups.includes(p.parentGroup)) s.parentGroups.push(p.parentGroup);
-      if (!p.color) p.color = getNextUniqueColor(s, p.id);
-    });
+  function getWeekIndex(startDateISO, targetDateISO) {
+    const startMon = getMondayISO(startDateISO);
+    const targetMon = getMondayISO(targetDateISO);
+    const diff = C.diffDaysISO(startMon, targetMon);
+    return Math.floor(diff / 7);
+  }
 
-    // Clean legacy slot properties (no time range, no forced default program)
-    s.slots = s.slots.map((sl, idx) => ({
-      id: sl.id || ('slot_' + (idx + 1)),
-      name: sl.name || `Slot ${idx + 1}`
-    }));
+  function getWeekMondayByIndex(startDateISO, weekIdx) {
+    const startMon = getMondayISO(startDateISO);
+    return C.addDaysISO(startMon, weekIdx * 7);
+  }
 
-    // Normalize courses & auto-lock completed lessons
-    s.courses.forEach((c) => {
-      if (!c.id) c.id = 'crs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      const prog = s.programs.find((p) => p.id === c.programId) || s.programs[0];
-      if (prog) {
-        c.programId = prog.id;
-        c.parentGroup = prog.parentGroup;
-      } else {
-        c.parentGroup = c.parentGroup || s.parentGroups[0];
+  function getEffectiveWeekProgram(step, weekMondayISO, slotId) {
+    const wp = step.weekPrograms || {};
+    if (wp[weekMondayISO] && wp[weekMondayISO][slotId]) {
+      return wp[weekMondayISO][slotId];
+    }
+    const sortedWeeks = Object.keys(wp).sort();
+    let inherited = '';
+    for (let i = 0; i < sortedWeeks.length; i++) {
+      const wKey = sortedWeeks[i];
+      if (wKey <= weekMondayISO && wp[wKey] && wp[wKey][slotId]) {
+        inherited = wp[wKey][slotId];
       }
-      if (!Array.isArray(c.lessons)) c.lessons = [];
-      c.lessons.forEach((ls) => {
-        ls.rounds = Math.max(0, Number(ls.rounds || 0));
-        ls.estRounds = Math.max(1, Number(ls.estRounds || 7));
-        if (ls.rounds >= ls.estRounds && ls.manualUnlocked !== true) {
-          ls.locked = true;
-        }
-      });
+    }
+    return inherited || (step.programs[0] ? step.programs[0].id : '');
+  }
+
+  function setWeekProgramForward(step, weekMondayISO, slotId, programId) {
+    if (!step.weekPrograms) step.weekPrograms = {};
+    if (!step.weekPrograms[weekMondayISO]) step.weekPrograms[weekMondayISO] = {};
+    step.weekPrograms[weekMondayISO][slotId] = programId;
+
+    // Inherit forward to future weeks that already have explicit overrides, without touching past weeks
+    Object.keys(step.weekPrograms).forEach(wKey => {
+      if (wKey > weekMondayISO && step.weekPrograms[wKey]) {
+        step.weekPrograms[wKey][slotId] = programId;
+      }
+    });
+  }
+
+  function computeGlobalStats(step) {
+    const slotMap = {};
+    (step.slots || []).forEach(sl => {
+      slotMap[sl.id] = Number(sl.hours || 0);
     });
 
-    return s;
-  }
+    let totalHours = 0;
+    let studyDaysCount = 0;
 
-  function saveStepState(s) {
-    const db = EP_Core.getMasterDB();
-    db.step = s;
-    EP_Core.saveMasterDB(db);
-    window.dispatchEvent(new CustomEvent('step-state-changed'));
-  }
-
-  function getNextUniqueColor(s, excludeProgId) {
-    const used = new Set(
-      (s.programs || [])
-        .filter((p) => p.id !== excludeProgId)
-        .map((p) => String(p.color || '').toUpperCase())
-    );
-    for (const hex of DISTINCT_PALETTE) {
-      if (!used.has(hex.toUpperCase())) return hex;
-    }
-    // Fallback deterministic non-colliding HSL -> Hex
-    for (let h = 0; h < 360; h += 17) {
-      const candidate = hslToHex(h, 68, 34);
-      if (!used.has(candidate.toUpperCase())) return candidate;
-    }
-    return '#002D62';
-  }
-
-  function hslToHex(h, s, l) {
-    s /= 100;
-    l /= 100;
-    const a = s * Math.min(l, 1 - l);
-    const f = (n) => {
-      const k = (n + h / 30) % 12;
-      const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-      return Math.round(255 * color).toString(16).padStart(2, '0');
-    };
-    return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
-  }
-
-  function isDateRestDay(s, isoStr) {
-    if (Object.prototype.hasOwnProperty.call(s.restOverrides, isoStr)) {
-      return Boolean(s.restOverrides[isoStr]);
-    }
-    const dt = EP_Core.parseLocalISO(isoStr);
-    if (!dt) return false;
-    return s.defaultRestDay >= 0 && dt.getDay() === s.defaultRestDay;
-  }
-
-  function getMondayOfWeek(isoStr) {
-    const dt = EP_Core.parseLocalISO(isoStr) || new Date();
-    const day = dt.getDay(); // 0=Sun, 1=Mon...
-    const diff = day === 0 ? -6 : 1 - day;
-    dt.setDate(dt.getDate() + diff);
-    return EP_Core.toLocalISO(dt);
-  }
-
-  function computeAnalytics(s) {
-    const netHoursPerGood = s.netMinutesPerBlock / 60;
-    let totalGoodSlots = 0;
-    const activeStudyDays = new Set();
-    const hoursByProgram = {};
-    const daysByProgram = {};
-    const hoursByParent = {};
-    const daysByParent = {};
-
-    const progMap = {};
-    s.programs.forEach((p) => { progMap[p.id] = p; });
-
-    Object.entries(s.logs || {}).forEach(([dateISO, dayLog]) => {
-      if (!dayLog || typeof dayLog !== 'object') return;
-      let dayHadGood = false;
-
-      Object.values(dayLog).forEach((entry) => {
-        if (!entry) return;
-        const status = typeof entry === 'string' ? entry : entry.status;
-        const progId = typeof entry === 'object' ? entry.programId : '';
-
-        if (status === 'Good') {
-          totalGoodSlots++;
-          dayHadGood = true;
-
-          if (progId && progMap[progId]) {
-            const p = progMap[progId];
-            hoursByProgram[p.id] = (hoursByProgram[p.id] || 0) + netHoursPerGood;
-            if (!daysByProgram[p.id]) daysByProgram[p.id] = new Set();
-            daysByProgram[p.id].add(dateISO);
-
-            hoursByParent[p.parentGroup] = (hoursByParent[p.parentGroup] || 0) + netHoursPerGood;
-            if (!daysByParent[p.parentGroup]) daysByParent[p.parentGroup] = new Set();
-            daysByParent[p.parentGroup].add(dateISO);
-          }
-        }
+    Object.keys(step.logs || {}).forEach(dateKey => {
+      const dayLog = step.logs[dateKey] || {};
+      let dayHours = 0;
+      Object.keys(dayLog).forEach(slotId => {
+        const st = dayLog[slotId];
+        if (st === 'good') dayHours += (slotMap[slotId] || 0);
+        else if (st === 'inprocess') dayHours += (slotMap[slotId] || 0) * 0.5;
       });
-
-      if (dayHadGood) activeStudyDays.add(dateISO);
+      if (dayHours > 0) {
+        totalHours += dayHours;
+        studyDaysCount += 1;
+      }
     });
 
     return {
-      totalHours: totalGoodSlots * netHoursPerGood,
-      totalStudyDays: activeStudyDays.size,
-      activeStudyDays,
-      hoursByProgram,
-      daysByProgram,
-      hoursByParent,
-      daysByParent
+      totalHours: Number(totalHours.toFixed(2)),
+      studyDaysCount
     };
   }
 
-  window.StepCore = {
-    DISTINCT_PALETTE,
-    createDefaultStepState,
-    getStepState,
-    saveStepState,
-    getNextUniqueColor,
-    isDateRestDay,
-    getMondayOfWeek,
-    computeAnalytics
+  function getNextUnusedColor(step) {
+    const used = new Set((step.programs || []).map(p => (p.color || '').toUpperCase()));
+    for (let i = 0; i < SUGGESTED_COLORS.length; i++) {
+      if (!used.has(SUGGESTED_COLORS[i].toUpperCase())) return SUGGESTED_COLORS[i];
+    }
+    return SUGGESTED_COLORS[(step.programs || []).length % SUGGESTED_COLORS.length];
+  }
+
+  window.EP_StepCore = {
+    SUGGESTED_COLORS,
+    uid,
+    getMondayISO,
+    ensureStepState,
+    getWeekIndex,
+    getWeekMondayByIndex,
+    getEffectiveWeekProgram,
+    setWeekProgramForward,
+    computeGlobalStats,
+    getNextUnusedColor
   };
 })();

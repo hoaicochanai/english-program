@@ -1,461 +1,378 @@
-/* ==========================================================================
-   95/5 VOCAB TRACKER V5.1 - PAGINATION (50/100/150), IN-PLACE TICKING
-   WITHOUT ROW JUMPING, KEYBOARD CURSOR SHORTCUTS & CONFIRM BATCH SAVE
-   ========================================================================== */
-
 (function () {
   'use strict';
 
-  let lastResult = {
-    totalTokens: 0,
-    knownTokens: 0,
-    ignoredTokens: 0,
-    coverage: 0,
-    unknownList: []
-  };
+  const C = window.EP_Core;
+  const VC = window.EP_VocabCore;
+  if (!C || !VC) return;
 
-  // In-place tick map: { [word]: 'known' | 'ignore' } (unmarked defaults to 'ignore' on save)
-  let pendingDecisions = {};
-  let pageSize = 50;
+  const PAGE_SIZE = 30;
+  let currentAnalysis = null;
   let currentPage = 1;
-  let filterSearch = '';
-  let cursorRowIndex = 0; // Index within current visible page slice
 
-  // Warehouse (Kho 1 / Kho 2) state
-  let activeBank = 'known';
-  let bankPage = 1;
-  let bankSearch = '';
-
-  function escapeHTML(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function updateKPIs() {
-    const db = EP_Core.getMasterDB();
-    const knownCount = (db.vocab && Array.isArray(db.vocab.knownWords)) ? db.vocab.knownWords.length : 0;
-    const ignoredCount = (db.vocab && Array.isArray(db.vocab.ignoredWords)) ? db.vocab.ignoredWords.length : 0;
-
-    document.getElementById('voc-kpi-coverage').textContent = `${lastResult.coverage.toFixed(1)}%`;
-    document.getElementById('voc-kpi-unique').textContent = `${lastResult.unknownList.length} từ`;
-    document.getElementById('voc-kpi-known').textContent = `${knownCount} từ`;
-    document.getElementById('voc-kpi-ignored').textContent = `${ignoredCount} từ`;
-
-    let tickedKnown = 0;
-    let tickedIgnore = 0;
-    lastResult.unknownList.forEach((item) => {
-      const st = pendingDecisions[item.word];
-      if (st === 'known') tickedKnown++;
-      else if (st === 'ignore') tickedIgnore++;
+  function switchTab(tabName) {
+    document.querySelectorAll('[data-voc-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-voc-tab') === tabName);
     });
-    const unmarkedCount = Math.max(0, lastResult.unknownList.length - tickedKnown - tickedIgnore);
-    document.getElementById('voc-batch-summary').textContent =
-      `Đã tick: ${tickedKnown} Đã nắm · ${tickedIgnore} Bỏ qua · ${unmarkedCount} chưa tick (mặc định vào Kho 2)`;
+    document.querySelectorAll('.tab-pane').forEach(pane => {
+      pane.classList.toggle('active', pane.id === `voc-pane-${tabName}`);
+    });
+    if (tabName === 'warehouse') {
+      renderWarehouses();
+    }
   }
 
-  function getFilteredCandidates() {
-    if (!filterSearch) return lastResult.unknownList;
-    const q = filterSearch.toLowerCase();
-    return lastResult.unknownList.filter((it) => it.word.includes(q));
-  }
+  function runAnalysis() {
+    const lang = C.getLang();
+    const raw = (document.getElementById('voc-input-textarea') || {}).value || '';
+    const useLemma = Boolean((document.getElementById('chk-voc-lemmatize') || {}).checked);
 
-  function renderAnalysisTable() {
-    updateKPIs();
-    const list = getFilteredCandidates();
-    const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
-    if (currentPage > totalPages) currentPage = totalPages;
-    if (currentPage < 1) currentPage = 1;
-
-    const startIdx = (currentPage - 1) * pageSize;
-    const slice = list.slice(startIdx, startIdx + pageSize);
-    if (cursorRowIndex >= slice.length) cursorRowIndex = Math.max(0, slice.length - 1);
-
-    // Pagination bar
-    const pagEl = document.getElementById('voc-pagination-controls');
-    pagEl.innerHTML = `
-      <span style="font-size:0.82rem;font-weight:600;color:var(--navy);">Trang ${currentPage} / ${totalPages} (${list.length} từ)</span>
-      <button type="button" class="crud-btn" id="voc-prev-page" ${currentPage <= 1 ? 'disabled' : ''}>◀ Trang trước</button>
-      <button type="button" class="crud-btn" id="voc-next-page" ${currentPage >= totalPages ? 'disabled' : ''}>Trang sau ▶</button>
-    `;
-    const btnPrev = document.getElementById('voc-prev-page');
-    const btnNext = document.getElementById('voc-next-page');
-    if (btnPrev) btnPrev.onclick = () => { currentPage--; cursorRowIndex = 0; renderAnalysisTable(); };
-    if (btnNext) btnNext.onclick = () => { currentPage++; cursorRowIndex = 0; renderAnalysisTable(); };
-
-    const wrap = document.getElementById('voc-analysis-table-wrap');
-    if (!slice.length) {
-      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Chưa có từ mới nào cần phân loại. Hãy dán văn bản hoặc nạp tệp ở Khối 1 rồi bấm <b>⚡ Phân tích 95/5</b>.</div>`;
+    const tokens = VC.tokenizeText(raw, useLemma);
+    if (!tokens.length) {
+      C.showToast(lang === 'en' ? 'Please enter or load English text first!' : 'Vui lòng dán văn bản hoặc nạp tệp tiếng Anh trước!');
       return;
     }
 
-    const rowsHTML = slice.map((item, idx) => {
-      const state = pendingDecisions[item.word] || '';
-      const isCursor = idx === cursorRowIndex;
-      const rowCls = [
-        isCursor ? 'row-cursor-active' : '',
-        state === 'known' ? 'row-marked-known' : '',
-        state === 'ignore' ? 'row-marked-ignore' : ''
-      ].filter(Boolean).join(' ');
+    currentAnalysis = VC.analyzeTokens(tokens);
+    currentPage = 1;
+    renderAnalysisResults();
+  }
 
-      let statusBadge = `<span class="badge badge-gray">Chưa tick (Mặc định Kho 2)</span>`;
-      if (state === 'known') statusBadge = `<span class="badge badge-good">✔️ Đã tick: Kho 1 (Đã nắm)</span>`;
-      else if (state === 'ignore') statusBadge = `<span class="badge badge-warn">✔️ Đã tick: Kho 2 (Bỏ qua)</span>`;
+  function renderAnalysisResults() {
+    const card = document.getElementById('voc-results-card');
+    if (!card || !currentAnalysis) return;
+    card.style.display = 'block';
 
+    const lang = C.getLang();
+    const res = currentAnalysis;
+
+    // 1. Banner & 3-part breakdown
+    const banner = document.getElementById('voc-readiness-banner');
+    const isReady = res.readyPct >= 95;
+    if (banner) {
+      banner.innerHTML = lang === 'en'
+        ? `📊 Comprehension Coverage: <span style="color:${isReady ? 'var(--good)' : 'var(--warn)'};">${res.readyPct.toFixed(1)}%</span> ${isReady ? '✅ Ideal 95/5 Zone!' : '⚠️ Below 95% Target'}`
+        : `📊 Độ Phủ Hiểu Văn Bản: <span style="color:${isReady ? 'var(--good)' : 'var(--warn)'};">${res.readyPct.toFixed(1)}%</span> ${isReady ? '✅ Đạt chuẩn 95/5!' : '⚠️ Dưới mức chuẩn 95%'}`;
+    }
+
+    document.getElementById('voc-stat-known').textContent = `${res.knownPct.toFixed(1)}% (${res.knownTokens})`;
+    document.getElementById('voc-stat-ignored').textContent = `${res.ignoredPct.toFixed(1)}% (${res.ignoredTokens})`;
+    document.getElementById('voc-stat-unknown').textContent = `${res.unknownPct.toFixed(1)}% (${res.unknownTokens})`;
+
+    // 2. Pagination (30 words/page)
+    const list = res.unknownList;
+    const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+
+    const pageInfo = document.getElementById('voc-page-info');
+    if (pageInfo) {
+      pageInfo.textContent = lang === 'en'
+        ? `Page ${currentPage} / ${totalPages} (${list.length} new words)`
+        : `Trang ${currentPage} / ${totalPages} (${list.length} từ mới)`;
+    }
+
+    const prevBtn = document.getElementById('btn-voc-page-prev');
+    const nextBtn = document.getElementById('btn-voc-page-next');
+    if (prevBtn) prevBtn.disabled = currentPage <= 1;
+    if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+
+    const tbody = document.getElementById('voc-unknown-tbody');
+    if (!tbody) return;
+
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--good);font-weight:700;padding:16px;">
+        ${lang === 'en' ? '🎉 100% of words are already in Kho 1 or Kho 2!' : '🎉 Tuyệt vời! 100% từ vựng trong tài liệu đều đã nằm trong Kho 1 hoặc Kho 2!'}
+      </td></tr>`;
+      return;
+    }
+
+    const startIdx = (currentPage - 1) * PAGE_SIZE;
+    const slice = list.slice(startIdx, startIdx + PAGE_SIZE);
+
+    tbody.innerHTML = slice.map((item, i) => {
+      const globalIdx = startIdx + i + 1;
+      const isK1 = item.decision === 'known';
+      const isK2 = item.decision === 'ignored';
+      const rowBg = isK1 ? 'background:#EAFBF0;' : (isK2 ? 'background:#F1F5F9;' : '');
       return `
-        <tr class="${rowCls}" data-row-idx="${idx}" data-word="${escapeHTML(item.word)}">
-          <td style="width:54px;color:var(--text-muted);">${startIdx + idx + 1}</td>
-          <td><b style="font-size:0.95rem;color:var(--navy);">${escapeHTML(item.word)}</b></td>
-          <td><span class="badge badge-navy">${item.count} lần</span></td>
-          <td>${statusBadge}</td>
+        <tr style="${rowBg}" data-word-row="${item.word}">
+          <td style="color:var(--text-muted);font-weight:600;">${globalIdx}</td>
+          <td style="font-weight:700;font-size:0.95rem;color:var(--navy);">${item.word}</td>
+          <td><span class="badge badge-navy">${item.count}x</span></td>
           <td>
-            <div class="crud-actions">
-              <button type="button" class="btn ${state === 'known' ? 'btn-good' : 'btn-outline'} btn-xs" data-mark="known" data-word="${escapeHTML(item.word)}">
-                ${state === 'known' ? '☑️ Đã nắm' : '✅ Đã nắm'}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-xs ${isK1 ? '' : 'btn-outline'}" data-mark-word="${item.word}" data-mark-type="known">
+                ${lang === 'en' ? '✅ Known (Kho 1)' : '✅ Đã biết (Kho 1)'}
               </button>
-              <button type="button" class="btn ${state === 'ignore' ? 'btn-danger' : 'btn-subtle'} btn-xs" data-mark="ignore" data-word="${escapeHTML(item.word)}">
-                ${state === 'ignore' ? '☑️ Bỏ qua' : '⊘ Bỏ qua'}
+              <button type="button" class="btn btn-xs ${isK2 ? 'btn-danger' : 'btn-subtle'}" data-mark-word="${item.word}" data-mark-type="ignored">
+                ${lang === 'en' ? '⏭️ Ignore (Kho 2)' : '⏭️ Bỏ qua (Kho 2)'}
               </button>
-              ${state ? `<button type="button" class="crud-btn" data-mark="clear" data-word="${escapeHTML(item.word)}" title="Bỏ tick">↩️</button>` : ''}
             </div>
           </td>
         </tr>`;
     }).join('');
 
-    wrap.innerHTML = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Từ vựng (Gốc chuẩn hóa)</th>
-            <th>Tần suất</th>
-            <th>Trạng thái đánh dấu tại chỗ</th>
-            <th>Thao tác chọn lọc</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHTML}</tbody>
-      </table>`;
-
-    wrap.querySelectorAll('tbody tr').forEach((trEl) => {
-      trEl.onclick = (e) => {
-        if (e.target.closest('button')) return;
-        cursorRowIndex = Number(trEl.getAttribute('data-row-idx') || 0);
-        renderAnalysisTable();
-      };
-    });
-
-    wrap.querySelectorAll('[data-mark]').forEach((btn) => {
+    // In-place marking without row jumping
+    tbody.querySelectorAll('[data-mark-word]').forEach(btn => {
       btn.onclick = () => {
-        const w = btn.getAttribute('data-word');
-        const act = btn.getAttribute('data-mark');
-        if (act === 'clear' || pendingDecisions[w] === act) {
-          delete pendingDecisions[w];
-        } else {
-          pendingDecisions[w] = act;
-        }
-        renderAnalysisTable();
+        const w = btn.getAttribute('data-mark-word');
+        const type = btn.getAttribute('data-mark-type');
+        const target = res.unknownList.find(x => x.word === w);
+        if (!target) return;
+        target.decision = (target.decision === type) ? null : type;
+        renderAnalysisResults();
       };
     });
-
-    if (EP_Core.getLang() === 'en') EP_Core.applyLanguageToDOM();
   }
 
-  function openCommitBatchConfirm() {
-    if (!lastResult.unknownList.length) {
-      EP_Core.showToast('⚠️ Chưa có danh sách từ mới nào để lưu kho.');
-      return;
-    }
-    let knownCount = 0;
-    let explicitIgnoreCount = 0;
-    let defaultIgnoreCount = 0;
+  function commitMarkedWordsWithConfirm() {
+    if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
+    const lang = C.getLang();
+    const list = currentAnalysis.unknownList;
 
-    lastResult.unknownList.forEach((it) => {
-      const st = pendingDecisions[it.word];
-      if (st === 'known') knownCount++;
-      else if (st === 'ignore') explicitIgnoreCount++;
-      else defaultIgnoreCount++;
-    });
+    const toKho1 = list.filter(x => x.decision === 'known').map(x => x.word);
+    const explicitKho2 = list.filter(x => x.decision === 'ignored').map(x => x.word);
+    const unmarkedToKho2 = list.filter(x => !x.decision).map(x => x.word);
+    const totalKho2 = explicitKho2.concat(unmarkedToKho2);
 
-    const totalToKho2 = explicitIgnoreCount + defaultIgnoreCount;
+    const msg = lang === 'en'
+      ? `Confirm saving analyzed words into storage?<br><br>
+         • <b>Kho 1 (Known):</b> ${toKho1.length} words<br>
+         • <b>Kho 2 (Ignored):</b> ${totalKho2.length} words (${explicitKho2.length} marked + ${unmarkedToKho2.length} unmarked defaulting to Kho 2)`
+      : `Bạn có chắc chắn muốn lưu kết quả phân loại vào bộ nhớ không?<br><br>
+         • <b>Kho 1 (Từ đã biết):</b> ${toKho1.length} từ<br>
+         • <b>Kho 2 (Từ bỏ qua):</b> ${totalKho2.length} từ (gồm ${explicitKho2.length} từ đã chọn Bỏ qua + ${unmarkedToKho2.length} từ chưa đánh dấu mặc định vào Kho 2)`;
 
-    EP_Core.confirmAction(
-      '💾 Xác Nhận Lưu Kho Từ Vựng',
-      `
-        <p>Hệ thống sẽ lưu toàn bộ <b>${lastResult.unknownList.length} từ</b> vừa phân tích theo quy tắc sau:</p>
-        <ul style="margin:8px 0;padding-left:20px;">
-          <li><b>Kho 1 (Đã nắm):</b> <span style="color:var(--good-text);font-weight:700;">${knownCount} từ</span> đã tick chọn.</li>
-          <li><b>Kho 2 (Bỏ qua):</b> <span style="color:var(--inprocess-text);font-weight:700;">${totalToKho2} từ</span> (gồm ${explicitIgnoreCount} từ tick Bỏ qua + ${defaultIgnoreCount} từ không tick mặc định đưa vào Kho 2).</li>
-        </ul>
-        <p style="margin-bottom:0;">Bạn xác nhận lưu vào cơ sở dữ liệu ngay bây giờ?</p>
-      `,
+    C.confirmAction(
+      lang === 'en' ? '💾 Confirm Save to Warehouses' : '💾 Xác Nhận Lưu Từ Vựng Vào Kho',
+      msg,
       () => {
-        const allWords = lastResult.unknownList.map((it) => it.word);
-        const res = VocabCore.commitBatchDecisions(allWords, pendingDecisions);
-        pendingDecisions = {};
-        const txt = document.getElementById('txt-vocab-source').value;
-        lastResult = VocabCore.tokenizeAndAnalyze(txt);
-        currentPage = 1;
-        cursorRowIndex = 0;
-        renderAnalysisTable();
-        renderBankTable();
-        EP_Core.showToast(`💾 Đã lưu xong: +${res.addedKnown} từ vào Kho 1, +${res.addedIgnored} từ vào Kho 2!`);
+        const db = VC.ensureVocabState();
+        const k1Set = new Set(db.vocab.knownWords.map(w => w.toLowerCase()));
+        const k2Set = new Set(db.vocab.ignoredWords.map(w => w.toLowerCase()));
+
+        toKho1.forEach(w => {
+          k2Set.delete(w);
+          k1Set.add(w);
+        });
+        totalKho2.forEach(w => {
+          if (!k1Set.has(w)) k2Set.add(w);
+        });
+
+        db.vocab.knownWords = Array.from(k1Set).sort();
+        db.vocab.ignoredWords = Array.from(k2Set).sort();
+        C.saveMasterDB(db);
+
+        runAnalysis();
+        renderWarehouses();
+        C.showToast(lang === 'en'
+          ? `Saved ${toKho1.length} to Kho 1 & ${totalKho2.length} to Kho 2!`
+          : `Đã lưu ${toKho1.length} từ vào Kho 1 và ${totalKho2.length} từ vào Kho 2!`);
       },
       false
     );
   }
 
-  function renderBankTable() {
-    const db = EP_Core.getMasterDB();
-    const rawList = activeBank === 'known'
-      ? (db.vocab.knownWords || [])
-      : (db.vocab.ignoredWords || []);
+  function renderWarehouses() {
+    const db = VC.ensureVocabState();
+    const lang = C.getLang();
 
-    const filtered = bankSearch
-      ? rawList.filter((w) => w.includes(bankSearch.toLowerCase()))
-      : rawList;
+    const k1All = [...db.vocab.knownWords].sort();
+    const k2All = [...db.vocab.ignoredWords].sort();
 
-    const bankSize = 50;
-    const totalPages = Math.max(1, Math.ceil(filtered.length / bankSize));
-    if (bankPage > totalPages) bankPage = totalPages;
-    if (bankPage < 1) bankPage = 1;
+    const title1 = document.getElementById('voc-kho1-title');
+    const title2 = document.getElementById('voc-kho2-title');
+    if (title1) title1.textContent = lang === 'en' ? `✅ Warehouse 1: Known Words (${k1All.length})` : `✅ Kho 1: Từ Vựng Đã Biết (${k1All.length})`;
+    if (title2) title2.textContent = lang === 'en' ? `⏭️ Warehouse 2: Ignored / Names (${k2All.length})` : `⏭️ Kho 2: Từ Bỏ Qua / Tên Riêng (${k2All.length})`;
 
-    const start = (bankPage - 1) * bankSize;
-    const slice = filtered.slice(start, start + bankSize);
+    const q1 = ((document.getElementById('voc-search-kho1') || {}).value || '').trim().toLowerCase();
+    const q2 = ((document.getElementById('voc-search-kho2') || {}).value || '').trim().toLowerCase();
 
-    document.getElementById('voc-bank-pagination').innerHTML = `
-      <span style="font-size:0.82rem;font-weight:600;">Trang ${bankPage} / ${totalPages} (${filtered.length} từ)</span>
-      <button type="button" class="crud-btn" id="bank-prev" ${bankPage <= 1 ? 'disabled' : ''}>◀ Trước</button>
-      <button type="button" class="crud-btn" id="bank-next" ${bankPage >= totalPages ? 'disabled' : ''}>Sau ▶</button>
-    `;
-    const bp = document.getElementById('bank-prev');
-    const bn = document.getElementById('bank-next');
-    if (bp) bp.onclick = () => { bankPage--; renderBankTable(); };
-    if (bn) bn.onclick = () => { bankPage++; renderBankTable(); };
+    const list1 = document.getElementById('voc-list-kho1');
+    const list2 = document.getElementById('voc-list-kho2');
 
-    const wrap = document.getElementById('voc-bank-table-wrap');
-    if (!slice.length) {
-      wrap.innerHTML = `<div style="padding:16px;text-align:center;color:var(--text-muted);">Kho từ vựng này hiện đang trống.</div>`;
-      return;
+    if (list1) {
+      const filtered1 = q1 ? k1All.filter(w => w.includes(q1)) : k1All;
+      list1.innerHTML = filtered1.slice(0, 400).map(w => `
+        <span class="badge badge-good" style="display:inline-flex;align-items:center;gap:5px;">
+          ${w}
+          <button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-k1="${w}">×</button>
+        </span>`).join('') || `<span style="color:var(--text-muted);font-size:0.85rem;">${lang === 'en' ? 'Empty' : 'Chưa có từ nào'}</span>`;
+
+      list1.querySelectorAll('[data-del-k1]').forEach(btn => {
+        btn.onclick = () => {
+          const word = btn.getAttribute('data-del-k1');
+          const cur = VC.ensureVocabState();
+          cur.vocab.knownWords = cur.vocab.knownWords.filter(x => x !== word);
+          C.saveMasterDB(cur);
+          renderWarehouses();
+        };
+      });
     }
 
-    const rows = slice.map((w, idx) => `
-      <tr>
-        <td style="width:60px;color:var(--text-muted);">${start + idx + 1}</td>
-        <td><b>${escapeHTML(w)}</b></td>
-        <td>
-          <div class="crud-actions">
-            ${activeBank === 'known'
-              ? `<button type="button" class="crud-btn" data-move-word="${escapeHTML(w)}" data-to="ignored">➔ Chuyển sang Kho 2 (Bỏ qua)</button>`
-              : `<button type="button" class="crud-btn" data-move-word="${escapeHTML(w)}" data-to="known">➔ Chuyển sang Kho 1 (Đã nắm)</button>`}
-            <button type="button" class="crud-btn del" data-move-word="${escapeHTML(w)}" data-to="remove" title="Xóa khỏi kho">🗑️</button>
-          </div>
-        </td>
-      </tr>`).join('');
+    if (list2) {
+      const filtered2 = q2 ? k2All.filter(w => w.includes(q2)) : k2All;
+      list2.innerHTML = filtered2.slice(0, 400).map(w => `
+        <span class="badge badge-navy" style="display:inline-flex;align-items:center;gap:5px;">
+          ${w}
+          <button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-k2="${w}">×</button>
+        </span>`).join('') || `<span style="color:var(--text-muted);font-size:0.85rem;">${lang === 'en' ? 'Empty' : 'Chưa có từ nào'}</span>`;
 
-    wrap.innerHTML = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Từ vựng</th>
-            <th>Chuyển kho / Xóa</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>`;
+      list2.querySelectorAll('[data-del-k2]').forEach(btn => {
+        btn.onclick = () => {
+          const word = btn.getAttribute('data-del-k2');
+          const cur = VC.ensureVocabState();
+          cur.vocab.ignoredWords = cur.vocab.ignoredWords.filter(x => x !== word);
+          C.saveMasterDB(cur);
+          renderWarehouses();
+        };
+      });
+    }
+  }
 
-    wrap.querySelectorAll('[data-move-word]').forEach((btn) => {
-      btn.onclick = () => {
-        const w = btn.getAttribute('data-move-word');
-        const to = btn.getAttribute('data-to');
-        VocabCore.moveWordBetweenBanks(w, to);
-        updateKPIs();
-        renderBankTable();
-      };
+  function bindEvents() {
+    document.querySelectorAll('[data-voc-tab]').forEach(btn => {
+      btn.onclick = () => switchTab(btn.getAttribute('data-voc-tab'));
     });
-  }
 
-  function handleKeyboardShortcuts(e) {
-    const tag = (e.target && e.target.tagName) || '';
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
-    if (!lastResult.unknownList.length) return;
+    const guideModal = document.getElementById('modal-vocab-guide');
+    const openG = document.getElementById('btn-vocab-guide');
+    if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
+    const closeX = document.getElementById('btn-close-voc-guide-x');
+    const closeOk = document.getElementById('btn-close-voc-guide-ok');
+    if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
+    if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
 
-    if (e.ctrlKey && e.key === 'Enter') {
-      e.preventDefault();
-      openCommitBatchConfirm();
-      return;
+    const btnAnalyze = document.getElementById('btn-voc-analyze');
+    if (btnAnalyze) btnAnalyze.onclick = runAnalysis;
+
+    const btnClear = document.getElementById('btn-voc-clear-text');
+    if (btnClear) {
+      btnClear.onclick = () => {
+        document.getElementById('voc-input-textarea').value = '';
+        document.getElementById('voc-results-card').style.display = 'none';
+        currentAnalysis = null;
+      };
     }
 
-    const list = getFilteredCandidates();
-    const startIdx = (currentPage - 1) * pageSize;
-    const slice = list.slice(startIdx, startIdx + pageSize);
-    if (!slice.length) return;
-
-    const currentItem = slice[cursorRowIndex];
-    if (!currentItem) return;
-
-    const k = e.key.toLowerCase();
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (cursorRowIndex < slice.length - 1) cursorRowIndex++;
-      renderAnalysisTable();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (cursorRowIndex > 0) cursorRowIndex--;
-      renderAnalysisTable();
-    } else if (k === 'k' || e.key === '1') {
-      e.preventDefault();
-      pendingDecisions[currentItem.word] = 'known';
-      if (cursorRowIndex < slice.length - 1) cursorRowIndex++;
-      renderAnalysisTable();
-    } else if (k === 'i' || e.key === '2') {
-      e.preventDefault();
-      pendingDecisions[currentItem.word] = 'ignore';
-      if (cursorRowIndex < slice.length - 1) cursorRowIndex++;
-      renderAnalysisTable();
-    } else if (k === 'u' || e.key === '0') {
-      e.preventDefault();
-      delete pendingDecisions[currentItem.word];
-      renderAnalysisTable();
-    }
-  }
-
-  function initVocabUI() {
-    document.getElementById('btn-analyze-vocab').onclick = () => {
-      const txt = document.getElementById('txt-vocab-source').value;
-      if (!txt.trim()) {
-        EP_Core.showToast('⚠️ Hãy nhập văn bản hoặc nạp tệp trước khi phân tích.');
-        return;
-      }
-      pendingDecisions = {};
-      currentPage = 1;
-      cursorRowIndex = 0;
-      lastResult = VocabCore.tokenizeAndAnalyze(txt);
-      renderAnalysisTable();
-      EP_Core.showToast(`✅ Phân tích xong: Độ phủ ${lastResult.coverage.toFixed(1)}% · ${lastResult.unknownList.length} từ cần lọc.`);
-    };
-
-    document.getElementById('btn-clear-vocab-text').onclick = () => {
-      document.getElementById('txt-vocab-source').value = '';
-      pendingDecisions = {};
-      lastResult = { totalTokens: 0, knownTokens: 0, ignoredTokens: 0, coverage: 0, unknownList: [] };
-      renderAnalysisTable();
-    };
-
-    document.getElementById('inp-vocab-doc-file').onchange = async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      try {
-        const extracted = await VocabCore.extractTextFromFile(file);
-        document.getElementById('txt-vocab-source').value = extracted;
-        document.getElementById('btn-analyze-vocab').click();
-      } catch (err) {
-        EP_Core.showToast(`⚠️ ${err.message}`);
-      }
-    };
-
-    document.getElementById('sel-vocab-page-size').onchange = (e) => {
-      pageSize = Number(e.target.value || 50);
-      currentPage = 1;
-      cursorRowIndex = 0;
-      renderAnalysisTable();
-    };
-
-    document.getElementById('inp-vocab-filter-search').oninput = (e) => {
-      filterSearch = e.target.value.trim();
-      currentPage = 1;
-      cursorRowIndex = 0;
-      renderAnalysisTable();
-    };
-
-    document.getElementById('btn-quick-mark-freq1').onclick = () => {
-      let count = 0;
-      lastResult.unknownList.forEach((it) => {
-        if (it.count === 1 && !pendingDecisions[it.word]) {
-          pendingDecisions[it.word] = 'known';
-          count++;
+    const fileBtn = document.getElementById('btn-voc-load-file');
+    const fileInp = document.getElementById('input-voc-file');
+    if (fileBtn && fileInp) {
+      fileBtn.onclick = () => fileInp.click();
+      fileInp.onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const lang = C.getLang();
+        try {
+          C.showToast(lang === 'en' ? `Reading ${file.name}...` : `Đang đọc nội dung tệp ${file.name}...`);
+          const text = await VC.extractTextFromFile(file);
+          document.getElementById('voc-input-textarea').value = text;
+          runAnalysis();
+        } catch (err) {
+          C.showToast(lang === 'en' ? 'Failed to parse document.' : 'Không thể đọc tệp tài liệu này.');
         }
-      });
-      renderAnalysisTable();
-      EP_Core.showToast(`⚡ Đã tick Đã nắm cho ${count} từ xuất hiện 1 lần.`);
-    };
-
-    document.getElementById('btn-quick-unmark-all').onclick = () => {
-      pendingDecisions = {};
-      renderAnalysisTable();
-    };
-
-    document.getElementById('btn-commit-vocab-batch').onclick = openCommitBatchConfirm;
-
-    document.getElementById('btn-copy-unknown-words').onclick = () => {
-      if (!lastResult.unknownList.length) return;
-      const words = lastResult.unknownList
-        .filter((it) => !pendingDecisions[it.word])
-        .map((it) => it.word)
-        .join('\n');
-      navigator.clipboard.writeText(words).then(() => {
-        EP_Core.showToast('📋 Đã sao chép danh sách từ mới vào bộ nhớ tạm!');
-      });
-    };
-
-    document.querySelectorAll('#voc-bank-tabs .pill-btn').forEach((btn) => {
-      btn.onclick = () => {
-        document.querySelectorAll('#voc-bank-tabs .pill-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeBank = btn.getAttribute('data-bank');
-        bankPage = 1;
-        renderBankTable();
+        fileInp.value = '';
       };
+    }
+
+    const prevBtn = document.getElementById('btn-voc-page-prev');
+    const nextBtn = document.getElementById('btn-voc-page-next');
+    if (prevBtn) prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderAnalysisResults(); } };
+    if (nextBtn) nextBtn.onclick = () => { currentPage++; renderAnalysisResults(); };
+
+    const copyBtn = document.getElementById('btn-voc-copy-unknown');
+    if (copyBtn) {
+      copyBtn.onclick = () => {
+        if (!currentAnalysis || !currentAnalysis.unknownList.length) return;
+        const words = currentAnalysis.unknownList.filter(x => !x.decision).map(x => x.word).join('
+');
+        navigator.clipboard.writeText(words).then(() => {
+          C.showToast(C.getLang() === 'en' ? 'Copied unknown words!' : 'Đã sao chép danh sách từ mới vào bộ nhớ tạm!');
+        });
+      };
+    }
+
+    const commitBtn = document.getElementById('btn-voc-commit-batch');
+    if (commitBtn) commitBtn.onclick = commitMarkedWordsWithConfirm;
+
+    const s1 = document.getElementById('voc-search-kho1');
+    const s2 = document.getElementById('voc-search-kho2');
+    if (s1) s1.oninput = renderWarehouses;
+    if (s2) s2.oninput = renderWarehouses;
+
+    const clrK1 = document.getElementById('btn-voc-clear-kho1');
+    if (clrK1) {
+      clrK1.onclick = () => {
+        const lang = C.getLang();
+        C.confirmAction(
+          lang === 'en' ? '⚠️ Clear Kho 1' : '⚠️ Xóa Toàn Bộ Kho 1',
+          lang === 'en' ? 'Delete all words in Kho 1 (Known Words)?' : 'Bạn có chắc muốn xóa sạch toàn bộ từ trong <b>Kho 1 (Từ đã biết)</b>?',
+          () => {
+            const db = VC.ensureVocabState();
+            db.vocab.knownWords = [];
+            C.saveMasterDB(db);
+            renderWarehouses();
+          },
+          true
+        );
+      };
+    }
+
+    const clrK2 = document.getElementById('btn-voc-clear-kho2');
+    if (clrK2) {
+      clrK2.onclick = () => {
+        const lang = C.getLang();
+        C.confirmAction(
+          lang === 'en' ? '⚠️ Clear Kho 2' : '⚠️ Xóa Toàn Bộ Kho 2',
+          lang === 'en' ? 'Delete all words in Kho 2 (Ignored Words)?' : 'Bạn có chắc muốn xóa sạch toàn bộ từ trong <b>Kho 2 (Từ bỏ qua)</b>?',
+          () => {
+            const db = VC.ensureVocabState();
+            db.vocab.ignoredWords = [];
+            C.saveMasterDB(db);
+            renderWarehouses();
+          },
+          true
+        );
+      };
+    }
+
+    const runImp = document.getElementById('btn-voc-run-import');
+    if (runImp) {
+      runImp.onclick = () => {
+        const lang = C.getLang();
+        const target = document.getElementById('voc-import-target').value;
+        const useLemma = document.getElementById('chk-voc-import-lemma').checked;
+        const raw = document.getElementById('voc-import-textarea').value;
+        const matches = raw.toLowerCase().match(/[a-z]+/g) || [];
+        if (!matches.length) {
+          C.showToast(lang === 'en' ? 'No valid English words found.' : 'Không tìm thấy từ tiếng Anh hợp lệ để nạp.');
+          return;
+        }
+        const db = VC.ensureVocabState();
+        const set = new Set((target === 'known' ? db.vocab.knownWords : db.vocab.ignoredWords).map(w => w.toLowerCase()));
+        matches.forEach(w => {
+          const norm = useLemma ? VC.lemmatizeSingle(w) : w;
+          if (norm) set.add(norm);
+        });
+        if (target === 'known') db.vocab.knownWords = Array.from(set).sort();
+        else db.vocab.ignoredWords = Array.from(set).sort();
+
+        C.saveMasterDB(db);
+        document.getElementById('voc-import-textarea').value = '';
+        renderWarehouses();
+        C.showToast(lang === 'en'
+          ? `Imported ${matches.length} words into ${target === 'known' ? 'Kho 1' : 'Kho 2'}!`
+          : `Đã nạp xong vào ${target === 'known' ? 'Kho 1 (Từ đã biết)' : 'Kho 2 (Từ bỏ qua)'}!`);
+      };
+    }
+
+    window.addEventListener('ep-db-updated', renderWarehouses);
+    window.addEventListener('ep-lang-changed', () => {
+      renderAnalysisResults();
+      renderWarehouses();
     });
-
-    document.getElementById('inp-bank-search').oninput = (e) => {
-      bankSearch = e.target.value.trim();
-      bankPage = 1;
-      renderBankTable();
-    };
-
-    // Header actions
-    document.getElementById('btn-voc-export').onclick = () => EP_Core.exportMasterJSON();
-    document.getElementById('inp-voc-import').onchange = (e) => {
-      if (e.target.files && e.target.files[0]) EP_Core.importMasterJSON(e.target.files[0]);
-    };
-    const guideModal = document.getElementById('vocab-guide-modal');
-    document.getElementById('btn-voc-guide').onclick = () => guideModal.classList.add('open');
-    document.getElementById('btn-close-voc-guide').onclick = () => guideModal.classList.remove('open');
-    document.getElementById('btn-ok-voc-guide').onclick = () => guideModal.classList.remove('open');
-
-    document.getElementById('btn-voc-reset').onclick = () => {
-      EP_Core.confirmAction(
-        '⚠️ Xác Nhận Làm Trắng Kho Từ Vựng',
-        'Toàn bộ từ trong Kho 1 (Đã nắm) và Kho 2 (Bỏ qua) sẽ được xóa sạch.',
-        () => {
-          const db = EP_Core.getMasterDB();
-          db.vocab = EP_Core.createBlankMasterDB().vocab;
-          EP_Core.saveMasterDB(db);
-          pendingDecisions = {};
-          renderAnalysisTable();
-          renderBankTable();
-          EP_Core.showToast('🗑️ Đã làm trắng dữ liệu 95/5 Vocab Tracker.');
-        },
-        true
-      );
-    };
-
-    document.addEventListener('keydown', handleKeyboardShortcuts);
-    window.addEventListener('ep-db-updated', () => {
-      updateKPIs();
-      renderBankTable();
-    });
-
-    renderAnalysisTable();
-    renderBankTable();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initVocabUI);
-  } else {
-    initVocabUI();
-  }
+  bindEvents();
+  renderWarehouses();
 })();

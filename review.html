@@ -3,171 +3,226 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Review Tracker V5.1 — Trợ Lý Ôn Tập Chủ Động</title>
-  <link rel="stylesheet" href="style.css?v=5.1" />
+  <title>Trợ Lý Ôn Tập Thông Minh (SM-2) – V6.0 Final</title>
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
-<body data-module-page="review">
+<body>
   <header class="app-header">
     <div class="header-inner">
       <div class="header-title-group">
-        <a href="index.html?v=5.1" class="btn btn-header btn-sm">⬅️ Trang chủ</a>
-        <h1 class="header-title">🧠 REVIEW TRACKER <span class="version-badge">V5.1</span></h1>
-        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Sẵn sàng</span>
+        <h1 class="header-title">
+          🧠 Trợ Lý Ôn Tập Thông Minh
+          <span class="version-badge">V6.0 Final</span>
+        </h1>
+        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
       </div>
       <div class="header-actions">
-        <button type="button" id="btn-rev-export" class="btn btn-header btn-sm">📥 Export Data (.json)</button>
-        <label class="btn btn-header btn-sm" style="cursor:pointer;">
-          📤 Import Data (.json)
-          <input type="file" id="inp-rev-import" accept=".json,application/json" style="display:none;" />
-        </label>
-        <button type="button" id="btn-rev-guide" class="btn btn-header btn-sm">📖 Hướng dẫn sử dụng</button>
-        <button type="button" id="btn-rev-reset" class="btn btn-danger btn-sm">🗑️ Làm trắng dữ liệu</button>
+        <button type="button" class="btn btn-header btn-sm" id="btn-review-guide">📖 Hướng dẫn sử dụng</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- KHỐI 1: PHÂN CẤP BỘ CHA -> BỘ CON & KẾ HOẠCH ÔN CHỦ ĐỘNG -->
-    <section class="card" id="review_card_decks">
-      <div class="card-header">
-        <div class="card-title-wrap">
-          <h2 class="card-title"><span class="block-tag">Khối 1</span> Bộ Cha – Bộ Con &amp; Kế Hoạch Ôn Chủ Động</h2>
+    <!-- ====================================================================
+         1. HORIZONTAL WORKSPACE TABS (CLEAN V6 NAVIGATION)
+         ==================================================================== -->
+    <nav class="tab-bar" role="tablist">
+      <button type="button" class="tab-btn active" data-rev-tab="today" data-i18n="📅 Today's Review">📅 Ôn Tập Hôm Nay</button>
+      <button type="button" class="tab-btn" data-rev-tab="add" data-i18n="➕ Add & Curricula">➕ Thêm Bài &amp; Bộ Giáo Trình</button>
+      <button type="button" class="tab-btn" data-rev-tab="library" data-i18n="📚 All Lessons & Settings">📚 Kho Bài Học &amp; Cấu Hình</button>
+    </nav>
+
+    <!-- ====================================================================
+         TAB 1: TODAY'S REVIEW QUEUE & MULTI-CURRICULUM PARALLEL FILTER
+         ==================================================================== -->
+    <section id="rev-pane-today" class="tab-pane active">
+      <!-- KPI Pulse Row -->
+      <div class="pulse-bar">
+        <div class="pulse-item">
+          <div class="pulse-label" data-i18n="🔔 Due Today (Filtered)">🔔 Cần Ôn Hôm Nay (Đang Chọn)</div>
+          <div class="pulse-value" id="rev-kpi-due">0 bài</div>
         </div>
-        <div class="crud-actions">
-          <button type="button" id="btn-add-parent-group" class="btn btn-outline btn-sm">➕ Thêm Bộ Cha</button>
-          <button type="button" id="btn-open-deck-modal" class="btn btn-sm">➕ Thêm Bộ Con</button>
+        <div class="pulse-item">
+          <div class="pulse-label" data-i18n="🎯 Daily Quota & Cycles">🎯 Định Mức / Ngày &amp; Số Vòng</div>
+          <div class="pulse-value" id="rev-kpi-quota">5 bài/ngày • 5 vòng</div>
+        </div>
+        <div class="pulse-item">
+          <div class="pulse-label" data-i18n="🏆 Completed Lessons">🏆 Đã Hoàn Thành Đủ Vòng</div>
+          <div class="pulse-value" id="rev-kpi-mastered">0 / 0 bài</div>
         </div>
       </div>
 
-      <!-- USER-DRIVEN ACTIVE PLAN PARAMETERS -->
-      <div class="form-row" style="background:var(--bg-subtle);padding:10px 12px;border-radius:8px;border:1px solid var(--border-light);">
-        <div class="form-group">
-          <label class="form-label">Số Bộ Con ôn mỗi phiên</label>
-          <input type="number" id="inp-plan-max-decks" class="input" min="1" max="50" value="3" style="width:120px;" />
+      <!-- Parallel Curriculum Selector Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <span class="block-tag">Song song</span>
+            <h2 class="card-title" data-i18n="🎛️ Select Active Curricula to Review Today">🎛️ Chọn Các Giáo Trình Đang Ôn Tập Song Song</h2>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-xs btn-subtle" id="btn-rev-select-all" data-i18n="Select All">Chọn tất cả</button>
+            <button type="button" class="btn btn-xs btn-subtle" id="btn-rev-clear-all" data-i18n="Unselect All">Bỏ chọn hết</button>
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Số bài / Bộ Con / ngày</label>
-          <input type="number" id="inp-plan-lessons-per-deck" class="input" min="1" max="50" value="2" style="width:130px;" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Mục tiêu số vòng / bài</label>
-          <input type="number" id="inp-plan-target-rounds" class="input" min="1" max="50" value="5" style="width:130px;" />
-        </div>
-        <div class="form-group">
-          <button type="button" id="btn-save-review-plan" class="btn btn-sm">💾 Lưu chỉ tiêu ôn</button>
-        </div>
-        <div class="form-group">
-          <button type="button" id="btn-select-all-decks" class="btn btn-subtle btn-sm">☑️ Chọn tất cả Bộ Con</button>
-        </div>
+        <div id="rev-active-decks-bar" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
       </div>
 
-      <!-- HIERARCHICAL PARENT -> CHILD DECKS CHECKLIST -->
-      <div id="review-decks-hierarchy" style="margin-top:10px;"></div>
-    </section>
-
-    <!-- KHỐI 2: THÊM BÀI ÔN TẬP MỚI (NHỚ BỘ VỪA CHỌN + KIỂM TRA NGÀY CHUẨN 100%) -->
-    <section class="card" id="review_card_add">
-      <div class="card-header">
-        <h2 class="card-title"><span class="block-tag">Khối 2</span> Thêm Bài Ôn Tập Mới</h2>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Chọn Bộ Con (tự nhớ lựa chọn gần nhất)</label>
-          <select id="sel-new-item-deck" class="select" style="min-width:220px;"></select>
+      <!-- Due Review List Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <span class="block-tag">SM-2</span>
+            <h2 class="card-title" id="rev-today-heading" data-i18n="📋 Review Queue">📋 Danh Sách Bài Đến Hạn Ôn Tập</h2>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:5px;font-size:0.84rem;font-weight:600;color:var(--navy);cursor:pointer;">
+              <input type="checkbox" id="chk-rev-enforce-quota" checked />
+              <span data-i18n="Limit by daily quota">Giới hạn theo định mức/ngày</span>
+            </label>
+          </div>
         </div>
-        <div class="form-group" style="flex:1;min-width:220px;">
-          <label class="form-label">Tên bài học / Nội dung cần ôn</label>
-          <input type="text" id="inp-new-item-title" class="input" placeholder="Ví dụ: Lesson 01 - A Kiss (Mini-Story)" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Ngày bắt đầu (DD/MM/YYYY)</label>
-          <input type="text" id="inp-new-item-date" class="input input-date-vn" maxlength="10" placeholder="DD/MM/YYYY" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Số vòng mục tiêu</label>
-          <input type="number" id="inp-new-item-target" class="input" min="1" max="50" value="5" style="width:105px;" />
-        </div>
-        <div class="form-group">
-          <button type="button" id="btn-add-review-item" class="btn">➕ Thêm bài ôn</button>
-        </div>
+        <div id="rev-due-list-container"></div>
       </div>
     </section>
 
-    <!-- KHỐI 3: DANH SÁCH BÀI ÔN TẬP & LỊCH GIÃN CÁCH SM-2 -->
-    <section class="card" id="review_card_list">
-      <div class="card-header">
-        <div class="card-title-wrap">
-          <h2 class="card-title"><span class="block-tag">Khối 3</span> Danh Sách Bài Ôn Tập</h2>
-          <div id="review-kpi-badges" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+    <!-- ====================================================================
+         TAB 2: ADD NEW LESSON (WITH AUTO-MEMORY) & PARENT-CHILD CURRICULA
+         ==================================================================== -->
+    <section id="rev-pane-add" class="tab-pane">
+      <div class="grid-2">
+        <!-- Left: Add New Lesson -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <span class="block-tag">Thêm bài</span>
+              <h2 class="card-title" data-i18n="➕ Add New Review Lesson">➕ Thêm Bài Ôn Tập Mới</h2>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rev-add-deck" data-i18n="Child Curriculum (Auto-remembered)">Thuộc Giáo Trình Con (Tự nhớ lựa chọn gần nhất)</label>
+            <select id="rev-add-deck" class="form-select"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rev-add-title" data-i18n="Lesson Name / Topic">Tên bài học / Chủ đề</label>
+            <input type="text" id="rev-add-title" class="form-input" placeholder="VD: Lesson 01 - A Kiss (Mini-Story)" />
+          </div>
+          <div class="form-row">
+            <div class="form-group" style="flex:1;min-width:150px;">
+              <label class="form-label" for="rev-add-date" data-i18n="First Review Date (DD/MM/YYYY)">Ngày bắt đầu ôn (DD/MM/YYYY)</label>
+              <input type="text" id="rev-add-date" class="form-input input-date-vn" placeholder="DD/MM/YYYY" maxlength="10" />
+            </div>
+            <div class="form-group" style="flex:1;min-width:150px;">
+              <label class="form-label" for="rev-add-note" data-i18n="Quick Note (Optional)">Ghi chú ngắn (Tùy chọn)</label>
+              <input type="text" id="rev-add-note" class="form-input" placeholder="VD: Nghe 6 lượt + trả lời nhanh" />
+            </div>
+          </div>
+          <button type="button" class="btn" id="btn-rev-add-item" style="width:100%;" data-i18n="➕ Add Lesson to Queue">➕ Thêm Bài Vào Danh Sách Ôn</button>
         </div>
-        <div class="filter-pills" id="review-status-filters">
-          <button type="button" class="pill-btn active" data-filter="planned">🎯 Kế hoạch hôm nay</button>
-          <button type="button" class="pill-btn" data-filter="due">⏰ Tất cả đến hạn</button>
-          <button type="button" class="pill-btn" data-filter="all">📋 Toàn bộ bộ đã tick</button>
-          <button type="button" class="pill-btn" data-filter="completed">🏆 Đã hoàn thành</button>
+
+        <!-- Right: Parent-Child Curriculum Manager -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <span class="block-tag">Bộ Lớn – Con</span>
+              <h2 class="card-title" data-i18n="📚 Parent-Child Curriculum Hierarchy">📚 Quản Lý Bộ Lớn &amp; Giáo Trình Con</h2>
+            </div>
+          </div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <input type="text" id="rev-new-parent-name" class="form-input" style="flex:1;min-width:180px;" placeholder="Tên Bộ Lớn mới (VD: Effortless English)" />
+            <button type="button" class="btn btn-outline btn-sm" id="btn-rev-add-parent" data-i18n="➕ Add Parent Group">➕ Thêm Bộ Lớn</button>
+          </div>
+          <div class="form-row" style="margin-bottom:14px;">
+            <select id="rev-child-parent-select" class="form-select" style="flex:1;min-width:150px;"></select>
+            <input type="text" id="rev-new-child-name" class="form-input" style="flex:1;min-width:170px;" placeholder="Tên Giáo trình con (VD: Flow English)" />
+            <button type="button" class="btn btn-sm" id="btn-rev-add-child" data-i18n="➕ Add Child Deck">➕ Thêm Giáo Trình</button>
+          </div>
+          <div id="rev-hierarchy-tree"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 3: ALL LESSONS LIBRARY & QUOTA/CYCLE SETTINGS
+         ==================================================================== -->
+    <section id="rev-pane-library" class="tab-pane">
+      <!-- Quota & Cycle Settings -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <span class="block-tag">Cấu hình</span>
+            <h2 class="card-title" data-i18n="⚙️ Daily Quota & Target Review Cycles">⚙️ Tùy Chỉnh Định Mức Ôn/Ngày &amp; Số Vòng Hoàn Thành</h2>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="min-width:180px;">
+            <label class="form-label" for="rev-cfg-quota" data-i18n="Max Lessons Reviewed Per Day">Số bài ôn tối đa mỗi ngày</label>
+            <input type="number" id="rev-cfg-quota" class="form-input" min="1" max="100" value="5" />
+          </div>
+          <div class="form-group" style="min-width:180px;">
+            <label class="form-label" for="rev-cfg-cycles" data-i18n="Target Review Cycles to Complete">Số vòng ôn đạt chuẩn hoàn thành</label>
+            <input type="number" id="rev-cfg-cycles" class="form-input" min="1" max="30" value="5" />
+          </div>
+          <div class="form-group" style="min-width:180px;">
+            <label class="form-label" for="rev-cfg-base-days" data-i18n="Initial Interval (Days)">Số ngày lặp lại vòng 1</label>
+            <input type="number" id="rev-cfg-base-days" class="form-input" min="1" max="30" value="1" />
+          </div>
+          <div class="form-group">
+            <button type="button" class="btn" id="btn-rev-save-cfg" data-i18n="💾 Save Settings">💾 Lưu Cấu Hình</button>
+          </div>
         </div>
       </div>
 
-      <div class="form-row" style="margin-bottom:10px;">
-        <input type="text" id="inp-review-search" class="input" placeholder="🔍 Tìm tên bài hoặc bộ giáo trình..." style="min-width:260px;flex:1;" />
+      <!-- Full Lesson Table -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <span class="block-tag">Kho bài</span>
+            <h2 class="card-title" data-i18n="🗂️ All Lessons Inventory">🗂️ Toàn Bộ Danh Sách Bài Học</h2>
+          </div>
+          <div class="form-row">
+            <select id="rev-lib-filter-deck" class="form-select" style="width:auto;min-width:180px;"></select>
+            <input type="text" id="rev-lib-search" class="form-input" style="width:auto;min-width:180px;" placeholder="Tìm tên bài..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="Curriculum">Giáo trình</th>
+                <th data-i18n="Lesson Title">Tên bài học</th>
+                <th data-i18n="Progress">Tiến độ vòng</th>
+                <th data-i18n="Next Due">Ngày ôn tới</th>
+                <th data-i18n="Status">Trạng thái</th>
+                <th data-i18n="Actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="rev-lib-tbody"></tbody>
+          </table>
+        </div>
       </div>
-
-      <div class="table-wrap" id="review-items-table-wrap"></div>
     </section>
   </main>
 
-  <!-- MODAL THÊM / SỬA BỘ CON -->
-  <div id="review-deck-modal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:480px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="review-deck-modal-title">➕ Thêm Bộ Con Mới</h3>
-        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-deck-modal">✖</button>
-      </div>
-      <input type="hidden" id="hid-deck-id" />
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Thuộc Bộ Cha (Nhóm tổng)</label>
-        <select id="sel-deck-parent" class="select"></select>
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Tên Bộ Con (Giáo trình cụ thể)</label>
-        <input type="text" id="inp-deck-name" class="input" placeholder="Ví dụ: Flow English - Level 1" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Số vòng lặp mục tiêu mặc định</label>
-        <input type="number" id="inp-deck-rounds" class="input" min="1" max="50" value="5" />
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-subtle" id="btn-cancel-deck-modal">Hủy</button>
-        <button type="button" class="btn" id="btn-save-deck-modal">💾 Lưu Bộ Con</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL HƯỚNG DẪN SỬ DỤNG -->
-  <div id="review-guide-modal" class="modal-backdrop">
+  <!-- ======================================================================
+       USER GUIDE MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="modal-review-guide">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Review Tracker V5.1</h3>
-        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-rev-guide">✖</button>
+        <h3 class="modal-title" data-i18n="📖 Smart Review Tracker (SM-2) Guide">📖 Hướng Dẫn Trợ Lý Ôn Tập Thông Minh (SM-2)</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-rev-guide-x">✖</button>
       </div>
-      <div style="font-size:0.88rem;line-height:1.6;">
-        <p><b>1. Cấu trúc Bộ Cha ➔ Bộ Con hoàn toàn chủ động:</b></p>
-        <ul>
-          <li>Tạo các <b>Bộ Cha</b> (nhóm tổng) và các <b>Bộ Con</b> (giáo trình cụ thể) bên trong.</li>
-          <li>Tick chọn nhiều Bộ Con cùng lúc và thiết lập số Bộ Con ôn/phiên, số bài/bộ/ngày, số vòng lặp mục tiêu.</li>
-        </ul>
-        <p><b>2. Ghi nhớ bộ chọn &amp; Kiểm tra ngày thực tế:</b></p>
-        <ul>
-          <li>Khi thêm bài mới, hệ thống tự động chọn sẵn Bộ Con bạn vừa dùng gần nhất.</li>
-          <li>Ngày nhập theo chuẩn <code>DD/MM/YYYY</code> được kiểm tra chặt chẽ theo lịch thực tế (chặn ngày 621, tháng 74, 31/02...).</li>
-        </ul>
+      <div style="font-size:0.92rem;line-height:1.6;">
+        <p><b>1. Cấu trúc Bộ Lớn – Giáo trình con:</b> Vào tab <b>➕ Thêm Bài &amp; Bộ Giáo Trình</b> để phân nhóm giáo trình (VD: Bộ Lớn <i>Effortless English</i> → Con <i>Flow English</i>, <i>Power English</i>).</p>
+        <p><b>2. Ôn tập song song nhiều giáo trình:</b> Tại tab <b>📅 Ôn Tập Hôm Nay</b>, tick chọn các giáo trình bạn muốn ôn cùng lúc. Hệ thống tự lọc và giới hạn theo định mức bài/ngày.</p>
+        <p><b>3. Chấm mức độ nhớ SM-2:</b> Sau khi ôn xong 1 bài, bấm <b>Khó (Lặp lại sớm)</b>, <b>Vừa (Đúng lịch)</b> hoặc <b>Dễ (Giãn cách xa hơn)</b>. Khi đủ số vòng mục tiêu, bài sẽ tự đánh dấu hoàn thành.</p>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn" id="btn-ok-rev-guide">Đã hiểu</button>
+        <button type="button" class="btn" id="btn-close-rev-guide-ok">Đã hiểu</button>
       </div>
     </div>
   </div>
 
-  <script src="drive-sync.js?v=5.1" data-module="review"></script>
+  <script src="drive-sync.js?v=6" data-module="review"></script>
 </body>
 </html>

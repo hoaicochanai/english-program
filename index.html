@@ -3,166 +3,412 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Program V5.1 — Trung Tâm Điều Khiển Học Tiếng Anh</title>
-  <link rel="stylesheet" href="style.css?v=5.1" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <title>English Program V6.0 – Hệ Thống Học Tiếng Anh Toàn Diện</title>
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
-<body data-module-page="index">
+<body>
   <header class="app-header">
     <div class="header-inner">
       <div class="header-title-group">
-        <h1 class="header-title">🎓 ENGLISH PROGRAM <span class="version-badge">V5.1</span></h1>
+        <h1 class="header-title">
+          🎓 English Program
+          <span class="version-badge">V6.0 Final</span>
+        </h1>
         <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
       </div>
       <div class="header-actions">
-        <button type="button" id="btn-drive-connect" class="btn btn-header btn-sm">☁️ Kết nối Google Drive</button>
-        <button type="button" id="btn-drive-push" class="btn btn-header btn-sm">⬆️ Đẩy lên Drive</button>
-        <button type="button" id="btn-drive-pull" class="btn btn-header btn-sm">⬇️ Tải từ Drive</button>
-        <button type="button" id="btn-export-json" class="btn btn-header btn-sm">📥 Export Data (.json)</button>
-        <label class="btn btn-header btn-sm" style="cursor:pointer;">
-          📤 Import Data (.json)
-          <input type="file" id="inp-import-json" accept=".json,application/json" style="display:none;" />
-        </label>
-        <button type="button" id="btn-open-guide" class="btn btn-header btn-sm">📖 Hướng dẫn sử dụng</button>
+        <button type="button" class="btn btn-header btn-sm" id="btn-drive-sync">☁️ Đồng bộ Google Drive</button>
+        <button type="button" class="btn btn-header btn-sm" id="btn-open-guide">📖 Hướng dẫn sử dụng</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- OVERVIEW PULSE KPI BAR -->
-    <section class="card" id="index_card_overview">
-      <div class="card-header">
-        <h2 class="card-title"><span class="block-tag">Tổng quan</span> Tổng quan hành trình &amp; Chỉ số hợp nhất</h2>
+    <!-- ====================================================================
+         LIVE SYSTEM PULSE WIDGET
+         ==================================================================== -->
+    <section class="pulse-bar" aria-label="System Pulse">
+      <div class="pulse-item">
+        <div class="pulse-label" data-i18n="📅 Today's Study Progress">📅 Tiến Độ Học Hôm Nay</div>
+        <div class="pulse-value" id="pulse-step-today">Đang tải...</div>
       </div>
-      <div class="grid-4">
-        <div class="pulse-item">
-          <div class="pulse-label">Tổng giờ thực học (Step Tracker)</div>
-          <div class="pulse-value" id="hub-kpi-hours">0.0 giờ</div>
-        </div>
-        <div class="pulse-item">
-          <div class="pulse-label">Bài cần ôn hôm nay (Review)</div>
-          <div class="pulse-value" id="hub-kpi-due">0 bài</div>
-        </div>
-        <div class="pulse-item">
-          <div class="pulse-label">Kho từ vựng đã nắm (95/5)</div>
-          <div class="pulse-value" id="hub-kpi-known">0 từ</div>
-        </div>
-        <div class="pulse-item">
-          <div class="pulse-label">Kho từ vựng bỏ qua (95/5)</div>
-          <div class="pulse-value" id="hub-kpi-ignored">0 từ</div>
-        </div>
+      <div class="pulse-item">
+        <div class="pulse-label" data-i18n="🔔 Spaced Repetition Due">🔔 Bài Cần Ôn Tập Hôm Nay</div>
+        <div class="pulse-value" id="pulse-review-due">Đang tải...</div>
+      </div>
+      <div class="pulse-item">
+        <div class="pulse-label" data-i18n="📚 95/5 Vocabulary Bank">📚 Kho Từ Vựng Chuẩn 95/5</div>
+        <div class="pulse-value" id="pulse-vocab-stats">Đang tải...</div>
       </div>
     </section>
 
-    <!-- 3 CORE MODULE CARDS -->
-    <section class="grid-3">
-      <div class="card" id="index_card_step" style="border-top:4px solid var(--navy);">
-        <div class="card-header">
-          <h2 class="card-title">⏱ 1. Step Tracker</h2>
+    <!-- ====================================================================
+         3 CORE MODULE LAUNCHER CARDS (FIXED V6 LINKS)
+         ==================================================================== -->
+    <section class="grid-3" style="margin-bottom: 20px;">
+      <!-- MODULE 1: STEP TRACKER -->
+      <article class="hub-card">
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <span class="block-tag">Module 1</span>
+            <span class="badge badge-navy" id="badge-step-summary">0h tích lũy</span>
+          </div>
+          <h2 class="card-title" style="font-size:1.15rem;margin-bottom:8px;" data-i18n="⏱️ Step Tracker (Weekly Sheet & 200h)">⏱️ Step Tracker (Lịch Tuần &amp; Mốc 200h)</h2>
+          <p style="margin:0 0 14px;color:var(--text-muted);font-size:0.9rem;" data-i18n="Track study hours by customizable slots (Where + Slot), weekly program headers, sequential curriculum stages, and 200-hour exam milestones.">
+            Chấm công học tập theo bảng lưới tuần kiểu Google Sheets (Where + Slot), chọn giáo trình trực tiếp từng tuần, theo dõi giai đoạn nối tiếp và mốc thi 200 giờ.
+          </p>
         </div>
-        <p style="margin:0 0 12px;font-size:0.88rem;color:var(--text-body);">
-          Theo dõi giờ thực học chủ động theo từng Slot, tự thiết kế lộ trình các giai đoạn nối tiếp và quản lý tiến độ từng bài giáo trình.
-        </p>
-        <a href="step.html?v=5.1" class="btn" style="width:100%;">Mở Step Tracker V5.1 ➔</a>
+        <a href="step.html?v=6" class="btn" style="width:100%;" data-i18n="🚀 Open Step Tracker">🚀 Mở Step Tracker</a>
+      </article>
+
+      <!-- MODULE 2: REVIEW TRACKER -->
+      <article class="hub-card">
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <span class="block-tag">Module 2</span>
+            <span class="badge badge-warn" id="badge-review-summary">0 bài đến hạn</span>
+          </div>
+          <h2 class="card-title" style="font-size:1.15rem;margin-bottom:8px;" data-i18n="🧠 Smart Review Tracker (SM-2)">🧠 Trợ Lý Ôn Tập Thông Minh (SM-2)</h2>
+          <p style="margin:0 0 14px;color:var(--text-muted);font-size:0.9rem;" data-i18n="Hierarchical Parent-Child curricula, multi-curriculum parallel study, customizable daily quota & review cycles with SM-2 spaced repetition.">
+            Quản lý Bộ Lớn – Giáo trình con, chọn học song song nhiều giáo trình, tùy chỉnh định mức bài/ngày &amp; số vòng ôn với thuật toán lặp lại ngắt quãng SM-2.
+          </p>
+        </div>
+        <a href="review.html?v=6" class="btn" style="width:100%;" data-i18n="🚀 Open Review Tracker">🚀 Mở Trợ Lý Ôn Tập</a>
+      </article>
+
+      <!-- MODULE 3: 95/5 VOCAB TRACKER -->
+      <article class="hub-card">
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <span class="block-tag">Module 3</span>
+            <span class="badge badge-good" id="badge-vocab-summary">0 từ đã biết</span>
+          </div>
+          <h2 class="card-title" style="font-size:1.15rem;margin-bottom:8px;" data-i18n="📖 95/5 Vocabulary Analyzer">📖 Phân Tích Từ Vựng Chuẩn 95/5</h2>
+          <p style="margin:0 0 14px;color:var(--text-muted);font-size:0.9rem;" data-i18n="Measure 95% comprehension coverage on .txt/.pdf/.docx files with 30-words/page pagination, in-place marking, and confirmation before saving.">
+            Đo độ phủ hiểu 95% trên văn bản hoặc tệp .txt/.pdf/.docx với phân trang 30 từ/trang, đánh dấu tại chỗ không nhảy dòng và xác nhận an toàn trước khi lưu kho.
+          </p>
+        </div>
+        <a href="vocab.html?v=6" class="btn" style="width:100%;" data-i18n="🚀 Open 95/5 Vocab Tracker">🚀 Mở Phân Tích Từ Vựng 95/5</a>
+      </article>
+    </section>
+
+    <!-- ====================================================================
+         CENTRALIZED DATA & CLOUD BACKUP MANAGEMENT CARD
+         ==================================================================== -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title-wrap">
+          <span class="block-tag">Master DB</span>
+          <h2 class="card-title" data-i18n="💾 Unified Data & Cloud Backup Center">💾 Trung Tâm Quản Lý Dữ Liệu &amp; Sao Lưu Đám Mây</h2>
+        </div>
+        <span class="badge badge-navy" id="master-last-updated">Cập nhật: Chưa có dữ liệu</span>
       </div>
 
-      <div class="card" id="index_card_review" style="border-top:4px solid var(--navy);">
-        <div class="card-header">
-          <h2 class="card-title">🧠 2. Review Tracker</h2>
-        </div>
-        <p style="margin:0 0 12px;font-size:0.88rem;color:var(--text-body);">
-          Quản lý ôn tập giãn cách SM-2 theo phân cấp Bộ Cha ➔ Bộ Con, tự chọn nhiều bộ giáo trình và tự thiết lập chỉ tiêu ôn mỗi ngày.
-        </p>
-        <a href="review.html?v=5.1" class="btn" style="width:100%;">Mở Review Tracker V5.1 ➔</a>
+      <div class="form-row" style="margin-bottom:12px;">
+        <button type="button" class="btn" id="btn-export-master">⬇ Export Data (.json)</button>
+        <button type="button" class="btn btn-outline" id="btn-import-master">⬆ Import Data (.json)</button>
+        <input type="file" id="input-import-master" accept=".json" style="display:none;" />
+
+        <button type="button" class="btn btn-subtle" id="btn-cloud-backup-now" data-i18n="☁️ Save Snapshot to Drive">☁️ Tạo bản sao lưu (Snapshot) lên Drive</button>
+        <button type="button" class="btn btn-subtle" id="btn-cloud-restore-list" data-i18n="🕒 Restore from Drive Snapshot">🕒 Khôi phục từ bản sao lưu Drive</button>
+
+        <button type="button" class="btn btn-danger" id="btn-reset-master">🗑 Làm trắng dữ liệu</button>
       </div>
 
-      <div class="card" id="index_card_vocab" style="border-top:4px solid var(--navy);">
-        <div class="card-header">
-          <h2 class="card-title">📘 3. 95/5 Vocab Tracker</h2>
-        </div>
-        <p style="margin:0 0 12px;font-size:0.88rem;color:var(--text-body);">
-          Phân tích mức độ hiểu 95/5 từ tệp TXT/PDF/DOCX, phân trang 50/100/150 từ, lọc nhanh bằng phím tắt và xác nhận lưu kho 1 chạm.
-        </p>
-        <a href="vocab.html?v=5.1" class="btn" style="width:100%;">Mở 95/5 Vocab Tracker V5.1 ➔</a>
+      <div style="font-size:0.86rem;color:var(--text-muted);" data-i18n="All 3 tools share a single unified database (ep_master_db_v50) and automatically sync to Google Drive folder English_Program_Sync whenever changes are made.">
+        Cả 3 công cụ dùng chung một cơ sở dữ liệu hợp nhất (<code>ep_master_db_v50</code>) và tự động đồng bộ lên thư mục <b>English_Program_Sync</b> trên Google Drive ngay khi có thay đổi.
       </div>
     </section>
   </main>
 
-  <!-- USER GUIDE MODAL -->
-  <div id="hub-guide-modal" class="modal-backdrop">
+  <!-- ======================================================================
+       USER GUIDE MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="modal-hub-guide">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Hệ Thống English Program V5.1</h3>
-        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-guide">✖</button>
+        <h3 class="modal-title" data-i18n="📖 English Program V6.0 User Guide">📖 Hướng Dẫn Sử Dụng Hệ Thống English Program V6.0</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-guide-x">✖</button>
       </div>
-      <div style="font-size:0.88rem;line-height:1.6;">
-        <p><b>1. Triết lý Người dùng 100% Chủ động:</b></p>
-        <ul>
-          <li>Mọi khối chức năng trên tất cả các trang đều có nút <b>🙈 Thu gọn / 👁️ Mở rộng</b> ở góc phải để bạn chủ động ẩn phần chưa dùng tới.</li>
-          <li>Nút <b>🌐 English / Tiếng Việt</b> trên thanh tiêu đề chuyển đổi ngôn ngữ đồng bộ toàn bộ hệ thống.</li>
-        </ul>
-        <p><b>2. Lưu trữ hợp nhất &amp; Đồng bộ Google Drive:</b></p>
-        <ul>
-          <li>Cả 3 công cụ dùng chung một cơ sở dữ liệu duy nhất (<code>English_Program_Master_DB.json</code>).</li>
-          <li>Bạn có thể dùng nút <b>Export Data (.json)</b> / <b>Import Data (.json)</b> để sao lưu thủ công bất kỳ lúc nào, hoặc kết nối Google Drive để đồng bộ tự động vào thư mục <code>English_Program_Sync</code>.</li>
-        </ul>
+      <div style="font-size:0.92rem;line-height:1.6;">
+        <p><b>1. Đồng bộ Google Drive 1 chạm:</b> Bấm <b>☁️ Đồng bộ Google Drive</b> ở góc trên cùng trang chủ để đăng nhập 1 lần. Từ đó về sau, mọi thao tác ở cả 3 công cụ sẽ tự động sao lưu ngầm lên thư mục <code>English_Program_Sync</code>.</p>
+        <p><b>2. Step Tracker (Lịch tuần &amp; Mốc 200h):</b> Quản lý các ô học linh hoạt (Where + Slot), chọn giáo trình cho từng tuần (tự động kế thừa cho các tuần sau nhưng giữ nguyên quá khứ), phím tắt chấm công nhanh <code>1 / 2 / 3 / 4 / 0</code> và theo dõi mốc thi mỗi 200 giờ.</p>
+        <p><b>3. Trợ Lý Ôn Tập Thông Minh (SM-2):</b> Tạo Bộ Lớn &amp; Giáo trình con, tick chọn học song song nhiều giáo trình cùng lúc, tùy chỉnh số bài/ngày và số vòng ôn.</p>
+        <p><b>4. Phân Tích Từ Vựng Chuẩn 95/5:</b> Nạp tài liệu (.txt, .pdf, .docx), phân trang 30 từ/trang, đánh dấu <i>Đã biết (1)</i> hoặc <i>Bỏ qua (2)</i> tại chỗ, bấm xác nhận lưu kho để đo tỷ lệ hiểu văn bản đạt chuẩn 95%.</p>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn" id="btn-ok-guide">Đã hiểu</button>
+        <button type="button" class="btn" id="btn-close-guide-ok">Đã hiểu</button>
       </div>
     </div>
   </div>
 
-  <script src="drive-sync.js?v=5.1" data-module="hub"></script>
+  <!-- ======================================================================
+       DRIVE SNAPSHOT RESTORE MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="modal-drive-snapshots">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="🕒 Restore Backup from Google Drive">🕒 Khôi Phục Bản Sao Lưu Từ Google Drive</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-snap-x">✖</button>
+      </div>
+      <div id="drive-snapshot-list" style="font-size:0.9rem;">Đang tải danh sách từ Google Drive...</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-subtle" id="btn-close-snap-ok">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="drive-sync.js?v=6" data-module="hub"></script>
   <script>
     (function () {
-      function refreshHubKPIs() {
-        if (!window.EP_Core) return;
-        const db = EP_Core.getMasterDB();
-        const today = EP_Core.todayISO();
+      'use strict';
 
-        // Step hours
-        let goodBlocks = 0;
-        const netMin = (db.step && Number(db.step.netMinutesPerBlock)) || 25;
-        if (db.step && db.step.logs) {
-          Object.values(db.step.logs).forEach((dayLog) => {
-            Object.values(dayLog || {}).forEach((c) => {
-              const s = typeof c === 'string' ? c : (c && c.status);
-              if (s === 'Good') goodBlocks++;
+      function refreshHubStats() {
+        if (!window.EP_Core) return;
+        const db = window.EP_Core.getMasterDB();
+        const lang = window.EP_Core.getLang();
+        const today = window.EP_Core.todayISO();
+
+        // 1. Step Pulse
+        let todayHours = 0;
+        let totalHours = 0;
+        if (db.step && db.step.logs && db.step.slots) {
+          const slotMap = {};
+          (db.step.slots || []).forEach(s => { slotMap[s.id] = Number(s.hours || 0); });
+          Object.keys(db.step.logs).forEach(dateKey => {
+            const dayLog = db.step.logs[dateKey] || {};
+            Object.keys(dayLog).forEach(slotId => {
+              const st = dayLog[slotId];
+              if (st === 'good' || st === 'inprocess') {
+                const h = (slotMap[slotId] || 0) * (st === 'inprocess' ? 0.5 : 1);
+                totalHours += h;
+                if (dateKey === today) todayHours += h;
+              }
             });
           });
         }
-        const totalHours = ((goodBlocks * netMin) / 60).toFixed(1);
-        document.getElementById('hub-kpi-hours').textContent = `${totalHours} giờ`;
+        const elStepPulse = document.getElementById('pulse-step-today');
+        const elStepBadge = document.getElementById('badge-step-summary');
+        if (elStepPulse) {
+          elStepPulse.textContent = lang === 'en'
+            ? `${todayHours.toFixed(1)}h today (${totalHours.toFixed(1)}h total)`
+            : `${todayHours.toFixed(1)} giờ hôm nay (Tổng ${totalHours.toFixed(1)}h)`;
+        }
+        if (elStepBadge) {
+          elStepBadge.textContent = lang === 'en'
+            ? `${totalHours.toFixed(1)}h logged`
+            : `${totalHours.toFixed(1)}h tích lũy`;
+        }
 
-        // Review due count
-        const items = (db.review && Array.isArray(db.review.items)) ? db.review.items : [];
-        const dueCount = items.filter((it) => !it.completed && it.nextReview && it.nextReview <= today).length;
-        document.getElementById('hub-kpi-due').textContent = `${dueCount} bài`;
+        // 2. Review Pulse
+        let dueCount = 0;
+        let totalItems = 0;
+        if (db.review && Array.isArray(db.review.items)) {
+          totalItems = db.review.items.length;
+          const activeIds = Array.isArray(db.review.activeDeckIds) ? db.review.activeDeckIds : null;
+          db.review.items.forEach(it => {
+            if (it.completed) return;
+            if (activeIds && activeIds.length > 0 && !activeIds.includes(it.deckId)) return;
+            if (!it.nextReview || it.nextReview <= today) dueCount++;
+          });
+        }
+        const elRevPulse = document.getElementById('pulse-review-due');
+        const elRevBadge = document.getElementById('badge-review-summary');
+        if (elRevPulse) {
+          elRevPulse.textContent = lang === 'en'
+            ? `${dueCount} due today / ${totalItems} lessons`
+            : `${dueCount} bài đến hạn / ${totalItems} tổng bài`;
+        }
+        if (elRevBadge) {
+          elRevBadge.textContent = lang === 'en' ? `${dueCount} due` : `${dueCount} bài đến hạn`;
+        }
 
-        // Vocab counts
-        const knownCount = (db.vocab && Array.isArray(db.vocab.knownWords)) ? db.vocab.knownWords.length : 0;
-        const ignoredCount = (db.vocab && Array.isArray(db.vocab.ignoredWords)) ? db.vocab.ignoredWords.length : 0;
-        document.getElementById('hub-kpi-known').textContent = `${knownCount} từ`;
-        document.getElementById('hub-kpi-ignored').textContent = `${ignoredCount} từ`;
+        // 3. Vocab Pulse
+        let knownCount = 0;
+        let ignoreCount = 0;
+        if (db.vocab) {
+          knownCount = Array.isArray(db.vocab.knownWords) ? db.vocab.knownWords.length : 0;
+          ignoreCount = Array.isArray(db.vocab.ignoredWords) ? db.vocab.ignoredWords.length : 0;
+        }
+        const elVocPulse = document.getElementById('pulse-vocab-stats');
+        const elVocBadge = document.getElementById('badge-vocab-summary');
+        if (elVocPulse) {
+          elVocPulse.textContent = lang === 'en'
+            ? `${knownCount.toLocaleString()} known • ${ignoreCount.toLocaleString()} ignored`
+            : `${knownCount.toLocaleString()} từ đã biết • ${ignoreCount.toLocaleString()} bỏ qua`;
+        }
+        if (elVocBadge) {
+          elVocBadge.textContent = lang === 'en'
+            ? `${knownCount.toLocaleString()} known`
+            : `${knownCount.toLocaleString()} từ đã biết`;
+        }
+
+        // 4. Master DB Timestamp
+        const elUpdated = document.getElementById('master-last-updated');
+        if (elUpdated) {
+          if (db.lastUpdated && window.EP_Core.hasAnyLocalData(db)) {
+            const d = new Date(db.lastUpdated);
+            const vnDate = window.EP_Core.formatVNDate(window.EP_Core.toLocalISO(d));
+            const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+            elUpdated.textContent = lang === 'en'
+              ? `Updated: ${vnDate} ${timeStr}`
+              : `Cập nhật: ${vnDate} lúc ${timeStr}`;
+          } else {
+            elUpdated.textContent = lang === 'en' ? 'Updated: Empty' : 'Cập nhật: Chưa có dữ liệu';
+          }
+        }
       }
 
       document.addEventListener('DOMContentLoaded', () => {
-        refreshHubKPIs();
-        window.addEventListener('ep-db-updated', refreshHubKPIs);
+        refreshHubStats();
+        window.addEventListener('ep-db-updated', refreshHubStats);
+        window.addEventListener('ep-lang-changed', refreshHubStats);
 
-        document.getElementById('btn-drive-connect').onclick = () => EP_Core.connectGoogleDrive(false);
-        document.getElementById('btn-drive-push').onclick = () => EP_Core.uploadMasterDBToDrive(false);
-        document.getElementById('btn-drive-pull').onclick = () => EP_Core.downloadMasterDBFromDrive(true);
-        document.getElementById('btn-export-json').onclick = () => EP_Core.exportMasterJSON();
-        document.getElementById('inp-import-json').onchange = (e) => {
-          if (e.target.files && e.target.files[0]) EP_Core.importMasterJSON(e.target.files[0]);
+        // Guide Modal
+        const guideModal = document.getElementById('modal-hub-guide');
+        document.getElementById('btn-open-guide').onclick = () => guideModal.classList.add('open');
+        document.getElementById('btn-close-guide-x').onclick = () => guideModal.classList.remove('open');
+        document.getElementById('btn-close-guide-ok').onclick = () => guideModal.classList.remove('open');
+
+        // Export Master JSON
+        document.getElementById('btn-export-master').onclick = () => {
+          const db = window.EP_Core.getMasterDB();
+          const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `English_Program_V6_Backup_${window.EP_Core.todayISO()}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          window.EP_Core.showToast(window.EP_Core.getLang() === 'en' ? 'Exported Master JSON!' : 'Đã xuất tệp sao lưu toàn bộ dữ liệu (.json)!');
         };
 
-        const modal = document.getElementById('hub-guide-modal');
-        document.getElementById('btn-open-guide').onclick = () => modal.classList.add('open');
-        document.getElementById('btn-close-guide').onclick = () => modal.classList.remove('open');
-        document.getElementById('btn-ok-guide').onclick = () => modal.classList.remove('open');
+        // Import Master JSON
+        const impInput = document.getElementById('input-import-master');
+        document.getElementById('btn-import-master').onclick = () => impInput.click();
+        impInput.onchange = (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result || '{}'));
+              if (!parsed || typeof parsed !== 'object') throw new Error('INVALID');
+              const lang = window.EP_Core.getLang();
+              window.EP_Core.confirmAction(
+                lang === 'en' ? '⬆ Confirm JSON Import' : '⬆ Xác Nhận Nhập Dữ Liệu (.json)',
+                lang === 'en'
+                  ? `Overwrite current browser data with <b>${file.name}</b>?`
+                  : `Ghi đè toàn bộ dữ liệu hiện tại bằng tệp <b>${file.name}</b>?`,
+                () => {
+                  const nextDB = window.EP_Core.createEmptyMasterDB();
+                  if (parsed.step || parsed.review || parsed.vocab) {
+                    nextDB.step = parsed.step || null;
+                    nextDB.review = parsed.review || null;
+                    nextDB.vocab = parsed.vocab || null;
+                  } else if (parsed.logs || parsed.slots || parsed.courses) {
+                    nextDB.step = parsed;
+                  } else if (parsed.items || parsed.decks) {
+                    nextDB.review = parsed;
+                  } else if (parsed.knownWords || parsed.ignoredWords) {
+                    nextDB.vocab = parsed;
+                  }
+                  window.EP_Core.saveMasterDB(nextDB);
+                  refreshHubStats();
+                  window.EP_Core.showToast(lang === 'en' ? 'Imported successfully!' : 'Đã nhập dữ liệu thành công!');
+                },
+                false
+              );
+            } catch (err) {
+              window.EP_Core.showToast(window.EP_Core.getLang() === 'en' ? 'Invalid JSON file.' : 'Tệp JSON không hợp lệ.');
+            }
+            impInput.value = '';
+          };
+          reader.readAsText(file);
+        };
+
+        // Snapshot Backup to Drive
+        document.getElementById('btn-cloud-backup-now').onclick = async () => {
+          const lang = window.EP_Core.getLang();
+          const tk = window.EP_Core.getValidToken();
+          if (!tk) {
+            window.EP_Core.showToast(lang === 'en' ? 'Please connect Google Drive first!' : 'Vui lòng bấm "Đồng bộ Google Drive" trước!');
+            return;
+          }
+          const snapName = `EP_V6_Snapshot_${window.EP_Core.todayISO()}_${Date.now()}.json`;
+          const ok = await window.EP_Core.uploadOrOverwriteDriveFile(snapName, window.EP_Core.getMasterDB(), tk);
+          window.EP_Core.showToast(ok
+            ? (lang === 'en' ? `Saved snapshot: ${snapName}` : `Đã lưu bản sao lưu: ${snapName}`)
+            : (lang === 'en' ? 'Snapshot failed.' : 'Lỗi khi tạo bản sao lưu.'));
+        };
+
+        // Restore Snapshot List from Drive
+        const snapModal = document.getElementById('modal-drive-snapshots');
+        document.getElementById('btn-close-snap-x').onclick = () => snapModal.classList.remove('open');
+        document.getElementById('btn-close-snap-ok').onclick = () => snapModal.classList.remove('open');
+        document.getElementById('btn-cloud-restore-list').onclick = async () => {
+          const lang = window.EP_Core.getLang();
+          const tk = window.EP_Core.getValidToken();
+          if (!tk) {
+            window.EP_Core.showToast(lang === 'en' ? 'Please connect Google Drive first!' : 'Vui lòng bấm "Đồng bộ Google Drive" trước!');
+            return;
+          }
+          const listEl = document.getElementById('drive-snapshot-list');
+          listEl.textContent = lang === 'en' ? 'Loading Drive backups...' : 'Đang tải danh sách từ Google Drive...';
+          snapModal.classList.add('open');
+
+          const files = await window.EP_Core.listBackupFilesInFolder(tk);
+          if (!files.length) {
+            listEl.textContent = lang === 'en' ? 'No backup files found in English_Program_Sync.' : 'Chưa có tệp sao lưu nào trong thư mục English_Program_Sync.';
+            return;
+          }
+          listEl.innerHTML = files.map(f => {
+            const dt = f.modifiedTime ? new Date(f.modifiedTime).toLocaleString('vi-VN') : '';
+            const kb = f.size ? `${Math.max(1, Math.round(Number(f.size) / 1024))} KB` : '';
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border-light);border-radius:6px;margin-bottom:8px;">
+                <div>
+                  <div style="font-weight:700;color:var(--navy);">${f.name}</div>
+                  <div style="font-size:0.8rem;color:var(--text-muted);">${dt} ${kb ? '• ' + kb : ''}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" data-restore-id="${f.id}" data-restore-name="${f.name}">
+                  ${lang === 'en' ? 'Restore' : 'Khôi phục'}
+                </button>
+              </div>`;
+          }).join('');
+
+          listEl.querySelectorAll('[data-restore-id]').forEach(btn => {
+            btn.onclick = async () => {
+              const fid = btn.getAttribute('data-restore-id');
+              const fname = btn.getAttribute('data-restore-name');
+              const data = await window.EP_Core.downloadDriveFileContent(fid, tk);
+              if (data && typeof data === 'object') {
+                window.EP_Core.saveMasterDB(data);
+                refreshHubStats();
+                snapModal.classList.remove('open');
+                window.EP_Core.showToast(lang === 'en' ? `Restored ${fname}!` : `Đã khôi phục thành công từ ${fname}!`);
+              }
+            };
+          });
+        };
+
+        // Safe Destructive Reset Guard
+        document.getElementById('btn-reset-master').onclick = () => {
+          const lang = window.EP_Core.getLang();
+          window.EP_Core.confirmAction(
+            lang === 'en' ? '⚠️ Reset All Study Data' : '⚠️ Cảnh Báo Làm Trắng Dữ Liệu',
+            lang === 'en'
+              ? 'This will permanently erase all local data across <b>Step Tracker, Review Tracker, and 95/5 Vocab</b>. Make sure you have exported a backup first!'
+              : 'Thao tác này sẽ xóa sạch toàn bộ dữ liệu hiện tại của cả <b>3 công cụ (Step, Review, Vocab)</b> trên trình duyệt. Hãy chắc chắn bạn đã Export dự phòng trước khi xóa!',
+            () => {
+              const empty = window.EP_Core.createEmptyMasterDB();
+              window.EP_Core.saveMasterDB(empty);
+              refreshHubStats();
+              window.EP_Core.showToast(lang === 'en' ? 'All data reset.' : 'Đã làm trắng toàn bộ dữ liệu!');
+            },
+            true
+          );
+        };
       });
     })();
   </script>

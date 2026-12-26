@@ -1,586 +1,525 @@
-/* ==========================================================================
-   REVIEW TRACKER V5.1 - USER-DRIVEN PARENT -> CHILD DECK HIERARCHY,
-   MULTI-DECK SELECTION, ACTIVE QUOTA PLANNER, LAST-DECK MEMORY & SM-2
-   ========================================================================== */
-
 (function () {
   'use strict';
 
-  let currentFilter = 'planned'; // 'planned' | 'due' | 'all' | 'completed'
-  let searchQuery = '';
+  const C = window.EP_Core;
+  if (!C) return;
 
-  function escapeHTML(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function uid(prefix) {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   }
 
-  function getReviewState() {
-    const db = EP_Core.getMasterDB();
+  function ensureReviewState() {
+    const db = C.getMasterDB();
     if (!db.review || typeof db.review !== 'object') {
-      db.review = EP_Core.createBlankMasterDB().review;
+      const pId = uid('parent');
+      const dId = uid('deck');
+      db.review = {
+        parents: [{ id: pId, name: 'Effortless English' }],
+        decks: [{ id: dId, parentId: pId, name: 'Flow English' }],
+        activeDeckIds: [dId],
+        lastSelectedDeckId: dId,
+        items: [],
+        settings: {
+          dailyQuota: 5,
+          targetCycles: 5,
+          baseDays: 1,
+          enforceQuota: true
+        }
+      };
+      C.saveMasterDB(db, true);
     }
     const r = db.review;
-    if (!Array.isArray(r.parentGroups) || !r.parentGroups.length) {
-      r.parentGroups = ['Effortless English', 'Coach Chad', 'Pronunciation'];
+    if (!Array.isArray(r.parents) || !r.parents.length) {
+      r.parents = [{ id: uid('parent'), name: 'General Curricula' }];
     }
-    if (!Array.isArray(r.decks)) r.decks = [];
+    if (!Array.isArray(r.decks) || !r.decks.length) {
+      r.decks = [{ id: uid('deck'), parentId: r.parents[0].id, name: 'Default Deck' }];
+    }
+    if (!Array.isArray(r.activeDeckIds)) {
+      r.activeDeckIds = r.decks.map(d => d.id);
+    }
+    if (!r.lastSelectedDeckId || !r.decks.some(d => d.id === r.lastSelectedDeckId)) {
+      r.lastSelectedDeckId = r.decks[0].id;
+    }
     if (!Array.isArray(r.items)) r.items = [];
-    if (!Array.isArray(r.activeDeckFilter)) {
-      r.activeDeckFilter = r.decks.map((d) => d.id);
-    }
-    if (!r.planSettings || typeof r.planSettings !== 'object') {
-      r.planSettings = { maxDecksPerDay: 3, maxLessonsPerDeck: 2, targetRoundsPerLesson: 5 };
-    }
-
-    // Normalize legacy decks/items cleanly
-    r.decks.forEach((d) => {
-      if (!d.id) d.id = 'deck_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      if (!d.parentGroup) d.parentGroup = r.parentGroups[0];
-      if (!r.parentGroups.includes(d.parentGroup)) r.parentGroups.push(d.parentGroup);
-      d.targetRounds = Math.max(1, Number(d.targetRounds || r.planSettings.targetRoundsPerLesson || 5));
-    });
-
-    r.items.forEach((it) => {
-      if (!it.id) it.id = 'rev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      if (!it.deckId && r.decks[0]) it.deckId = r.decks[0].id;
-      it.reps = Math.max(0, Number(it.reps || 0));
-      it.interval = Math.max(0, Number(it.interval || 0));
-      it.ease = Math.max(1.3, Number(it.ease || 2.5));
-      it.targetRounds = Math.max(1, Number(it.targetRounds || 5));
-      it.completed = Boolean(it.completed || it.reps >= it.targetRounds);
-      if (!it.nextReview || !EP_Core.parseLocalISO(it.nextReview)) {
-        it.nextReview = EP_Core.todayISO();
-      }
-    });
-
-    return r;
+    if (!r.settings) r.settings = { dailyQuota: 5, targetCycles: 5, baseDays: 1, enforceQuota: true };
+    return db;
   }
 
-  function saveReviewState(r) {
-    const db = EP_Core.getMasterDB();
-    db.review = r;
-    EP_Core.saveMasterDB(db);
-    renderAll();
+  function getDeckDisplayName(r, deckId) {
+    const d = r.decks.find(x => x.id === deckId);
+    if (!d) return 'Unknown';
+    const p = r.parents.find(x => x.id === d.parentId);
+    return p ? `${p.name} › ${d.name}` : d.name;
   }
 
-  /* ========================================================================
-     KHỐI 1: RENDER PARENT -> CHILD DECK HIERARCHY & MULTI-DECK CHECKLIST
-     ======================================================================== */
-  function renderDeckHierarchy(r) {
-    document.getElementById('inp-plan-max-decks').value = r.planSettings.maxDecksPerDay;
-    document.getElementById('inp-plan-lessons-per-deck').value = r.planSettings.maxLessonsPerDeck;
-    document.getElementById('inp-plan-target-rounds').value = r.planSettings.targetRoundsPerLesson;
+  function switchTab(tabName) {
+    document.querySelectorAll('[data-rev-tab]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-rev-tab') === tabName);
+    });
+    document.querySelectorAll('.tab-pane').forEach(pane => {
+      pane.classList.toggle('active', pane.id === `rev-pane-${tabName}`);
+    });
+  }
 
-    const wrap = document.getElementById('review-decks-hierarchy');
-    if (!wrap) return;
+  function renderAll() {
+    const db = ensureReviewState();
+    const r = db.review;
+    const lang = C.getLang();
+    const today = C.todayISO();
 
-    const today = EP_Core.todayISO();
-    const activeSet = new Set(r.activeDeckFilter);
+    // 1. KPI Pulse
+    const activeSet = new Set(r.activeDeckIds);
+    const allDue = r.items.filter(it => !it.completed && activeSet.has(it.deckId) && (!it.nextReview || it.nextReview <= today));
+    const masteredCount = r.items.filter(it => it.completed).length;
 
-    const html = r.parentGroups.map((parentName) => {
-      const childDecks = r.decks.filter((d) => d.parentGroup === parentName);
-      const childCards = childDecks.map((d) => {
-        const deckItems = r.items.filter((it) => it.deckId === d.id);
-        const dueCount = deckItems.filter((it) => !it.completed && it.nextReview <= today).length;
+    const kpiDue = document.getElementById('rev-kpi-due');
+    const kpiQuota = document.getElementById('rev-kpi-quota');
+    const kpiMastered = document.getElementById('rev-kpi-mastered');
+
+    if (kpiDue) kpiDue.textContent = lang === 'en' ? `${allDue.length} due` : `${allDue.length} bài`;
+    if (kpiQuota) {
+      kpiQuota.textContent = lang === 'en'
+        ? `${r.settings.dailyQuota}/day • ${r.settings.targetCycles} cycles`
+        : `${r.settings.dailyQuota} bài/ngày • ${r.settings.targetCycles} vòng`;
+    }
+    if (kpiMastered) {
+      kpiMastered.textContent = lang === 'en'
+        ? `${masteredCount} / ${r.items.length} mastered`
+        : `${masteredCount} / ${r.items.length} bài`;
+    }
+
+    // 2. Active Parallel Decks Selector
+    const activeBar = document.getElementById('rev-active-decks-bar');
+    if (activeBar) {
+      activeBar.innerHTML = r.decks.map(d => {
         const checked = activeSet.has(d.id);
-
+        const label = getDeckDisplayName(r, d.id);
+        const dueForDeck = r.items.filter(it => !it.completed && it.deckId === d.id && (!it.nextReview || it.nextReview <= today)).length;
         return `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid ${checked ? 'var(--navy)' : 'var(--border-light)'};border-radius:6px;background:${checked ? 'var(--navy-tint)' : 'var(--white)'};">
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;">
-              <input type="checkbox" class="chk-active-deck" data-deck-id="${d.id}" ${checked ? 'checked' : ''} />
-              <div>
-                <div style="font-weight:700;color:var(--navy);font-size:0.86rem;">${escapeHTML(d.name)}</div>
-                <div style="font-size:0.75rem;color:var(--text-muted);">
-                  ${deckItems.length} bài · Đến hạn: <b>${dueCount}</b> · Mục tiêu: ${d.targetRounds} vòng
+          <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px;border:1px solid ${checked ? 'var(--navy)' : 'var(--border)'};background:${checked ? 'var(--navy-tint)' : '#fff'};cursor:pointer;font-size:0.84rem;font-weight:600;color:var(--navy);">
+            <input type="checkbox" data-toggle-deck="${d.id}" ${checked ? 'checked' : ''} />
+            <span>${label}</span>
+            <span class="badge ${dueForDeck > 0 ? 'badge-warn' : 'badge-navy'}">${dueForDeck}</span>
+          </label>`;
+      }).join('');
+
+      activeBar.querySelectorAll('[data-toggle-deck]').forEach(chk => {
+        chk.onchange = () => {
+          const id = chk.getAttribute('data-toggle-deck');
+          const cur = ensureReviewState();
+          const set = new Set(cur.review.activeDeckIds);
+          if (chk.checked) set.add(id);
+          else set.delete(id);
+          cur.review.activeDeckIds = Array.from(set);
+          C.saveMasterDB(cur);
+          renderAll();
+        };
+      });
+    }
+
+    // 3. Due Queue
+    const enforceChk = document.getElementById('chk-rev-enforce-quota');
+    if (enforceChk) enforceChk.checked = r.settings.enforceQuota !== false;
+
+    const queueContainer = document.getElementById('rev-due-list-container');
+    if (queueContainer) {
+      allDue.sort((a, b) => (a.nextReview || '').localeCompare(b.nextReview || ''));
+      const displayList = (r.settings.enforceQuota !== false)
+        ? allDue.slice(0, Number(r.settings.dailyQuota || 5))
+        : allDue;
+
+      if (!displayList.length) {
+        queueContainer.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-weight:600;">
+          ${lang === 'en' ? '🎉 No due lessons in selected curricula today!' : '🎉 Hôm nay bạn đã hoàn thành hết các bài đến hạn trong nhóm giáo trình đang chọn!'}
+        </div>`;
+      } else {
+        queueContainer.innerHTML = displayList.map(it => {
+          const deckLabel = getDeckDisplayName(r, it.deckId);
+          const cyc = Number(it.reps || 0);
+          const target = Number(r.settings.targetCycles || 5);
+          return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-light);border-left:4px solid var(--navy);border-radius:6px;margin-bottom:8px;background:#fff;">
+              <div style="flex:1;min-width:220px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+                  <span class="badge badge-navy">${deckLabel}</span>
+                  <span class="badge badge-warn">${lang === 'en' ? `Cycle ${cyc}/${target}` : `Vòng ${cyc}/${target}`}</span>
+                  <span style="font-size:0.78rem;color:var(--text-muted);">${lang === 'en' ? 'Due:' : 'Hạn:'} ${C.formatVNDate(it.nextReview || today)}</span>
                 </div>
+                <div style="font-weight:700;font-size:0.96rem;color:#1A1A1A;">${it.title}</div>
+                ${it.note ? `<div style="font-size:0.82rem;color:var(--text-muted);margin-top:2px;">📝 ${it.note}</div>` : ''}
               </div>
-            </label>
-            <div class="crud-actions">
-              <button type="button" class="crud-btn" data-dact="edit" data-id="${d.id}" title="Sửa Bộ Con">✏️</button>
-              <button type="button" class="crud-btn del" data-dact="del" data-id="${d.id}" title="Xóa Bộ Con">🗑️</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-xs btn-danger" data-grade-id="${it.id}" data-grade="hard">
+                  ${lang === 'en' ? 'Hard (1d)' : 'Khó (1 ngày)'}
+                </button>
+                <button type="button" class="btn btn-xs btn-outline" data-grade-id="${it.id}" data-grade="good">
+                  ${lang === 'en' ? 'Good' : 'Vừa (Đúng lịch)'}
+                </button>
+                <button type="button" class="btn btn-xs" data-grade-id="${it.id}" data-grade="easy">
+                  ${lang === 'en' ? 'Easy' : 'Dễ (Giãn xa)'}
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+
+        queueContainer.querySelectorAll('[data-grade-id]').forEach(btn => {
+          btn.onclick = () => gradeItem(btn.getAttribute('data-grade-id'), btn.getAttribute('data-grade'));
+        });
+      }
+    }
+
+    // 4. Add Form Selectors & Hierarchy Tree
+    const addDeckSel = document.getElementById('rev-add-deck');
+    if (addDeckSel) {
+      addDeckSel.innerHTML = r.decks.map(d =>
+        `<option value="${d.id}" ${d.id === r.lastSelectedDeckId ? 'selected' : ''}>${getDeckDisplayName(r, d.id)}</option>`
+      ).join('');
+      addDeckSel.onchange = () => {
+        const cur = ensureReviewState();
+        cur.review.lastSelectedDeckId = addDeckSel.value;
+        C.saveMasterDB(cur, true);
+      };
+    }
+
+    const addDateInp = document.getElementById('rev-add-date');
+    if (addDateInp && !addDateInp.value) {
+      addDateInp.value = C.formatVNDate(today);
+    }
+
+    const parentSel = document.getElementById('rev-child-parent-select');
+    if (parentSel) {
+      parentSel.innerHTML = r.parents.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    }
+
+    const treeEl = document.getElementById('rev-hierarchy-tree');
+    if (treeEl) {
+      treeEl.innerHTML = r.parents.map(p => {
+        const children = r.decks.filter(d => d.parentId === p.id);
+        return `
+          <div style="border:1px solid var(--border-light);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#FAFCFF;">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-weight:700;color:var(--navy);margin-bottom:6px;">
+              <span>📁 ${p.name}</span>
+              ${r.parents.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-parent="${p.id}">✖</button>` : ''}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${children.map(c => `
+                <span class="badge badge-navy" style="display:inline-flex;align-items:center;gap:5px;">
+                  📘 ${c.name}
+                  ${r.decks.length > 1 ? `<button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-deck="${c.id}">×</button>` : ''}
+                </span>`).join('')}
             </div>
           </div>`;
       }).join('');
 
-      return `
-        <div class="pulse-item" style="margin-bottom:10px;border-left:4px solid var(--navy);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-            <div style="font-weight:700;color:var(--navy);font-size:0.94rem;">📂 Bộ Cha: ${escapeHTML(parentName)} (${childDecks.length} Bộ Con)</div>
-            <div class="crud-actions">
-              <button type="button" class="btn btn-outline btn-xs" data-pgact="add-child" data-parent="${escapeHTML(parentName)}">➕ Thêm Bộ Con vào nhóm</button>
-              <button type="button" class="crud-btn" data-pgact="rename" data-parent="${escapeHTML(parentName)}" title="Đổi tên Bộ Cha">✏️</button>
-              <button type="button" class="crud-btn del" data-pgact="del" data-parent="${escapeHTML(parentName)}" ${r.parentGroups.length <= 1 ? 'disabled' : ''} title="Xóa Bộ Cha">🗑️</button>
-            </div>
-          </div>
-          <div class="grid-3">
-            ${childCards || '<div style="font-size:0.82rem;color:var(--text-muted);">Chưa có Bộ Con nào trong nhóm này.</div>'}
-          </div>
-        </div>`;
-    }).join('');
-
-    wrap.innerHTML = html;
-
-    // Bind deck checkbox toggle
-    wrap.querySelectorAll('.chk-active-deck').forEach((chk) => {
-      chk.onchange = () => {
-        const cur = getReviewState();
-        const did = chk.getAttribute('data-deck-id');
-        const set = new Set(cur.activeDeckFilter);
-        if (chk.checked) set.add(did);
-        else set.delete(did);
-        cur.activeDeckFilter = Array.from(set);
-        saveReviewState(cur);
-      };
-    });
-
-    // Bind child deck edit/delete
-    wrap.querySelectorAll('[data-dact]').forEach((btn) => {
-      btn.onclick = () => {
-        const act = btn.getAttribute('data-dact');
-        const id = btn.getAttribute('data-id');
-        const cur = getReviewState();
-        const deck = cur.decks.find((x) => x.id === id);
-        if (!deck) return;
-
-        if (act === 'edit') {
-          openDeckModal(deck.id, deck.parentGroup);
-        } else if (act === 'del') {
-          EP_Core.confirmAction(
-            '🗑️ Xác Nhận Xóa Bộ Con',
-            `Xóa Bộ Con <b>${escapeHTML(deck.name)}</b> và toàn bộ bài ôn bên trong?`,
-            () => {
-              cur.decks = cur.decks.filter((x) => x.id !== id);
-              cur.items = cur.items.filter((it) => it.deckId !== id);
-              cur.activeDeckFilter = cur.activeDeckFilter.filter((x) => x !== id);
-              saveReviewState(cur);
-            },
-            true
-          );
-        }
-      };
-    });
-
-    // Bind parent group actions
-    wrap.querySelectorAll('[data-pgact]').forEach((btn) => {
-      btn.onclick = () => {
-        const act = btn.getAttribute('data-pgact');
-        const parent = btn.getAttribute('data-parent');
-        const cur = getReviewState();
-
-        if (act === 'add-child') {
-          openDeckModal(null, parent);
-        } else if (act === 'rename') {
-          const next = prompt('Đổi tên Bộ Cha:', parent);
-          if (!next || !next.trim() || next.trim() === parent) return;
-          const clean = next.trim();
-          const idx = cur.parentGroups.indexOf(parent);
-          if (idx >= 0) cur.parentGroups[idx] = clean;
-          cur.decks.forEach((d) => {
-            if (d.parentGroup === parent) d.parentGroup = clean;
-          });
-          saveReviewState(cur);
-        } else if (act === 'del' && cur.parentGroups.length > 1) {
-          EP_Core.confirmAction(
-            '🗑️ Xác Nhận Xóa Bộ Cha',
-            `Xóa Bộ Cha <b>${escapeHTML(parent)}</b>? Các Bộ Con bên trong sẽ chuyển sang Bộ Cha đầu tiên.`,
-            () => {
-              cur.parentGroups = cur.parentGroups.filter((p) => p !== parent);
-              const fallback = cur.parentGroups[0];
-              cur.decks.forEach((d) => {
-                if (d.parentGroup === parent) d.parentGroup = fallback;
-              });
-              saveReviewState(cur);
-            },
-            true
-          );
-        }
-      };
-    });
-  }
-
-  /* ========================================================================
-     KHỐI 2: POPULATE DECK SELECTOR (REMEMBERS LAST SELECTED DECK)
-     ======================================================================== */
-  function renderAddItemControls(r) {
-    const sel = document.getElementById('sel-new-item-deck');
-    if (!sel) return;
-
-    if (!r.decks.length) {
-      sel.innerHTML = `<option value="">-- Hãy tạo ít nhất 1 Bộ Con ở Khối 1 --</option>`;
-      return;
-    }
-
-    sel.innerHTML = r.decks.map((d) =>
-      `<option value="${d.id}">[${escapeHTML(d.parentGroup)}] ${escapeHTML(d.name)}</option>`
-    ).join('');
-
-    if (r.lastSelectedDeckId && r.decks.some((d) => d.id === r.lastSelectedDeckId)) {
-      sel.value = r.lastSelectedDeckId;
-    }
-
-    const chosenDeck = r.decks.find((d) => d.id === sel.value) || r.decks[0];
-    if (chosenDeck) {
-      document.getElementById('inp-new-item-target').value = chosenDeck.targetRounds;
-    }
-  }
-
-  /* ========================================================================
-     KHỐI 3: ACTIVE QUOTA PLANNER + SM-2 REVIEW ENGINE
-     ======================================================================== */
-  function computeActivePlannedItems(r, today) {
-    const activeSet = new Set(r.activeDeckFilter);
-    const maxDecks = Math.max(1, Number(r.planSettings.maxDecksPerDay || 3));
-    const maxLessons = Math.max(1, Number(r.planSettings.maxLessonsPerDeck || 2));
-
-    const dueByDeck = {};
-    r.items.forEach((it) => {
-      if (it.completed) return;
-      if (!activeSet.has(it.deckId)) return;
-      if (it.nextReview > today) return;
-      if (!dueByDeck[it.deckId]) dueByDeck[it.deckId] = [];
-      dueByDeck[it.deckId].push(it);
-    });
-
-    const chosenDeckIds = Object.keys(dueByDeck).slice(0, maxDecks);
-    const planned = [];
-    chosenDeckIds.forEach((did) => {
-      const sorted = dueByDeck[did].sort((a, b) => a.nextReview.localeCompare(b.nextReview));
-      planned.push(...sorted.slice(0, maxLessons));
-    });
-    return planned;
-  }
-
-  function rateReviewItem(itemId, quality) {
-    // quality: 1 (Again), 3 (Hard), 4 (Good), 5 (Easy)
-    const r = getReviewState();
-    const it = r.items.find((x) => x.id === itemId);
-    if (!it) return;
-
-    const today = EP_Core.todayISO();
-    if (quality < 3) {
-      it.reps = 0;
-      it.interval = 1;
-    } else {
-      if (it.reps === 0) it.interval = 1;
-      else if (it.reps === 1) it.interval = 3;
-      else it.interval = Math.round(it.interval * it.ease);
-
-      if (quality === 3) it.interval = Math.max(1, Math.round(it.interval * 0.8));
-      if (quality === 5) it.interval = Math.round(it.interval * 1.3);
-
-      it.reps += 1;
-    }
-
-    it.ease = Math.max(1.3, it.ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)));
-    it.lastReviewed = today;
-    it.nextReview = EP_Core.addDaysISO(today, it.interval);
-
-    if (it.reps >= it.targetRounds) {
-      it.completed = true;
-      EP_Core.showToast(`🏆 Bài "${it.title}" đã hoàn thành đủ ${it.targetRounds} vòng!`);
-    } else {
-      EP_Core.showToast(`✅ Đã ghi nhận ôn tập! Lịch ôn tiếp theo: ${EP_Core.formatVNDate(it.nextReview)} (+${it.interval} ngày)`);
-    }
-
-    saveReviewState(r);
-  }
-
-  function renderReviewItemsTable(r) {
-    const today = EP_Core.todayISO();
-    const activeSet = new Set(r.activeDeckFilter);
-    const deckMap = {};
-    r.decks.forEach((d) => { deckMap[d.id] = d; });
-
-    const plannedList = computeActivePlannedItems(r, today);
-    const allDueCount = r.items.filter((it) => !it.completed && activeSet.has(it.deckId) && it.nextReview <= today).length;
-    const completedCount = r.items.filter((it) => it.completed && activeSet.has(it.deckId)).length;
-
-    document.getElementById('review-kpi-badges').innerHTML = `
-      <span class="badge badge-navy">🎯 Chỉ tiêu hôm nay: ${plannedList.length} bài</span>
-      <span class="badge badge-warn">⏰ Tổng đến hạn: ${allDueCount} bài</span>
-      <span class="badge badge-good">🏆 Đã xong: ${completedCount} bài</span>`;
-
-    let filtered = [];
-    if (currentFilter === 'planned') {
-      filtered = plannedList;
-    } else if (currentFilter === 'due') {
-      filtered = r.items.filter((it) => !it.completed && activeSet.has(it.deckId) && it.nextReview <= today);
-    } else if (currentFilter === 'completed') {
-      filtered = r.items.filter((it) => it.completed && activeSet.has(it.deckId));
-    } else {
-      filtered = r.items.filter((it) => activeSet.has(it.deckId));
-    }
-
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      filtered = filtered.filter((it) => {
-        const d = deckMap[it.deckId];
-        const dName = d ? `${d.parentGroup} ${d.name}`.toLowerCase() : '';
-        return it.title.toLowerCase().includes(q) || dName.includes(q);
+      treeEl.querySelectorAll('[data-del-parent]').forEach(btn => {
+        btn.onclick = () => deleteParent(btn.getAttribute('data-del-parent'));
+      });
+      treeEl.querySelectorAll('[data-del-deck]').forEach(btn => {
+        btn.onclick = () => deleteDeck(btn.getAttribute('data-del-deck'));
       });
     }
 
-    const wrap = document.getElementById('review-items-table-wrap');
-    if (!filtered.length) {
-      wrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);">Không có bài học nào trong chế độ lọc hiện tại.</div>`;
+    // 5. Library & Settings
+    const cfgQuota = document.getElementById('rev-cfg-quota');
+    const cfgCycles = document.getElementById('rev-cfg-cycles');
+    const cfgBase = document.getElementById('rev-cfg-base-days');
+    if (cfgQuota) cfgQuota.value = r.settings.dailyQuota || 5;
+    if (cfgCycles) cfgCycles.value = r.settings.targetCycles || 5;
+    if (cfgBase) cfgBase.value = r.settings.baseDays || 1;
+
+    const libDeckSel = document.getElementById('rev-lib-filter-deck');
+    if (libDeckSel) {
+      const prevVal = libDeckSel.value || 'all';
+      libDeckSel.innerHTML = `<option value="all">${lang === 'en' ? 'All Curricula' : 'Tất cả giáo trình'}</option>` +
+        r.decks.map(d => `<option value="${d.id}">${getDeckDisplayName(r, d.id)}</option>`).join('');
+      libDeckSel.value = prevVal;
+    }
+
+    renderLibraryTable(r);
+  }
+
+  function renderLibraryTable(r) {
+    const tbody = document.getElementById('rev-lib-tbody');
+    if (!tbody) return;
+    const lang = C.getLang();
+    const filterDeck = (document.getElementById('rev-lib-filter-deck') || {}).value || 'all';
+    const q = ((document.getElementById('rev-lib-search') || {}).value || '').trim().toLowerCase();
+    const target = Number(r.settings.targetCycles || 5);
+
+    const rows = r.items.filter(it => {
+      if (filterDeck !== 'all' && it.deckId !== filterDeck) return false;
+      if (q && !it.title.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:14px;">
+        ${lang === 'en' ? 'No lessons found.' : 'Chưa có bài học nào trong danh sách.'}
+      </td></tr>`;
       return;
     }
 
-    const rows = filtered.map((it) => {
-      const d = deckMap[it.deckId];
-      const deckBadge = d
-        ? `<span class="badge badge-navy">${escapeHTML(d.parentGroup)} ➔ ${escapeHTML(d.name)}</span>`
-        : `<span class="badge badge-gray">Chưa phân loại</span>`;
-
-      const isOverdue = !it.completed && it.nextReview < today;
-      const isDueToday = !it.completed && it.nextReview === today;
-      let statusBadge = `<span class="badge badge-gray">Chờ lịch (${EP_Core.formatVNDate(it.nextReview)})</span>`;
-      if (it.completed) statusBadge = `<span class="badge badge-good">🏆 Hoàn thành (${it.reps}/${it.targetRounds})</span>`;
-      else if (isOverdue) statusBadge = `<span class="badge badge-bad">⚠️ Quá hạn (${EP_Core.formatVNDate(it.nextReview)})</span>`;
-      else if (isDueToday) statusBadge = `<span class="badge badge-warn">⏰ Cần ôn hôm nay</span>`;
-
+    tbody.innerHTML = rows.map(it => {
+      const cyc = Number(it.reps || 0);
+      const done = Boolean(it.completed);
       return `
         <tr>
-          <td>${deckBadge}</td>
-          <td><b>${escapeHTML(it.title)}</b></td>
-          <td><b>${it.reps} / ${it.targetRounds}</b> vòng</td>
-          <td>${statusBadge}</td>
+          <td><span class="badge badge-navy">${getDeckDisplayName(r, it.deckId)}</span></td>
+          <td style="font-weight:600;">${it.title}</td>
+          <td>${cyc} / ${target}</td>
+          <td>${done ? '—' : C.formatVNDate(it.nextReview)}</td>
+          <td>${done
+            ? `<span class="badge badge-good">${lang === 'en' ? 'Mastered' : 'Hoàn thành'}</span>`
+            : `<span class="badge badge-warn">${lang === 'en' ? 'Active' : 'Đang ôn'}</span>`}</td>
           <td>
-            <div class="crud-actions">
-              <button type="button" class="btn btn-danger btn-xs" data-rate="1" data-id="${it.id}" title="Quên - Ôn lại từ đầu">1. Quên</button>
-              <button type="button" class="btn btn-subtle btn-xs" data-rate="3" data-id="${it.id}" title="Hơi khó">3. Khó</button>
-              <button type="button" class="btn btn-good btn-xs" data-rate="4" data-id="${it.id}" title="Nhớ tốt">4. Tốt</button>
-              <button type="button" class="btn btn-xs" data-rate="5" data-id="${it.id}" title="Rất dễ">5. Dễ</button>
-              <button type="button" class="crud-btn del" data-del-item="${it.id}" title="Xóa bài">🗑️</button>
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="btn btn-xs btn-subtle" data-reset-item="${it.id}">${lang === 'en' ? 'Reset' : 'Ôn lại'}</button>
+              <button type="button" class="btn btn-xs btn-danger" data-del-item="${it.id}">✖</button>
             </div>
           </td>
         </tr>`;
     }).join('');
 
-    wrap.innerHTML = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Bộ Cha ➔ Bộ Con</th>
-            <th>Tên Bài Học</th>
-            <th>Tiến Độ Vòng</th>
-            <th>Trạng Thái &amp; Lịch Ôn</th>
-            <th>Đánh Giá Mức Độ Nhớ</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>`;
-
-    wrap.querySelectorAll('[data-rate]').forEach((btn) => {
-      btn.onclick = () => rateReviewItem(btn.getAttribute('data-id'), Number(btn.getAttribute('data-rate')));
-    });
-
-    wrap.querySelectorAll('[data-del-item]').forEach((btn) => {
+    tbody.querySelectorAll('[data-reset-item]').forEach(btn => {
       btn.onclick = () => {
-        const id = btn.getAttribute('data-del-item');
-        const cur = getReviewState();
-        const it = cur.items.find((x) => x.id === id);
-        if (!it) return;
-        EP_Core.confirmAction('🗑️ Xóa Bài Ôn Tập', `Xóa bài <b>${escapeHTML(it.title)}</b>?`, () => {
-          cur.items = cur.items.filter((x) => x.id !== id);
-          saveReviewState(cur);
-        }, true);
+        const id = btn.getAttribute('data-reset-item');
+        const db = ensureReviewState();
+        const item = db.review.items.find(x => x.id === id);
+        if (item) {
+          item.reps = 0;
+          item.interval = 0;
+          item.completed = false;
+          item.nextReview = C.todayISO();
+          C.saveMasterDB(db);
+          renderAll();
+        }
       };
     });
-  }
 
-  /* ========================================================================
-     MODALS & INITIALIZATION
-     ======================================================================== */
-  function openDeckModal(editId, defaultParent) {
-    const r = getReviewState();
-    const modal = document.getElementById('review-deck-modal');
-    const selParent = document.getElementById('sel-deck-parent');
-    selParent.innerHTML = r.parentGroups.map((p) => `<option value="${escapeHTML(p)}">${escapeHTML(p)}</option>`).join('');
-
-    if (editId) {
-      const d = r.decks.find((x) => x.id === editId);
-      if (!d) return;
-      document.getElementById('review-deck-modal-title').textContent = '✏️ Sửa Bộ Con';
-      document.getElementById('hid-deck-id').value = d.id;
-      selParent.value = d.parentGroup;
-      document.getElementById('inp-deck-name').value = d.name;
-      document.getElementById('inp-deck-rounds').value = d.targetRounds;
-    } else {
-      document.getElementById('review-deck-modal-title').textContent = '➕ Thêm Bộ Con Mới';
-      document.getElementById('hid-deck-id').value = '';
-      if (defaultParent && r.parentGroups.includes(defaultParent)) selParent.value = defaultParent;
-      document.getElementById('inp-deck-name').value = '';
-      document.getElementById('inp-deck-rounds').value = r.planSettings.targetRoundsPerLesson || 5;
-    }
-
-    modal.classList.add('open');
-  }
-
-  function renderAll() {
-    const r = getReviewState();
-    renderDeckHierarchy(r);
-    renderAddItemControls(r);
-    renderReviewItemsTable(r);
-    if (EP_Core.getLang() === 'en') EP_Core.applyLanguageToDOM();
-  }
-
-  function initReviewApp() {
-    const inpDate = document.getElementById('inp-new-item-date');
-    inpDate.value = EP_Core.formatVNDate(EP_Core.todayISO());
-    inpDate.addEventListener('input', () => EP_Core.formatVNDateInputMask(inpDate));
-
-    document.getElementById('sel-new-item-deck').onchange = (e) => {
-      const r = getReviewState();
-      r.lastSelectedDeckId = e.target.value;
-      const chosen = r.decks.find((d) => d.id === e.target.value);
-      if (chosen) document.getElementById('inp-new-item-target').value = chosen.targetRounds;
-      const db = EP_Core.getMasterDB();
-      db.review = r;
-      EP_Core.saveMasterDB(db, true);
-    };
-
-    document.getElementById('btn-add-review-item').onclick = () => {
-      const r = getReviewState();
-      const deckId = document.getElementById('sel-new-item-deck').value;
-      const title = document.getElementById('inp-new-item-title').value.trim();
-      const rawDate = document.getElementById('inp-new-item-date').value;
-      const targetRounds = Math.max(1, Number(document.getElementById('inp-new-item-target').value || 5));
-
-      if (!deckId) {
-        EP_Core.showToast('⚠️ Vui lòng tạo ít nhất 1 Bộ Con ở Khối 1 trước.');
-        return;
-      }
-      if (!title) {
-        EP_Core.showToast('⚠️ Vui lòng nhập tên bài học cần ôn.');
-        return;
-      }
-      const parsedISO = EP_Core.parseVNDateToISO(rawDate);
-      if (!parsedISO) {
-        inpDate.classList.add('input-invalid');
-        EP_Core.showToast('❌ Ngày tháng không hợp lệ theo lịch thực tế! Hãy nhập đúng DD/MM/YYYY.');
-        return;
-      }
-
-      r.lastSelectedDeckId = deckId;
-      if (!r.activeDeckFilter.includes(deckId)) r.activeDeckFilter.push(deckId);
-      r.items.unshift({
-        id: 'rev_' + Date.now(),
-        deckId,
-        title,
-        reps: 0,
-        interval: 0,
-        ease: 2.5,
-        targetRounds,
-        completed: false,
-        nextReview: parsedISO
-      });
-
-      document.getElementById('inp-new-item-title').value = '';
-      saveReviewState(r);
-      EP_Core.showToast(`✅ Đã thêm bài "${title}" vào danh sách ôn tập!`);
-    };
-
-    document.getElementById('btn-save-review-plan').onclick = () => {
-      const r = getReviewState();
-      r.planSettings.maxDecksPerDay = Math.max(1, Number(document.getElementById('inp-plan-max-decks').value || 3));
-      r.planSettings.maxLessonsPerDeck = Math.max(1, Number(document.getElementById('inp-plan-lessons-per-deck').value || 2));
-      r.planSettings.targetRoundsPerLesson = Math.max(1, Number(document.getElementById('inp-plan-target-rounds').value || 5));
-      saveReviewState(r);
-      EP_Core.showToast('💾 Đã lưu chỉ tiêu kế hoạch ôn tập chủ động!');
-    };
-
-    document.getElementById('btn-select-all-decks').onclick = () => {
-      const r = getReviewState();
-      const allSelected = r.activeDeckFilter.length === r.decks.length;
-      r.activeDeckFilter = allSelected ? [] : r.decks.map((d) => d.id);
-      saveReviewState(r);
-    };
-
-    document.getElementById('btn-add-parent-group').onclick = () => {
-      const name = prompt('Nhập tên Bộ Cha (nhóm tổng) mới:', '');
-      if (!name || !name.trim()) return;
-      const r = getReviewState();
-      if (!r.parentGroups.includes(name.trim())) {
-        r.parentGroups.push(name.trim());
-        saveReviewState(r);
-      }
-    };
-
-    document.getElementById('btn-open-deck-modal').onclick = () => openDeckModal(null, null);
-    document.getElementById('btn-close-deck-modal').onclick = () => document.getElementById('review-deck-modal').classList.remove('open');
-    document.getElementById('btn-cancel-deck-modal').onclick = () => document.getElementById('review-deck-modal').classList.remove('open');
-
-    document.getElementById('btn-save-deck-modal').onclick = () => {
-      const parentGroup = document.getElementById('sel-deck-parent').value;
-      const name = document.getElementById('inp-deck-name').value.trim();
-      const targetRounds = Math.max(1, Number(document.getElementById('inp-deck-rounds').value || 5));
-      const editId = document.getElementById('hid-deck-id').value;
-      if (!name) return;
-
-      const r = getReviewState();
-      if (editId) {
-        const d = r.decks.find((x) => x.id === editId);
-        if (d) { d.parentGroup = parentGroup; d.name = name; d.targetRounds = targetRounds; }
-      } else {
-        const newId = 'deck_' + Date.now();
-        r.decks.push({ id: newId, parentGroup, name, targetRounds });
-        r.activeDeckFilter.push(newId);
-        r.lastSelectedDeckId = newId;
-      }
-      document.getElementById('review-deck-modal').classList.remove('open');
-      saveReviewState(r);
-    };
-
-    document.querySelectorAll('#review-status-filters .pill-btn').forEach((btn) => {
+    tbody.querySelectorAll('[data-del-item]').forEach(btn => {
       btn.onclick = () => {
-        document.querySelectorAll('#review-status-filters .pill-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentFilter = btn.getAttribute('data-filter');
+        const id = btn.getAttribute('data-del-item');
+        const db = ensureReviewState();
+        db.review.items = db.review.items.filter(x => x.id !== id);
+        C.saveMasterDB(db);
         renderAll();
       };
     });
+  }
 
-    document.getElementById('inp-review-search').oninput = (e) => {
-      searchQuery = e.target.value.trim();
-      renderAll();
-    };
+  function gradeItem(itemId, grade) {
+    const db = ensureReviewState();
+    const r = db.review;
+    const item = r.items.find(x => x.id === itemId);
+    if (!item) return;
 
-    // Header actions
-    document.getElementById('btn-rev-export').onclick = () => EP_Core.exportMasterJSON();
-    document.getElementById('inp-rev-import').onchange = (e) => {
-      if (e.target.files && e.target.files[0]) EP_Core.importMasterJSON(e.target.files[0]);
-    };
-    const guideModal = document.getElementById('review-guide-modal');
-    document.getElementById('btn-rev-guide').onclick = () => guideModal.classList.add('open');
-    document.getElementById('btn-close-rev-guide').onclick = () => guideModal.classList.remove('open');
-    document.getElementById('btn-ok-rev-guide').onclick = () => guideModal.classList.remove('open');
+    const today = C.todayISO();
+    const target = Number(r.settings.targetCycles || 5);
+    const base = Number(r.settings.baseDays || 1);
+    let ef = Number(item.ef || 2.5);
+    let reps = Number(item.reps || 0);
+    let interval = Number(item.interval || base);
 
-    document.getElementById('btn-rev-reset').onclick = () => {
-      EP_Core.confirmAction(
-        '⚠️ Xác Nhận Làm Trắng Review Tracker',
-        'Toàn bộ danh sách bài ôn tập và bộ giáo trình trong Review Tracker sẽ được làm trắng.',
-        () => {
-          const db = EP_Core.getMasterDB();
-          db.review = EP_Core.createBlankMasterDB().review;
-          EP_Core.saveMasterDB(db);
-          renderAll();
-          EP_Core.showToast('🗑️ Đã làm trắng dữ liệu Review Tracker.');
-        },
-        true
-      );
-    };
+    if (grade === 'hard') {
+      ef = Math.max(1.3, ef - 0.2);
+      interval = 1;
+    } else if (grade === 'good') {
+      reps += 1;
+      interval = reps === 1 ? base : Math.max(2, Math.round(interval * ef));
+    } else {
+      ef = ef + 0.15;
+      reps += 1;
+      interval = reps === 1 ? base + 1 : Math.max(3, Math.round(interval * ef * 1.3));
+    }
 
-    window.addEventListener('ep-db-updated', renderAll);
+    item.ef = Number(ef.toFixed(2));
+    item.reps = reps;
+    item.interval = interval;
+    item.lastReview = today;
+    item.nextReview = C.addDaysISO(today, interval);
+
+    if (reps >= target) {
+      item.completed = true;
+    }
+
+    C.saveMasterDB(db);
+    renderAll();
+    const lang = C.getLang();
+    C.showToast(item.completed
+      ? (lang === 'en' ? `🏆 Mastered "${item.title}"!` : `🏆 Chúc mừng! Đã hoàn thành đủ vòng bài "${item.title}"!`)
+      : (lang === 'en' ? `Next review: ${C.formatVNDate(item.nextReview)}` : `Đã chấm xong! Lịch ôn kế tiếp: ${C.formatVNDate(item.nextReview)}`));
+  }
+
+  function deleteParent(parentId) {
+    const db = ensureReviewState();
+    const r = db.review;
+    if (r.parents.length <= 1) return;
+    const childIds = r.decks.filter(d => d.parentId === parentId).map(d => d.id);
+    r.parents = r.parents.filter(p => p.id !== parentId);
+    r.decks = r.decks.filter(d => d.parentId !== parentId);
+    if (!r.decks.length) {
+      r.decks.push({ id: uid('deck'), parentId: r.parents[0].id, name: 'Default Deck' });
+    }
+    r.items = r.items.filter(it => !childIds.includes(it.deckId));
+    r.activeDeckIds = r.activeDeckIds.filter(id => !childIds.includes(id));
+    r.lastSelectedDeckId = r.decks[0].id;
+    C.saveMasterDB(db);
     renderAll();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initReviewApp);
-  } else {
-    initReviewApp();
+  function deleteDeck(deckId) {
+    const db = ensureReviewState();
+    const r = db.review;
+    if (r.decks.length <= 1) return;
+    r.decks = r.decks.filter(d => d.id !== deckId);
+    r.items = r.items.filter(it => it.deckId !== deckId);
+    r.activeDeckIds = r.activeDeckIds.filter(id => id !== deckId);
+    if (r.lastSelectedDeckId === deckId) r.lastSelectedDeckId = r.decks[0].id;
+    C.saveMasterDB(db);
+    renderAll();
   }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-rev-tab]').forEach(btn => {
+      btn.onclick = () => switchTab(btn.getAttribute('data-rev-tab'));
+    });
+
+    const guideModal = document.getElementById('modal-review-guide');
+    const openG = document.getElementById('btn-review-guide');
+    if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
+    const closeX = document.getElementById('btn-close-rev-guide-x');
+    const closeOk = document.getElementById('btn-close-rev-guide-ok');
+    if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
+    if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
+
+    const selAll = document.getElementById('btn-rev-select-all');
+    if (selAll) {
+      selAll.onclick = () => {
+        const db = ensureReviewState();
+        db.review.activeDeckIds = db.review.decks.map(d => d.id);
+        C.saveMasterDB(db);
+        renderAll();
+      };
+    }
+
+    const clrAll = document.getElementById('btn-rev-clear-all');
+    if (clrAll) {
+      clrAll.onclick = () => {
+        const db = ensureReviewState();
+        db.review.activeDeckIds = [];
+        C.saveMasterDB(db);
+        renderAll();
+      };
+    }
+
+    const enforceChk = document.getElementById('chk-rev-enforce-quota');
+    if (enforceChk) {
+      enforceChk.onchange = () => {
+        const db = ensureReviewState();
+        db.review.settings.enforceQuota = enforceChk.checked;
+        C.saveMasterDB(db);
+        renderAll();
+      };
+    }
+
+    const btnAddItem = document.getElementById('btn-rev-add-item');
+    if (btnAddItem) {
+      btnAddItem.onclick = () => {
+        const lang = C.getLang();
+        const deckId = document.getElementById('rev-add-deck').value;
+        const title = document.getElementById('rev-add-title').value.trim();
+        const dateVN = document.getElementById('rev-add-date').value.trim();
+        const note = document.getElementById('rev-add-note').value.trim();
+
+        if (!title) {
+          C.showToast(lang === 'en' ? 'Please enter a lesson title.' : 'Vui lòng nhập tên bài học!');
+          return;
+        }
+        const isoDate = C.parseVNDateToISO(dateVN);
+        if (!isoDate) {
+          C.showToast(lang === 'en' ? 'Invalid calendar date DD/MM/YYYY.' : 'Ngày bắt đầu ôn không tồn tại trên lịch thực tế (DD/MM/YYYY)!');
+          return;
+        }
+
+        const db = ensureReviewState();
+        db.review.lastSelectedDeckId = deckId;
+        if (!db.review.activeDeckIds.includes(deckId)) {
+          db.review.activeDeckIds.push(deckId);
+        }
+        db.review.items.push({
+          id: uid('rev'),
+          deckId,
+          title,
+          note,
+          nextReview: isoDate,
+          reps: 0,
+          interval: Number(db.review.settings.baseDays || 1),
+          ef: 2.5,
+          completed: false
+        });
+        C.saveMasterDB(db);
+        document.getElementById('rev-add-title').value = '';
+        document.getElementById('rev-add-note').value = '';
+        renderAll();
+        C.showToast(lang === 'en' ? 'Lesson added!' : 'Đã thêm bài ôn tập mới!');
+      };
+    }
+
+    const btnAddParent = document.getElementById('btn-rev-add-parent');
+    if (btnAddParent) {
+      btnAddParent.onclick = () => {
+        const inp = document.getElementById('rev-new-parent-name');
+        const name = inp.value.trim();
+        if (!name) return;
+        const db = ensureReviewState();
+        db.review.parents.push({ id: uid('parent'), name });
+        inp.value = '';
+        C.saveMasterDB(db);
+        renderAll();
+      };
+    }
+
+    const btnAddChild = document.getElementById('btn-rev-add-child');
+    if (btnAddChild) {
+      btnAddChild.onclick = () => {
+        const parentId = document.getElementById('rev-child-parent-select').value;
+        const inp = document.getElementById('rev-new-child-name');
+        const name = inp.value.trim();
+        if (!name || !parentId) return;
+        const db = ensureReviewState();
+        const newId = uid('deck');
+        db.review.decks.push({ id: newId, parentId, name });
+        db.review.activeDeckIds.push(newId);
+        db.review.lastSelectedDeckId = newId;
+        inp.value = '';
+        C.saveMasterDB(db);
+        renderAll();
+      };
+    }
+
+    const btnSaveCfg = document.getElementById('btn-rev-save-cfg');
+    if (btnSaveCfg) {
+      btnSaveCfg.onclick = () => {
+        const db = ensureReviewState();
+        db.review.settings.dailyQuota = Math.max(1, Number(document.getElementById('rev-cfg-quota').value || 5));
+        db.review.settings.targetCycles = Math.max(1, Number(document.getElementById('rev-cfg-cycles').value || 5));
+        db.review.settings.baseDays = Math.max(1, Number(document.getElementById('rev-cfg-base-days').value || 1));
+        C.saveMasterDB(db);
+        renderAll();
+        C.showToast(C.getLang() === 'en' ? 'Settings saved!' : 'Đã lưu cấu hình ôn tập!');
+      };
+    }
+
+    const libFilter = document.getElementById('rev-lib-filter-deck');
+    const libSearch = document.getElementById('rev-lib-search');
+    if (libFilter) libFilter.onchange = () => renderLibraryTable(ensureReviewState().review);
+    if (libSearch) libSearch.oninput = () => renderLibraryTable(ensureReviewState().review);
+
+    window.addEventListener('ep-db-updated', renderAll);
+    window.addEventListener('ep-lang-changed', renderAll);
+  }
+
+  bindEvents();
+  renderAll();
 })();

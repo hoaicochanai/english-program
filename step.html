@@ -3,288 +3,294 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Step Tracker V5.1 — Theo Dõi Lộ Trình &amp; Lịch Học Chủ Động</title>
-  <link rel="stylesheet" href="style.css?v=5.1" />
+  <title>Step Tracker V6.0 – Lịch Tuần Kiểu Google Sheets &amp; Mốc 200h</title>
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
-<body data-module-page="step">
+<body>
   <header class="app-header">
     <div class="header-inner">
       <div class="header-title-group">
-        <a href="index.html?v=5.1" class="btn btn-header btn-sm">⬅️ Trang chủ</a>
-        <h1 class="header-title">⏱ STEP TRACKER <span class="version-badge">V5.1</span></h1>
-        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Sẵn sàng</span>
+        <h1 class="header-title">
+          ⏱️ Step Tracker
+          <span class="version-badge">V6.0 Final</span>
+        </h1>
+        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
       </div>
       <div class="header-actions">
-        <button type="button" id="btn-step-export" class="btn btn-header btn-sm">📥 Export Data (.json)</button>
-        <label class="btn btn-header btn-sm" style="cursor:pointer;">
-          📤 Import Data (.json)
-          <input type="file" id="inp-step-import" accept=".json,application/json" style="display:none;" />
-        </label>
-        <button type="button" id="btn-step-guide" class="btn btn-header btn-sm">📖 Hướng dẫn sử dụng</button>
-        <button type="button" id="btn-step-reset" class="btn btn-danger btn-sm">🗑️ Làm trắng dữ liệu</button>
+        <button type="button" class="btn btn-header btn-sm" id="btn-step-guide">📖 Hướng dẫn sử dụng</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- TAB NAVIGATION -->
-    <nav class="tabs-nav" id="step-tabs-nav">
-      <button type="button" class="tab-btn active" data-tab="tab-weekly">📅 1. Lịch Học Tuần &amp; Slot</button>
-      <button type="button" class="tab-btn" data-tab="tab-courses">📚 2. Giáo Trình, Giai Đoạn &amp; Tiến Độ</button>
-      <button type="button" class="tab-btn" data-tab="tab-milestones">🏆 3. Timeline Mốc Vàng, Heatmap &amp; Thi 200h</button>
-      <button type="button" class="tab-btn" data-tab="tab-settings">⚙️ 4. Cài Đặt Slot, Nhóm Cha–Con &amp; Ngày Nghỉ</button>
+    <!-- ====================================================================
+         1. HORIZONTAL WORKSPACE TABS (4 CLEAN TABS)
+         ==================================================================== -->
+    <nav class="tab-bar" role="tablist">
+      <button type="button" class="tab-btn active" data-step-tab="week" data-i18n="📅 Weekly Study Sheet">📅 Lịch Chấm Công Tuần</button>
+      <button type="button" class="tab-btn" data-step-tab="curriculum" data-i18n="📚 Sequential Curricula">📚 Lộ Trình Giáo Trình</button>
+      <button type="button" class="tab-btn" data-step-tab="exam200" data-i18n="🏆 200h Exam Milestones">🏆 Mốc Thi Kiểm Tra 200h</button>
+      <button type="button" class="tab-btn" data-step-tab="settings" data-i18n="⚙️ Slots & Program Groups">⚙️ Cấu Hình Slot &amp; Nhóm Giáo Trình</button>
     </nav>
 
     <!-- ====================================================================
-         TAB 1: LỊCH HỌC TUẦN & SLOT (USER-DRIVEN REDESIGN)
+         TAB 1: GOOGLE SHEETS-STYLE WEEKLY STUDY SHEET
          ==================================================================== -->
-    <section id="tab-weekly" class="step-tab-panel">
-      <div class="card" id="step_card_weekly">
+    <section id="step-pane-week" class="tab-pane active">
+      <!-- KPI Pulse Row -->
+      <div class="pulse-bar">
+        <div class="pulse-item">
+          <div class="pulse-label" data-i18n="⏱️ Total Accumulated Hours">⏱️ Tổng Giờ Tích Lũy Toàn Khóa</div>
+          <div class="pulse-value" id="step-kpi-total-hours">0.0 giờ</div>
+        </div>
+        <div class="pulse-item">
+          <div class="pulse-label" data-i18n="📅 Actual Study Days">📅 Số Ngày Thực Học</div>
+          <div class="pulse-value" id="step-kpi-study-days">0 ngày</div>
+        </div>
+        <div class="pulse-item">
+          <div class="pulse-label" data-i18n="🎯 Next 200h Exam Progress">🎯 Tiến Độ Tới Mốc Thi 200h</div>
+          <div class="pulse-value" id="step-kpi-next-200h">0.0 / 200h</div>
+        </div>
+      </div>
+
+      <!-- Week Navigator & Weekly Summary Card -->
+      <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
-            <h2 class="card-title"><span class="block-tag">Khối 1</span> Lịch Học Tuần Chủ Động</h2>
-            <span class="badge badge-navy" id="lbl-week-range">--/--/---- → --/--/----</span>
-            <span class="badge badge-good" id="lbl-week-hours">Tuần này: 0.0 giờ</span>
+            <span class="block-tag" id="step-week-tag">Tuần 1</span>
+            <h2 class="card-title" id="step-week-range-title">07/09/2026 – 13/09/2026</h2>
           </div>
-          <div class="crud-actions">
-            <button type="button" id="btn-week-prev" class="btn btn-outline btn-sm">◀ Tuần trước</button>
-            <button type="button" id="btn-week-today" class="btn btn-subtle btn-sm">📍 Tuần hiện tại</button>
-            <button type="button" id="btn-week-next" class="btn btn-outline btn-sm">Tuần sau ▶</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-xs btn-subtle" id="btn-step-prev-week">◀ Tuần trước</button>
+            <button type="button" class="btn btn-xs btn-outline" id="btn-step-curr-week">📍 Tuần hiện tại</button>
+            <button type="button" class="btn btn-xs btn-subtle" id="btn-step-next-week">Tuần sau ▶</button>
           </div>
         </div>
 
-        <div style="font-size:0.81rem;color:var(--text-muted);margin-bottom:10px;">
-          💡 Bấm vào từng ô Slot để chọn <b>Chương trình học</b> và <b>Trạng thái</b> (<code>Good</code>, <code>Inprocess</code>, <code>Bad</code>, <code>Ignore</code> hoặc Trống). Bấm nút trên đầu cột ngày để chuyển đổi <b>Ngày Học ⇄ Ngày Nghỉ</b>.
-        </div>
-
-        <div class="weekly-grid-wrap" id="weekly-grid-container"></div>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         TAB 2: GIÁO TRÌNH, GIAI ĐOẠN TỰ THIẾT KẾ & TIẾN ĐỘ
-         ==================================================================== -->
-    <section id="tab-courses" class="step-tab-panel" style="display:none;">
-      <!-- KHỐI 2A: USER-DEFINED SEQUENTIAL STAGES -->
-      <div class="card" id="step_card_stages">
-        <div class="card-header">
-          <div class="card-title-wrap">
-            <h2 class="card-title"><span class="block-tag">Khối 2A</span> Lộ Trình Các Giai Đoạn Tự Thiết Kế</h2>
-            <span class="badge badge-navy" id="lbl-total-hours-badge">Tổng giờ thực học: 0.0 giờ</span>
-          </div>
-          <div class="crud-actions">
-            <button type="button" id="btn-add-stage" class="btn btn-sm">➕ Thêm giai đoạn</button>
+        <!-- Weekly Progress & Shortcuts Hint -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;font-size:0.85rem;">
+          <div id="step-week-stats-line" style="font-weight:700;color:var(--navy);">Tuần này: 0.0 / 15.0 giờ • 0 ngày học</div>
+          <div style="color:var(--text-muted);" data-i18n="⌨️ Shortcuts on focused cell: 1=Good | 2=Inprocess | 3=Bad | 4=Ignore | 0=Clear">
+            ⌨️ Phím tắt tại ô đang chọn: <b>1</b>=Good | <b>2</b>=Inprocess | <b>3</b>=Bad | <b>4</b>=Ignore | <b>0</b>=Trống
           </div>
         </div>
-        <div style="font-size:0.81rem;color:var(--text-muted);margin-bottom:10px;">
-          🔒 Mỗi giai đoạn có mục tiêu giờ và nội dung riêng. Giai đoạn tiếp theo chỉ mở khóa khi giai đoạn liền trước đạt <b>100%</b>.
-        </div>
-        <div id="stages-container" class="grid-2"></div>
-      </div>
 
-      <!-- KHỐI 2B: THỐNG KÊ PHÂN CẤP NHÓM CHA -> NHÁNH CON (CHỈ GIỜ & SỐ NGÀY) -->
-      <div class="card" id="step_card_hierarchy_stats">
-        <div class="card-header">
-          <h2 class="card-title"><span class="block-tag">Khối 2B</span> Thống Kê Phân Cấp Nhóm Cha – Nhánh Con</h2>
-        </div>
-        <div id="hierarchy-stats-container"></div>
-      </div>
-
-      <!-- KHỐI 2C: QUẢN LÝ GIÁO TRÌNH & BÀI HỌC THÔNG MINH -->
-      <div class="card" id="step_card_courses">
-        <div class="card-header">
-          <div class="card-title-wrap">
-            <h2 class="card-title"><span class="block-tag">Khối 2C</span> Danh Sách Giáo Trình &amp; Bài Học</h2>
-          </div>
-          <div class="crud-actions">
-            <button type="button" id="btn-open-course-modal" class="btn btn-sm">➕ Thêm bộ giáo trình</button>
-          </div>
-        </div>
-        <div id="courses-list-container"></div>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         TAB 3: TIMELINE MỐC VÀNG, HEATMAP & THI 200H
-         ==================================================================== -->
-    <section id="tab-milestones" class="step-tab-panel" style="display:none;">
-      <div class="grid-2">
-        <!-- KHỐI 3A: TIMELINE MỐC VÀNG & SỔ ĐIỂM THI 200H -->
-        <div class="card" id="step_card_timeline">
-          <div class="card-header">
-            <h2 class="card-title"><span class="block-tag">Khối 3A</span> Timeline Mốc Vàng &amp; Sổ Điểm Thi 200h</h2>
-            <button type="button" id="btn-add-exam-score" class="btn btn-outline btn-sm">➕ Ghi điểm thi</button>
-          </div>
-          <div id="exam-scores-box" style="margin-bottom:12px;"></div>
-          <div id="milestones-timeline-box" class="timeline-list"></div>
+        <div class="progress-track" style="margin-bottom:14px;">
+          <div class="progress-fill" id="step-week-progress-bar" style="width:0%;"></div>
         </div>
 
-        <!-- KHỐI 3B: BẢN ĐỒ NHIỆT (HEATMAP) & THỐNG KÊ NGÀY HỌC -->
-        <div class="card" id="step_card_heatmap">
-          <div class="card-header">
-            <h2 class="card-title"><span class="block-tag">Khối 3B</span> Bản Đồ Nhiệt &amp; Ngày Thực Học</h2>
-          </div>
-          <div id="heatmap-summary-kpis" class="grid-2" style="margin-bottom:12px;"></div>
-          <div id="heatmap-grid-box" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+        <!-- Google Sheets-Style Weekly Grid -->
+        <div class="table-wrap">
+          <table class="sheet-table" id="step-weekly-sheet-table">
+            <thead id="step-sheet-thead"></thead>
+            <tbody id="step-sheet-tbody"></tbody>
+          </table>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         TAB 4: CÀI ĐẶT SLOT, NHÓM CHA–CON & NGÀY NGHỈ
+         TAB 2: SEQUENTIAL CURRICULUM STAGES & LESSON LOCKING
          ==================================================================== -->
-    <section id="tab-settings" class="step-tab-panel" style="display:none;">
-      <!-- KHỐI 4A: THỜI LƯỢNG CHUẨN & NGÀY NGHỈ CỐ ĐỊNH -->
-      <div class="card" id="step_card_general_settings">
+    <section id="step-pane-curriculum" class="tab-pane">
+      <div class="card">
         <div class="card-header">
-          <h2 class="card-title"><span class="block-tag">Khối 4A</span> Thời Lượng Slot &amp; Ngày Nghỉ Cố Định</h2>
+          <div class="card-title-wrap">
+            <span class="block-tag">Lộ trình nối tiếp</span>
+            <h2 class="card-title" data-i18n="📚 Sequential Curriculum Stages">📚 Quản Lý Giai Đoạn Giáo Trình Nối Tiếp</h2>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-step-open-add-stage">➕ Thêm giai đoạn</button>
+        </div>
+        <div id="step-stages-container"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 3: 200-HOUR EXAM MILESTONE LOG
+         ==================================================================== -->
+    <section id="step-pane-exam200" class="tab-pane">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <span class="block-tag">Kiểm tra 200h</span>
+            <h2 class="card-title" data-i18n="🏆 200-Hour Exam Log & Score Tracking">🏆 Nhật Ký Thi Kiểm Tra Sau Mỗi 200 Giờ Học</h2>
+          </div>
+        </div>
+
+        <div class="form-row" style="margin-bottom:14px;">
+          <div class="form-group" style="min-width:140px;">
+            <label class="form-label" for="step-exam-milestone" data-i18n="Milestone (Hours)">Mốc giờ thi</label>
+            <input type="number" id="step-exam-milestone" class="form-input" step="200" min="200" value="200" />
+          </div>
+          <div class="form-group" style="min-width:150px;">
+            <label class="form-label" for="step-exam-date" data-i18n="Exam Date (DD/MM/YYYY)">Ngày thi (DD/MM/YYYY)</label>
+            <input type="text" id="step-exam-date" class="form-input input-date-vn" placeholder="DD/MM/YYYY" maxlength="10" />
+          </div>
+          <div class="form-group" style="min-width:160px;">
+            <label class="form-label" for="step-exam-type" data-i18n="Test Format">Đề thi / Chứng chỉ</label>
+            <input type="text" id="step-exam-type" class="form-input" placeholder="VD: TOEIC Practice / Cambridge" />
+          </div>
+          <div class="form-group" style="min-width:130px;">
+            <label class="form-label" for="step-exam-score" data-i18n="Score">Điểm số</label>
+            <input type="text" id="step-exam-score" class="form-input" placeholder="VD: 450/990" />
+          </div>
+          <div class="form-group" style="flex:1;min-width:180px;">
+            <label class="form-label" for="step-exam-note" data-i18n="Reflection / Note">Nhận xét tiến bộ</label>
+            <input type="text" id="step-exam-note" class="form-input" placeholder="VD: Nghe rõ hơn phần hội thoại ngắn" />
+          </div>
+          <div class="form-group">
+            <button type="button" class="btn" id="btn-step-add-exam">➕ Ghi điểm thi 200h</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="Milestone">Mốc giờ</th>
+                <th data-i18n="Date">Ngày thi</th>
+                <th data-i18n="Test">Bài thi</th>
+                <th data-i18n="Score">Điểm số</th>
+                <th data-i18n="Notes">Nhận xét</th>
+                <th style="width:70px;"></th>
+              </tr>
+            </thead>
+            <tbody id="step-exam-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB 4: FLEXIBLE SLOTS (WHERE + SLOT + MULTIPLIER) & PROGRAM GROUPS
+         ==================================================================== -->
+    <section id="step-pane-settings" class="tab-pane">
+      <!-- General Start Date & Weekly Target -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <span class="block-tag">Mốc khởi đầu</span>
+            <h2 class="card-title" data-i18n="📅 Course Start Date & Weekly Hour Target">📅 Ngày Bắt Đầu Khóa Học &amp; Mục Tiêu Giờ / Tuần</h2>
+          </div>
         </div>
         <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Số phút thực học mỗi Slot hoàn thành (Good)</label>
-            <input type="number" id="inp-net-minutes" class="input" min="5" max="180" value="25" style="width:140px;" />
+          <div class="form-group" style="min-width:190px;">
+            <label class="form-label" for="step-cfg-start-date" data-i18n="Week 1 Monday (DD/MM/YYYY)">Thứ Hai của Tuần 1 (DD/MM/YYYY)</label>
+            <input type="text" id="step-cfg-start-date" class="form-input input-date-vn" placeholder="DD/MM/YYYY" maxlength="10" />
+          </div>
+          <div class="form-group" style="min-width:180px;">
+            <label class="form-label" for="step-cfg-weekly-target" data-i18n="Weekly Target (Hours)">Mục tiêu giờ học / tuần</label>
+            <input type="number" id="step-cfg-weekly-target" class="form-input" step="0.5" min="1" max="80" value="15" />
           </div>
           <div class="form-group">
-            <label class="form-label">Ngày nghỉ cố định trong tuần</label>
-            <select id="sel-default-rest-day" class="select" style="width:170px;">
-              <option value="-1">Không có (Học 7 ngày)</option>
-              <option value="0" selected>Chủ Nhật</option>
-              <option value="1">Thứ Hai</option>
-              <option value="2">Thứ Ba</option>
-              <option value="3">Thứ Tư</option>
-              <option value="4">Thứ Năm</option>
-              <option value="5">Thứ Sáu</option>
-              <option value="6">Thứ Bảy</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <button type="button" id="btn-save-general-settings" class="btn btn-sm">💾 Lưu cài đặt chung</button>
+            <button type="button" class="btn" id="btn-step-save-general">💾 Lưu cấu hình chung</button>
           </div>
         </div>
       </div>
 
-      <!-- KHỐI 4B: QUẢN LÝ NHÓM CHA & NHÁNH CON (MÀU KHÔNG TRÙNG) -->
-      <div class="card" id="step_card_groups_settings">
+      <!-- Flexible Slots Manager (Where + Slot + Multiplier + On/Off) -->
+      <div class="card">
         <div class="card-header">
-          <h2 class="card-title"><span class="block-tag">Khối 4B</span> Nhóm Cha – Nhánh Con &amp; Bảng Màu Riêng Biệt</h2>
-          <div class="crud-actions">
-            <button type="button" id="btn-add-step-parent" class="btn btn-outline btn-sm">➕ Thêm Nhóm Cha</button>
-            <button type="button" id="btn-add-step-program" class="btn btn-sm">➕ Thêm Nhánh Con</button>
+          <div class="card-title-wrap">
+            <span class="block-tag">Lưới Slot</span>
+            <h2 class="card-title" data-i18n="🧩 Flexible Study Slots (Where + Slot + Multiplier)">🧩 Quản Lý Các Ô Học Linh Hoạt (Where + Slot + Hệ Số Ô)</h2>
           </div>
+          <button type="button" class="btn btn-sm" id="btn-step-add-slot">➕ Thêm Slot mới</button>
         </div>
-        <div id="settings-groups-container"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="Where (Context)">Where (Bối cảnh / Địa điểm)</th>
+                <th data-i18n="Slot Name">Tên Slot</th>
+                <th data-i18n="Header Color">Màu tiêu đề</th>
+                <th data-i18n="Slot Multiplier (Hours)">Hệ số ô (Giờ thực tế)</th>
+                <th data-i18n="Status">Bật / Tắt</th>
+                <th style="width:70px;"></th>
+              </tr>
+            </thead>
+            <tbody id="step-slots-tbody"></tbody>
+          </table>
+        </div>
       </div>
 
-      <!-- KHỐI 4C: DANH SÁCH SLOT HÀNG NGÀY (CHỈ STT, TÊN SLOT & SẮP XẾP THỨ TỰ) -->
-      <div class="card" id="step_card_slots_settings">
+      <!-- Parent-Child Program Groups Manager -->
+      <div class="card">
         <div class="card-header">
-          <h2 class="card-title"><span class="block-tag">Khối 4C</span> Danh Sách Slot Hàng Ngày (Sắp Xếp Thứ Tự Cá Nhân)</h2>
-          <button type="button" id="btn-add-custom-slot" class="btn btn-sm">➕ Thêm Slot mới</button>
+          <div class="card-title-wrap">
+            <span class="block-tag">Nhóm giáo trình</span>
+            <h2 class="card-title" data-i18n="🎨 Parent-Child Program Groups (Direct Edit & Color Picker)">🎨 Quản Lý Nhóm Giáo Trình Cha – Con (Sửa Trực Tiếp &amp; Gợi Ý Màu)</h2>
+          </div>
         </div>
-        <div id="settings-slots-list"></div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <input type="text" id="step-new-pgroup-name" class="form-input" style="flex:1;min-width:180px;" placeholder="Tên Nhóm Cha mới (VD: Effortless English)" />
+          <button type="button" class="btn btn-outline btn-sm" id="btn-step-add-pgroup" data-i18n="➕ Add Parent Group">➕ Thêm Nhóm Cha</button>
+        </div>
+        <div class="form-row" style="margin-bottom:14px;">
+          <select id="step-child-pgroup-select" class="form-select" style="flex:1;min-width:160px;"></select>
+          <input type="text" id="step-new-pchild-name" class="form-input" style="flex:1;min-width:170px;" placeholder="Tên Giáo trình con (VD: Flow English)" />
+          <input type="color" id="step-new-pchild-color" value="#1D4ED8" style="width:44px;height:36px;border:1px solid var(--border);border-radius:6px;cursor:pointer;" />
+          <button type="button" class="btn btn-sm" id="btn-step-add-pchild">➕ Thêm giáo trình mới</button>
+        </div>
+        <div id="step-program-groups-tree"></div>
       </div>
     </section>
   </main>
 
-  <!-- MODAL THÊM / SỬA GIAI ĐOẠN (KHỐI 2A) -->
-  <div id="stage-modal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:480px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="stage-modal-title">➕ Thêm Giai Đoạn Mới</h3>
-        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-stage-modal">✖</button>
-      </div>
-      <input type="hidden" id="hid-stage-id" />
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Tên giai đoạn</label>
-        <input type="text" id="inp-stage-name" class="input" placeholder="Ví dụ: Giai đoạn 1 — Nền tảng Phát âm &amp; Nghe sâu" />
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Mục tiêu số giờ hoàn thành giai đoạn</label>
-        <input type="number" id="inp-stage-hours" class="input" min="1" max="5000" value="50" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Mô tả trọng tâm của giai đoạn</label>
-        <textarea id="txt-stage-desc" class="textarea" rows="3" placeholder="Nội dung hoặc tiêu chuẩn cần đạt để chuyển sang giai đoạn tiếp theo..."></textarea>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-subtle" id="btn-cancel-stage-modal">Hủy</button>
-        <button type="button" class="btn" id="btn-save-stage-modal">💾 Lưu giai đoạn</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL THÊM BỘ GIÁO TRÌNH & TẠO NHANH BÀI HỌC (KHỐI 2C) -->
-  <div id="course-modal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:560px;">
-      <div class="modal-header">
-        <h3 class="modal-title">➕ Tạo Bộ Giáo Trình Mới</h3>
-        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-course-modal">✖</button>
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Chọn Nhánh Con (Hệ thống tự động gắn Nhóm Cha tương ứng)</label>
-        <select id="sel-course-program" class="select"></select>
-        <div id="lbl-auto-parent-preview" style="font-size:0.78rem;color:var(--navy);font-weight:700;margin-top:3px;"></div>
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Tên bộ giáo trình</label>
-        <input type="text" id="inp-course-title" class="input" placeholder="Ví dụ: Flow English — 51 Videos" />
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Số vòng lặp mục tiêu mặc định mỗi bài</label>
-        <input type="number" id="inp-course-est-rounds" class="input" min="1" max="100" value="7" style="width:130px;" />
-      </div>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label class="form-label">Cách tạo nhanh danh sách bài học</label>
-        <select id="sel-course-gen-mode" class="select">
-          <option value="lines">Dán danh sách tên từng bài (mỗi dòng 1 bài)</option>
-          <option value="prefix">Tạo tự động theo tiền tố + số lượng (Ví dụ: Lesson 01 → 51)</option>
-        </select>
-      </div>
-      <div id="box-gen-lines" class="form-group">
-        <label class="form-label">Danh sách tên bài học (mỗi dòng 1 bài)</label>
-        <textarea id="txt-course-lesson-lines" class="textarea" rows="5" placeholder="Lesson 01 - A Kiss&#10;Lesson 02 - Bubba's Food&#10;Lesson 03 - Changed"></textarea>
-      </div>
-      <div id="box-gen-prefix" class="form-row" style="display:none;">
-        <div class="form-group" style="flex:1;">
-          <label class="form-label">Tiền tố tên bài</label>
-          <input type="text" id="inp-course-prefix" class="input" value="Lesson " />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Số lượng bài</label>
-          <input type="number" id="inp-course-count" class="input" min="1" max="300" value="20" style="width:110px;" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-subtle" id="btn-cancel-course-modal">Hủy</button>
-        <button type="button" class="btn" id="btn-save-course-modal">💾 Tạo giáo trình</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL HƯỚNG DẪN SỬ DỤNG -->
-  <div id="step-guide-modal" class="modal-backdrop">
+  <!-- ======================================================================
+       MODAL: ADD CURRICULUM STAGE + BATCH CREATE LESSONS
+       ====================================================================== -->
+  <div class="modal-backdrop" id="modal-step-add-stage">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Step Tracker V5.1</h3>
-        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-step-guide">✖</button>
+        <h3 class="modal-title" data-i18n="➕ Add Sequential Curriculum Stage">➕ Thêm Giai Đoạn Giáo Trình Mới</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-stage-x">✖</button>
       </div>
-      <div style="font-size:0.88rem;line-height:1.6;">
-        <p><b>1. Lịch Học Tuần Chủ Động (Tab 1):</b></p>
-        <ul>
-          <li>Hiển thị đúng danh sách Slot theo thứ tự STT bạn đã cài đặt. Bấm vào ô bất kỳ để chọn chương trình học và trạng thái hoàn thành.</li>
-        </ul>
-        <p><b>2. Giáo Trình &amp; Giai Đoạn Tự Thiết Kế (Tab 2):</b></p>
-        <ul>
-          <li>Bạn tự thêm bao nhiêu giai đoạn tùy ý; giai đoạn sau tự động mở khóa khi giai đoạn trước đạt 100%.</li>
-          <li>Khi một bài học đạt đủ số vòng mục tiêu, bài đó tự động khóa lại (<code>🔒</code>) để bảo vệ thành quả; muốn chỉnh sửa chỉ cần bấm mở khóa và xác nhận.</li>
-        </ul>
+      <div class="form-group">
+        <label class="form-label" for="step-stage-program" data-i18n="Select Child Program">Chọn Giáo Trình Con</label>
+        <select id="step-stage-program" class="form-select"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="step-stage-goal" data-i18n="Stage Goal / Target">Mục tiêu riêng của giai đoạn này</label>
+        <input type="text" id="step-stage-goal" class="form-input" placeholder="VD: Nghe hiểu 95% tốc độ tự nhiên, phản xạ nhanh Mini-Story" />
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:1;min-width:140px;">
+          <label class="form-label" for="step-stage-prefix" data-i18n="Lesson Prefix">Tiền tố tên bài</label>
+          <input type="text" id="step-stage-prefix" class="form-input" value="Video" />
+        </div>
+        <div class="form-group" style="width:120px;">
+          <label class="form-label" for="step-stage-count" data-i18n="Lesson Count">Số lượng bài</label>
+          <input type="number" id="step-stage-count" class="form-input" min="1" max="200" value="30" />
+        </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn" id="btn-ok-step-guide">Đã hiểu</button>
+        <button type="button" class="btn btn-subtle" id="btn-close-stage-cancel">Hủy</button>
+        <button type="button" class="btn" id="btn-save-new-stage" data-i18n="Create Stage & Lessons">Tạo Giai Đoạn &amp; Danh Sách Bài</button>
       </div>
     </div>
   </div>
 
-  <script src="drive-sync.js?v=5.1" data-module="step"></script>
+  <!-- ======================================================================
+       USER GUIDE MODAL
+       ====================================================================== -->
+  <div class="modal-backdrop" id="modal-step-guide">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="📖 Step Tracker V6.0 User Guide">📖 Hướng Dẫn Sử Dụng Step Tracker V6.0</h3>
+        <button type="button" class="btn btn-subtle btn-xs" id="btn-close-step-guide-x">✖</button>
+      </div>
+      <div style="font-size:0.92rem;line-height:1.6;">
+        <p><b>1. Bảng lưới chấm công tuần kiểu Google Sheets:</b> Hàng 1 hiển thị <b>Where</b> (bối cảnh/địa điểm), Hàng 2 là tên <b>Slot</b>, Hàng 3 cho phép chọn giáo trình riêng cho từng cột trong tuần đó (tự động kế thừa sang các tuần sau nhưng giữ nguyên lịch sử các tuần trước).</p>
+        <p><b>2. Chấm trạng thái &amp; Phím tắt:</b> Chọn trạng thái <b>Good</b> (tính 100% hệ số giờ), <b>Inprocess</b> (tính 50% hệ số giờ), <b>Bad</b> hoặc <b>Ignore</b> (0 giờ). Bạn có thể bấm phím số <code>1 / 2 / 3 / 4 / 0</code> ngay khi đang chọn ô.</p>
+        <p><b>3. Ngày nghỉ nhanh &amp; Khóa bài hoàn thành:</b> Bấm nút <b>Nghỉ</b> ở đầu dòng ngày để đánh dấu ngày nghỉ. Các bài học đã tích hoàn thành ở Tab 2 sẽ tự động khóa chống bấm nhầm và hỏi xác nhận nếu muốn mở khóa.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="btn-close-step-guide-ok">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="drive-sync.js?v=6" data-module="step"></script>
 </body>
 </html>
