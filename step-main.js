@@ -7,9 +7,19 @@
 
   let currentWeekIdx = 0;
   let initializedWeek = false;
+  let viewMode = 'full'; // 'full' | 'grouped'
+  let isWideMode = false;
 
   const DAY_NAMES_VI = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
   const DAY_NAMES_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  function escapeHTML(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   function renderTopKPIs(step) {
     const lang = C.getLang();
@@ -29,6 +39,49 @@
       const inCurrentBlock = stats.totalHours % 200;
       next200El.textContent = `${inCurrentBlock.toFixed(1)} / 200h (${lang === 'en' ? 'Target' : 'Mốc'} ${nextMilestone}h)`;
     }
+  }
+
+  function buildWhereClusters(activeSlots) {
+    const clusters = [];
+    const seen = new Map();
+    activeSlots.forEach((sl, idx) => {
+      const wName = (sl.where || 'Study').trim();
+      const key = wName.toLowerCase();
+      if (!seen.has(key)) {
+        const group = { where: wName, firstSlotId: sl.id, firstIndex: idx, slots: [] };
+        seen.set(key, group);
+        clusters.push(group);
+      }
+      seen.get(key).slots.push(sl);
+    });
+    return clusters;
+  }
+
+  function renderWhereJumpBar(activeSlots) {
+    const bar = document.getElementById('step-where-jump-bar');
+    if (!bar) return;
+    if (!activeSlots.length) {
+      bar.innerHTML = '';
+      return;
+    }
+    const clusters = buildWhereClusters(activeSlots);
+    bar.innerHTML = `<span style="font-size:0.78rem;font-weight:700;color:var(--text-muted);">📍 Nhảy nhanh cụm:</span>` +
+      clusters.map(cl => `
+        <button type="button" class="where-pill-btn" data-jump-slot="${cl.firstSlotId}" title="Cuộn tới ${escapeHTML(cl.where)}">
+          ${escapeHTML(cl.where)} (${cl.slots.length})
+        </button>`).join('');
+
+    bar.querySelectorAll('[data-jump-slot]').forEach(btn => {
+      btn.onclick = () => {
+        const targetSlotId = btn.getAttribute('data-jump-slot');
+        const scrollBox = document.getElementById('step-sheet-scroll-box');
+        const th = document.querySelector(`[data-th-slot="${targetSlotId}"]`);
+        if (scrollBox && th) {
+          const stickyWidth = 115;
+          scrollBox.scrollTo({ left: Math.max(0, th.offsetLeft - stickyWidth), behavior: 'smooth' });
+        }
+      };
+    });
   }
 
   function renderWeeklySheet() {
@@ -60,6 +113,8 @@
     }
 
     const activeSlots = (step.slots || []).filter(sl => sl.active !== false);
+    renderWhereJumpBar(activeSlots);
+
     const thead = document.getElementById('step-sheet-thead');
     const tbody = document.getElementById('step-sheet-tbody');
     if (!thead || !tbody) return;
@@ -72,37 +127,53 @@
       return;
     }
 
-    // Build 3-row Google Sheets-style Header:
-    // Row 1 = Where (Context), Row 2 = Slot Name, Row 3 = Curriculum Dropdown per column
+    // Order columns: either original order ('full') or grouped by Where cluster ('grouped')
+    let orderedSlots = activeSlots.slice();
+    const clusters = buildWhereClusters(activeSlots);
+    if (viewMode === 'grouped') {
+      orderedSlots = [];
+      clusters.forEach(cl => cl.slots.forEach(s => orderedSlots.push(s)));
+    }
+
     const progOptionsHTML = (selectedProgId) => (step.programs || []).map(p => {
       const parent = (step.programParents || []).find(g => g.id === p.parentId);
-      const label = parent ? `${parent.name} - ${p.name}` : p.name;
-      return `<option value="${p.id}" ${p.id === selectedProgId ? 'selected' : ''}>${label}</option>`;
+      const label = parent ? `${parent.name} › ${p.name}` : p.name;
+      return `<option value="${p.id}" ${p.id === selectedProgId ? 'selected' : ''}>${escapeHTML(label)}</option>`;
     }).join('');
 
-    let row1 = `<th rowspan="3" style="min-width:135px;background:var(--navy);color:#fff;">${lang === 'en' ? 'Day / Date' : 'Thứ / Ngày'}</th>`;
+    let row1 = `<th rowspan="3" class="step-sticky-col" style="min-width:110px;max-width:125px;padding:6px 4px;font-size:0.82rem;">${lang === 'en' ? 'Day / Date' : 'Thứ / Ngày'}</th>`;
     let row2 = '';
     let row3 = '';
 
-    activeSlots.forEach(sl => {
-      const bg = sl.color || '#002D62';
+    if (viewMode === 'grouped') {
+      clusters.forEach(cl => {
+        const bg = cl.slots[0].color || '#3F7D6A';
+        row1 += `<th colspan="${cl.slots.length}" style="background:${bg};color:#fff;padding:5px 4px;font-size:0.8rem;border-right:2px solid rgba(255,255,255,0.45);">📍 ${escapeHTML(cl.where)} (${cl.slots.length})</th>`;
+      });
+    } else {
+      orderedSlots.forEach(sl => {
+        const bg = sl.color || '#3F7D6A';
+        row1 += `<th style="background:${bg};color:#fff;padding:4px 3px;font-size:0.76rem;min-width:84px;">${escapeHTML(sl.where || 'Study')}</th>`;
+      });
+    }
+
+    orderedSlots.forEach(sl => {
+      const bg = sl.color || '#3F7D6A';
       const effProgId = SC.getEffectiveWeekProgram(step, weekMonISO, sl.id);
       const effProg = (step.programs || []).find(p => p.id === effProgId);
-      const progTint = effProg && effProg.color ? effProg.color : '#1E3A8A';
+      const progTint = effProg && effProg.color ? effProg.color : '#355C8C';
 
-      row1 += `<th style="background:${bg};color:#fff;min-width:128px;font-size:0.8rem;">${sl.where || 'Study'}</th>`;
-      row2 += `<th style="background:${bg};opacity:0.93;color:#fff;font-size:0.86rem;">${sl.name}</th>`;
-      row3 += `<th style="background:#F0F4F9;padding:4px;">
-        <select class="sheet-prog-select" data-week-prog-slot="${sl.id}" style="border-left:4px solid ${progTint};">
+      row2 += `<th data-th-slot="${sl.id}" style="background:${bg};opacity:0.93;color:#fff;padding:4px 3px;font-size:0.82rem;min-width:84px;">${escapeHTML(sl.name)}</th>`;
+      row3 += `<th style="background:#F0F4F9;padding:3px 2px;">
+        <select class="step-prog-compact" data-week-prog-slot="${sl.id}" style="border-left:4px solid ${progTint};" title="Giáo trình áp dụng cho ${escapeHTML(sl.name)}">
           ${progOptionsHTML(effProgId)}
         </select>
       </th>`;
     });
 
-    row1 += `<th rowspan="3" style="min-width:85px;background:var(--navy);color:#fff;">${lang === 'en' ? 'Daily Hrs' : 'Tổng Giờ'}</th>`;
+    row1 += `<th rowspan="3" class="step-sticky-right" style="min-width:68px;padding:6px 4px;font-size:0.8rem;">${lang === 'en' ? 'Hours' : 'Giờ'}</th>`;
     thead.innerHTML = `<tr>${row1}</tr><tr>${row2}</tr><tr>${row3}</tr>`;
 
-    // Bind weekly curriculum selector (inherits forward, keeps past untouched)
     thead.querySelectorAll('[data-week-prog-slot]').forEach(sel => {
       sel.onchange = () => {
         const slotId = sel.getAttribute('data-week-prog-slot');
@@ -117,7 +188,6 @@
       };
     });
 
-    // Build 7 Clean Day Rows (NO Study/Rest toggle button as requested)
     let weekHours = 0;
     let weekStudyDays = 0;
     let bodyHTML = '';
@@ -131,15 +201,15 @@
       let dailyHours = 0;
       let cellsHTML = '';
 
-      activeSlots.forEach(sl => {
+      orderedSlots.forEach(sl => {
         const status = dayLog[sl.id] || '';
         if (status === 'good') dailyHours += unitHours;
         else if (status === 'inprocess') dailyHours += unitHours * 0.5;
 
         const cls = status ? `status-${status}` : '';
         cellsHTML += `
-          <td style="padding:3px;">
-            <select class="cell-select ${cls}" data-cell-date="${dateISO}" data-cell-slot="${sl.id}">
+          <td style="padding:2px;">
+            <select class="step-cell-compact ${cls}" data-cell-date="${dateISO}" data-cell-slot="${sl.id}">
               <option value="" ${status === '' ? 'selected' : ''}>—</option>
               <option value="good" ${status === 'good' ? 'selected' : ''}>Good</option>
               <option value="inprocess" ${status === 'inprocess' ? 'selected' : ''}>Inprocess</option>
@@ -155,17 +225,18 @@
       }
 
       const rowStyle = isToday ? 'background:#EFF6FF;' : '';
+      const stickyDayBg = isToday ? 'background:#DBEAFE;' : 'background:#fff;';
 
       bodyHTML += `
         <tr style="${rowStyle}">
-          <td class="sheet-day-cell">
-            <div style="font-weight:700;color:${isToday ? '#1D4ED8' : 'var(--navy)'};">
+          <td class="step-sticky-col" style="${stickyDayBg}padding:4px 6px;text-align:left;">
+            <div style="font-weight:700;font-size:0.82rem;color:${isToday ? '#1D4ED8' : 'var(--navy)'};white-space:nowrap;">
               ${dayLabel} ${isToday ? '📍' : ''}
             </div>
-            <div style="font-size:0.78rem;color:var(--text-muted);">${C.formatVNDate(dateISO)}</div>
+            <div style="font-size:0.74rem;color:var(--text-muted);">${C.formatVNDate(dateISO)}</div>
           </td>
           ${cellsHTML}
-          <td style="font-weight:800;color:${dailyHours > 0 ? 'var(--good)' : 'var(--text-muted)'};">
+          <td class="step-sticky-right" style="font-weight:800;font-size:0.84rem;color:${dailyHours > 0 ? 'var(--good)' : 'var(--text-muted)'};padding:4px;">
             ${dailyHours.toFixed(1)}h
           </td>
         </tr>`;
@@ -173,7 +244,6 @@
 
     tbody.innerHTML = bodyHTML;
 
-    // Update Weekly Stats Line & Progress Bar
     const target = Number(step.weeklyTargetHours || 15);
     const pct = Math.min(100, Math.round((weekHours / target) * 100));
     const statsLine = document.getElementById('step-week-stats-line');
@@ -188,8 +258,7 @@
       progBar.style.width = `${pct}%`;
     }
 
-    // Bind Status Cell Dropdowns + Keyboard Shortcuts (1/2/3/4/0)
-    tbody.querySelectorAll('.cell-select').forEach(sel => {
+    tbody.querySelectorAll('.step-cell-compact').forEach(sel => {
       sel.onchange = () => {
         const dKey = sel.getAttribute('data-cell-date');
         const sId = sel.getAttribute('data-cell-slot');
@@ -232,6 +301,44 @@
         const db = SC.ensureStepState();
         currentWeekIdx = Math.max(0, SC.getWeekIndex(db.step.startDate, C.todayISO()));
         renderWeeklySheet();
+      };
+    }
+
+    const scrollStartBtn = document.getElementById('btn-step-scroll-start');
+    const scrollEndBtn = document.getElementById('btn-step-scroll-end');
+    if (scrollStartBtn) {
+      scrollStartBtn.onclick = () => {
+        const box = document.getElementById('step-sheet-scroll-box');
+        if (box) box.scrollTo({ left: 0, behavior: 'smooth' });
+      };
+    }
+    if (scrollEndBtn) {
+      scrollEndBtn.onclick = () => {
+        const box = document.getElementById('step-sheet-scroll-box');
+        if (box) box.scrollTo({ left: box.scrollWidth, behavior: 'smooth' });
+      };
+    }
+
+    const viewModeBtn = document.getElementById('btn-step-toggle-view-mode');
+    if (viewModeBtn) {
+      viewModeBtn.onclick = () => {
+        viewMode = viewMode === 'full' ? 'grouped' : 'full';
+        viewModeBtn.textContent = viewMode === 'full'
+          ? '🧩 Chế độ: Bảng đầy đủ'
+          : '📍 Chế độ: Gom theo Where';
+        renderWeeklySheet();
+      };
+    }
+
+    const wideBtn = document.getElementById('btn-step-toggle-wide');
+    if (wideBtn) {
+      wideBtn.onclick = () => {
+        isWideMode = !isWideMode;
+        const container = document.getElementById('step-main-container');
+        if (container) {
+          container.style.maxWidth = isWideMode ? '98vw' : '';
+        }
+        wideBtn.textContent = isWideMode ? '↔ Thu gọn khung chuẩn' : '↔ Mở rộng khung';
       };
     }
 

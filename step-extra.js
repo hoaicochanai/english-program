@@ -5,6 +5,77 @@
   const SC = window.EP_StepCore;
   if (!C || !SC) return;
 
+  let dcBusy = false;
+  let dcStep = 1;
+  let dcAction = null;
+
+  function escapeHTML(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ========================================================================
+     1. DOUBLE CONFIRM MODAL (ANTI DOUBLE-CLICK STACKING)
+     ======================================================================== */
+  function closeDoubleConfirm() {
+    const modal = document.getElementById('modal-step-double-confirm');
+    if (modal) modal.classList.remove('open');
+    dcBusy = false;
+    dcStep = 1;
+    dcAction = null;
+  }
+
+  function openDoubleConfirm(title, step1Html, step2Html, onConfirm) {
+    if (dcBusy) return;
+    const modal = document.getElementById('modal-step-double-confirm');
+    if (!modal) {
+      if (window.confirm(step1Html.replace(/<[^>]+>/g, '')) && window.confirm(step2Html.replace(/<[^>]+>/g, ''))) {
+        onConfirm();
+      }
+      return;
+    }
+
+    dcBusy = true;
+    dcStep = 1;
+    dcAction = onConfirm;
+
+    const titleEl = document.getElementById('step-dc-title');
+    const badgeEl = document.getElementById('step-dc-step-badge');
+    const msgEl = document.getElementById('step-dc-message');
+    const nextBtn = document.getElementById('btn-step-dc-next');
+    const cancelBtn = document.getElementById('btn-step-dc-cancel');
+    const closeBtn = document.getElementById('btn-step-dc-close');
+
+    titleEl.textContent = title;
+    badgeEl.textContent = 'Xác nhận lần 1 / 2';
+    badgeEl.className = 'badge badge-warn';
+    msgEl.innerHTML = step1Html;
+    nextBtn.textContent = 'Tiếp tục tới Bước 2 →';
+    nextBtn.className = 'btn btn-outline';
+
+    modal.classList.add('open');
+
+    cancelBtn.onclick = closeDoubleConfirm;
+    closeBtn.onclick = closeDoubleConfirm;
+    nextBtn.onclick = () => {
+      if (dcStep === 1) {
+        dcStep = 2;
+        badgeEl.textContent = 'Xác nhận lần 2 / 2 (Chốt thao tác)';
+        badgeEl.className = 'badge badge-danger';
+        msgEl.innerHTML = step2Html;
+        nextBtn.textContent = '✅ Xác nhận thực hiện ngay';
+        nextBtn.className = 'btn btn-danger';
+      } else if (dcStep === 2) {
+        const fn = dcAction;
+        closeDoubleConfirm();
+        if (typeof fn === 'function') fn();
+      }
+    };
+  }
+
   function switchTab(tabName) {
     document.querySelectorAll('[data-step-tab]').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-step-tab') === tabName);
@@ -24,8 +95,18 @@
     return g ? `${g.name} › ${p.name}` : p.name;
   }
 
+  function buildSwatchRowHTML(currentHex, attrName, attrVal) {
+    const curUpper = String(currentHex || '').toUpperCase();
+    return `<div class="swatch-row">` +
+      SC.SCIENTIFIC_PALETTE.map(c => {
+        const isActive = c.hex.toUpperCase() === curUpper ? 'active' : '';
+        return `<button type="button" class="swatch-btn ${isActive}" style="background:${c.hex};" title="${c.name} (${c.hex})" ${attrName}="${attrVal}" data-swatch-hex="${c.hex}"></button>`;
+      }).join('') +
+      `</div>`;
+  }
+
   /* ========================================================================
-     TAB 2: CURRICULUM HOURS BREAKDOWN + SEQUENTIAL STAGES & AUTO-LOCK
+     TAB 2: CURRICULUM HOURS BREAKDOWN + INDEPENDENT ROADMAPS PER PARENT
      ======================================================================== */
   function renderTab2() {
     const db = SC.ensureStepState();
@@ -42,10 +123,10 @@
         const dayCount = st.days ? st.days.size : 0;
         return `
           <tr>
-            <td style="font-weight:700;color:var(--navy);">${parent ? parent.name : '—'}</td>
+            <td style="font-weight:700;color:var(--navy);">${parent ? escapeHTML(parent.name) : '—'}</td>
             <td>
-              <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color || '#002D62'};margin-right:6px;"></span>
-              <span style="font-weight:700;">${p.name}</span>
+              <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color || '#3F7D6A'};margin-right:6px;"></span>
+              <span style="font-weight:700;">${escapeHTML(p.name)}</span>
             </td>
             <td style="font-weight:800;color:var(--good);">${st.hours.toFixed(1)} ${lang === 'en' ? 'hrs' : 'giờ'}</td>
             <td>${dayCount} ${lang === 'en' ? 'days' : 'ngày'}</td>
@@ -54,61 +135,97 @@
       }).join('');
     }
 
-    // 2B. Sequential Curriculum Stages
+    // 2B. Independent Stages Grouped by Parent Curriculum
     const container = document.getElementById('step-stages-container');
     if (!container) return;
 
-    if (!step.stages.length) {
-      container.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-weight:600;">
-        ${lang === 'en'
-          ? 'No curriculum stages yet. Click "+ Add stage" to create your sequential study roadmap.'
-          : 'Chưa có giai đoạn giáo trình nào. Bấm "➕ Thêm giai đoạn" để tạo lộ trình nối tiếp (VD: Effortless English → Original → Session 01..30).'}
-      </div>`;
-      return;
-    }
+    const progToParent = new Map((step.programs || []).map(p => [p.id, p.parentId]));
 
-    let previousCompleted = true;
-    container.innerHTML = step.stages.map((st, idx) => {
-      const totalLessons = (st.lessons || []).length;
-      const doneLessons = (st.lessons || []).filter(l => l.done).length;
-      const isStageDone = totalLessons > 0 && doneLessons === totalLessons;
-      const isUnlocked = idx === 0 || previousCompleted;
-      previousCompleted = isStageDone;
+    container.innerHTML = (step.programParents || []).map(parent => {
+      const parentStages = [];
+      (step.stages || []).forEach((st, globalIdx) => {
+        if (progToParent.get(st.programId) === parent.id) {
+          parentStages.push({ st, globalIdx });
+        }
+      });
 
-      const prog = (step.programs || []).find(p => p.id === st.programId);
-      const badgeColor = prog && prog.color ? prog.color : '#002D62';
+      const stagesBody = !parentStages.length
+        ? `<div style="padding:12px;text-align:center;color:var(--text-muted);font-size:0.84rem;background:#F8FAFC;border-radius:6px;">
+            Chưa có giai đoạn nào cho <b>${escapeHTML(parent.name)}</b>. Bấm <b>"➕ Thêm giai đoạn"</b> ở góc trên để tạo lộ trình riêng cho bộ này.
+          </div>`
+        : parentStages.map((entry, localIdx) => {
+            const st = entry.st;
+            const gIdx = entry.globalIdx;
+            const prog = (step.programs || []).find(p => p.id === st.programId);
+            const badgeColor = prog && prog.color ? prog.color : (parent.toneColor || '#3F7D6A');
+            const totalLessons = (st.lessons || []).length;
+            const doneLessons = (st.lessons || []).filter(l => l.done).length;
+            const isStageDone = totalLessons > 0 && doneLessons === totalLessons;
 
-      const lessonsHTML = (st.lessons || []).map((ls, lIdx) => {
-        const locked = Boolean(ls.done);
-        return `
-          <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:5px;border:1px solid ${locked ? '#A7F3D0' : 'var(--border)'};background:${locked ? '#EAFBF0' : '#fff'};font-size:0.8rem;cursor:${isUnlocked ? 'pointer' : 'not-allowed'};">
-            <input type="checkbox" data-stage-idx="${idx}" data-lesson-idx="${lIdx}" ${locked ? 'checked' : ''} ${!isUnlocked ? 'disabled' : ''} />
-            <span style="font-weight:600;color:${locked ? 'var(--good)' : '#1A1A1A'};">${ls.title}</span>
-            ${locked ? '<span title="Locked">🔒</span>' : ''}
-          </label>`;
-      }).join('');
+            const lessonsHTML = (st.lessons || []).map((ls, lIdx) => {
+              const done = Boolean(ls.done);
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:5px 8px;border-radius:5px;border:1px solid ${done ? '#A7F3D0' : 'var(--border-light)'};background:${done ? '#EAFBF0' : '#fff'};margin-bottom:4px;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;flex:1;min-width:190px;">
+                    <input type="checkbox" data-stage-idx="${gIdx}" data-lesson-idx="${lIdx}" ${done ? 'checked' : ''} />
+                    <span style="font-size:0.76rem;color:var(--text-muted);font-weight:700;">#${lIdx + 1}</span>
+                    <span style="font-weight:700;font-size:0.86rem;color:${done ? 'var(--good)' : '#1A1A1A'};">${escapeHTML(ls.title)}</span>
+                    ${done ? '<span title="Đã hoàn thành">🔒</span>' : ''}
+                  </label>
+                  <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                    <input type="text" class="form-control" style="padding:2px 6px;font-size:0.78rem;width:190px;height:26px;" placeholder="Ghi chú ngắn..." value="${escapeHTML(ls.note || '')}" data-lesson-note-s="${gIdx}" data-lesson-note-l="${lIdx}" />
+                    <button type="button" class="btn btn-xs btn-subtle" title="Đẩy lên" data-move-lesson="up" data-ms="${gIdx}" data-ml="${lIdx}" ${lIdx === 0 ? 'disabled' : ''}>↑</button>
+                    <button type="button" class="btn btn-xs btn-subtle" title="Đẩy xuống" data-move-lesson="down" data-ms="${gIdx}" data-ml="${lIdx}" ${lIdx === totalLessons - 1 ? 'disabled' : ''}>↓</button>
+                    <button type="button" class="btn btn-xs btn-subtle" title="Xóa bài" data-del-lesson-s="${gIdx}" data-del-lesson-l="${lIdx}">×</button>
+                  </div>
+                </div>`;
+            }).join('');
+
+            return `
+              <div style="border:1px solid var(--border);border-left:5px solid ${badgeColor};border-radius:7px;padding:10px 12px;margin-bottom:10px;background:#fff;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;">
+                    <span class="block-tag">Giai đoạn ${localIdx + 1}</span>
+                    <span class="badge badge-navy">${prog ? escapeHTML(prog.name) : '—'}</span>
+                    <input type="text" class="form-control" style="max-width:280px;font-weight:700;color:var(--navy);padding:3px 8px;height:30px;" value="${escapeHTML(st.name || `Giai đoạn ${localIdx + 1}`)}" data-edit-stage-name="${gIdx}" />
+                    <span class="badge ${isStageDone ? 'badge-good' : 'badge-warn'}">
+                      ${isStageDone ? '✅ Hoàn thành' : `Tiến độ: ${doneLessons}/${totalLessons}`}
+                    </span>
+                  </div>
+                  <div style="display:flex;gap:5px;align-items:center;">
+                    <button type="button" class="btn btn-xs btn-outline" data-append-lessons="${gIdx}">➕ Dán thêm bài</button>
+                    <button type="button" class="btn btn-xs btn-danger" data-del-stage="${gIdx}">✖ Xóa giai đoạn</button>
+                  </div>
+                </div>
+                ${st.goal ? `<div style="font-size:0.83rem;color:var(--text-muted);margin-bottom:8px;">🎯 ${escapeHTML(st.goal)}</div>` : ''}
+                <div>${lessonsHTML}</div>
+              </div>`;
+          }).join('');
 
       return `
-        <div style="border:1px solid var(--border);border-left:5px solid ${badgeColor};border-radius:8px;padding:12px;margin-bottom:12px;background:${isUnlocked ? '#fff' : '#F8FAFC'};opacity:${isUnlocked ? '1' : '0.72'};">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="block-tag">${lang === 'en' ? `Stage ${idx + 1}` : `Giai đoạn ${idx + 1}`}</span>
-              <strong style="color:var(--navy);font-size:1rem;">${getProgramFullName(step, st.programId)}</strong>
-              <span class="badge ${isStageDone ? 'badge-good' : (isUnlocked ? 'badge-warn' : 'badge-navy')}">
-                ${isStageDone
-                  ? (lang === 'en' ? '✅ Completed' : '✅ Hoàn thành')
-                  : (isUnlocked
-                    ? (lang === 'en' ? `In Progress (${doneLessons}/${totalLessons})` : `Đang học (${doneLessons}/${totalLessons})`)
-                    : (lang === 'en' ? '🔒 Waiting for Previous Stage' : '🔒 Chờ hoàn thành giai đoạn trước'))}
-              </span>
+        <div style="border:1.5px solid var(--border);border-radius:8px;padding:12px;margin-bottom:14px;background:#FAFCFF;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--border-light);">
+            <div style="font-weight:800;font-size:1rem;color:var(--navy);">
+              📁 Bộ Lớn: ${escapeHTML(parent.name)} <span style="font-weight:500;font-size:0.82rem;color:var(--text-muted);">(${parentStages.length} giai đoạn độc lập)</span>
             </div>
-            <button type="button" class="btn btn-xs btn-danger" data-del-stage="${idx}">✖</button>
           </div>
-          ${st.goal ? `<div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:8px;">🎯 ${st.goal}</div>` : ''}
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">${lessonsHTML}</div>
+          ${stagesBody}
         </div>`;
     }).join('');
 
+    // Bind Stage Name Inline Edit
+    container.querySelectorAll('[data-edit-stage-name]').forEach(inp => {
+      inp.onchange = () => {
+        const sIdx = Number(inp.getAttribute('data-edit-stage-name'));
+        const cur = SC.ensureStepState();
+        if (cur.step.stages[sIdx] && inp.value.trim()) {
+          cur.step.stages[sIdx].name = inp.value.trim();
+          C.saveMasterDB(cur);
+        }
+      };
+    });
+
+    // Bind Lesson Checkbox (Auto-lock on complete, Double Confirm on unlock)
     container.querySelectorAll('[data-stage-idx]').forEach(chk => {
       chk.onchange = () => {
         const sIdx = Number(chk.getAttribute('data-stage-idx'));
@@ -123,11 +240,10 @@
           renderTab2();
         } else {
           chk.checked = true;
-          C.confirmAction(
-            lang === 'en' ? '🔓 Unlock Completed Lesson?' : '🔓 Mở Khóa Bài Học Đã Hoàn Thành?',
-            lang === 'en'
-              ? `Lesson <b>${lesson.title}</b> is locked because it was marked completed. Unlock it?`
-              : `Bài học <b>${lesson.title}</b> đã tự động khóa sau khi hoàn thành để tránh bấm nhầm. Bạn có chắc muốn mở khóa không?`,
+          openDoubleConfirm(
+            '🔓 Xác Nhận Mở Khóa Bài Học',
+            `Bài <b>${escapeHTML(lesson.title)}</b> đã được đánh dấu hoàn thành và khóa tự động. Bạn muốn mở khóa bài này?`,
+            `Xác nhận lần 2: Trạng thái hoàn thành của bài <b>${escapeHTML(lesson.title)}</b> sẽ chuyển về chưa học.`,
             () => {
               const latest = SC.ensureStepState();
               if (latest.step.stages[sIdx] && latest.step.stages[sIdx].lessons[lIdx]) {
@@ -135,20 +251,109 @@
                 C.saveMasterDB(latest);
                 renderTab2();
               }
-            },
-            false
+            }
           );
         }
       };
     });
 
-    container.querySelectorAll('[data-del-stage]').forEach(btn => {
-      btn.onclick = () => {
-        const idx = Number(btn.getAttribute('data-del-stage'));
+    // Bind Lesson Short Note
+    container.querySelectorAll('[data-lesson-note-s]').forEach(inp => {
+      inp.onchange = () => {
+        const sIdx = Number(inp.getAttribute('data-lesson-note-s'));
+        const lIdx = Number(inp.getAttribute('data-lesson-note-l'));
         const cur = SC.ensureStepState();
-        cur.step.stages.splice(idx, 1);
+        const lesson = cur.step.stages[sIdx] && cur.step.stages[sIdx].lessons[lIdx];
+        if (lesson) {
+          lesson.note = inp.value.trim();
+          C.saveMasterDB(cur);
+        }
+      };
+    });
+
+    // Bind Reorder Lesson (Up / Down)
+    container.querySelectorAll('[data-move-lesson]').forEach(btn => {
+      btn.onclick = () => {
+        const dir = btn.getAttribute('data-move-lesson');
+        const sIdx = Number(btn.getAttribute('data-ms'));
+        const lIdx = Number(btn.getAttribute('data-ml'));
+        const cur = SC.ensureStepState();
+        const list = cur.step.stages[sIdx] && cur.step.stages[sIdx].lessons;
+        if (!list) return;
+        const swapIdx = dir === 'up' ? lIdx - 1 : lIdx + 1;
+        if (swapIdx < 0 || swapIdx >= list.length) return;
+        const tmp = list[lIdx];
+        list[lIdx] = list[swapIdx];
+        list[swapIdx] = tmp;
         C.saveMasterDB(cur);
         renderTab2();
+      };
+    });
+
+    // Bind Delete Single Lesson (Double Confirm)
+    container.querySelectorAll('[data-del-lesson-s]').forEach(btn => {
+      btn.onclick = () => {
+        const sIdx = Number(btn.getAttribute('data-del-lesson-s'));
+        const lIdx = Number(btn.getAttribute('data-del-lesson-l'));
+        const cur = SC.ensureStepState();
+        const lesson = cur.step.stages[sIdx] && cur.step.stages[sIdx].lessons[lIdx];
+        if (!lesson) return;
+
+        openDoubleConfirm(
+          '🗑️ Xác Nhận Xóa Bài Học Khỏi Giai Đoạn',
+          `Bạn muốn xóa bài <b>${escapeHTML(lesson.title)}</b> khỏi danh sách lộ trình?`,
+          `Xác nhận lần 2: Xóa vĩnh viễn bài <b>${escapeHTML(lesson.title)}</b>.`,
+          () => {
+            const latest = SC.ensureStepState();
+            if (latest.step.stages[sIdx]) {
+              latest.step.stages[sIdx].lessons.splice(lIdx, 1);
+              C.saveMasterDB(latest);
+              renderTab2();
+            }
+          }
+        );
+      };
+    });
+
+    // Bind Append Multiline Lessons to Existing Stage
+    container.querySelectorAll('[data-append-lessons]').forEach(btn => {
+      btn.onclick = () => {
+        const sIdx = Number(btn.getAttribute('data-append-lessons'));
+        const raw = window.prompt('Nhập hoặc dán danh sách tên bài muốn thêm (ngăn cách bằng dấu phẩy "," hoặc chấm phẩy ";"):');
+        if (!raw || !raw.trim()) return;
+        const names = raw.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+        if (!names.length) return;
+        const cur = SC.ensureStepState();
+        if (cur.step.stages[sIdx]) {
+          names.forEach(title => {
+            cur.step.stages[sIdx].lessons.push({ title, note: '', done: false });
+          });
+          C.saveMasterDB(cur);
+          renderTab2();
+          C.showToast(`Đã thêm ${names.length} bài mới vào giai đoạn!`);
+        }
+      };
+    });
+
+    // Bind Delete Stage (Double Confirm)
+    container.querySelectorAll('[data-del-stage]').forEach(btn => {
+      btn.onclick = () => {
+        const sIdx = Number(btn.getAttribute('data-del-stage'));
+        const cur = SC.ensureStepState();
+        const st = cur.step.stages[sIdx];
+        if (!st) return;
+
+        openDoubleConfirm(
+          '🗑️ Xác Nhận Xóa Giai Đoạn Giáo Trình',
+          `Bạn muốn xóa giai đoạn <b>${escapeHTML(st.name || `Giai đoạn ${sIdx + 1}`)}</b> cùng toàn bộ danh sách bài bên trong?`,
+          `Xác nhận lần 2: Giai đoạn này sẽ bị xóa vĩnh viễn khỏi lộ trình.`,
+          () => {
+            const latest = SC.ensureStepState();
+            latest.step.stages.splice(sIdx, 1);
+            C.saveMasterDB(latest);
+            renderTab2();
+          }
+        );
       };
     });
   }
@@ -176,9 +381,9 @@
       <tr>
         <td><span class="badge badge-navy">${ex.milestone}h</span></td>
         <td>${C.formatVNDate(ex.date)}</td>
-        <td style="font-weight:600;">${ex.type || '—'}</td>
-        <td><span class="badge badge-good">${ex.score || '—'}</span></td>
-        <td>${ex.note || ''}</td>
+        <td style="font-weight:600;">${escapeHTML(ex.type || '—')}</td>
+        <td><span class="badge badge-good">${escapeHTML(ex.score || '—')}</span></td>
+        <td>${escapeHTML(ex.note || '')}</td>
         <td><button type="button" class="btn btn-xs btn-danger" data-del-exam="${idx}">✖</button></td>
       </tr>`).join('');
 
@@ -186,15 +391,26 @@
       btn.onclick = () => {
         const idx = Number(btn.getAttribute('data-del-exam'));
         const cur = SC.ensureStepState();
-        cur.step.exams.splice(idx, 1);
-        C.saveMasterDB(cur);
-        renderExams();
+        const ex = cur.step.exams[idx];
+        if (!ex) return;
+
+        openDoubleConfirm(
+          '🗑️ Xác Nhận Xóa Kết Quả Thi 200h',
+          `Bạn muốn xóa bản ghi thi mốc <b>${ex.milestone}h</b> (${C.formatVNDate(ex.date)})?`,
+          `Xác nhận lần 2: Xóa vĩnh viễn kết quả thi này.`,
+          () => {
+            const latest = SC.ensureStepState();
+            latest.step.exams.splice(idx, 1);
+            C.saveMasterDB(latest);
+            renderExams();
+          }
+        );
       };
     });
   }
 
   /* ========================================================================
-     TAB 4: FLEXIBLE SLOTS (WHERE + SLOT + ON/OFF) & MAJOR -> CURRICULA
+     TAB 4: FLEXIBLE SLOTS (10 PRESET COLORS) & PARENT/CHILD CURRICULA
      ======================================================================== */
   function renderSettings() {
     const db = SC.ensureStepState();
@@ -207,25 +423,46 @@
     if (minsInp) minsInp.value = step.slotMinutes || 25;
     if (targetInp) targetInp.value = step.weeklyTargetHours || 15;
 
-    // 1. Flexible Slots Table (NO slot multiplier, NO fixed clock hours)
+    // 1. Flexible Slots Table with 10 Scientific Swatches + Custom Color Picker
     const slotsTbody = document.getElementById('step-slots-tbody');
     if (slotsTbody) {
-      slotsTbody.innerHTML = step.slots.map((sl, idx) => `
-        <tr>
-          <td style="font-weight:700;color:var(--text-muted);">${idx + 1}</td>
-          <td><input type="text" class="form-input" data-slot-field="where" data-slot-idx="${idx}" value="${sl.where || ''}" /></td>
-          <td><input type="text" class="form-input" data-slot-field="name" data-slot-idx="${idx}" value="${sl.name || ''}" /></td>
-          <td><input type="color" data-slot-field="color" data-slot-idx="${idx}" value="${sl.color || '#002D62'}" style="width:42px;height:32px;border:1px solid var(--border);border-radius:5px;cursor:pointer;" /></td>
-          <td>
-            <label style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--navy);cursor:pointer;">
-              <input type="checkbox" data-slot-active="${idx}" ${sl.active !== false ? 'checked' : ''} />
-              <span>${sl.active !== false ? 'On' : 'Off'}</span>
-            </label>
-          </td>
-          <td>
-            ${step.slots.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-del-slot="${idx}">✖</button>` : ''}
-          </td>
-        </tr>`).join('');
+      slotsTbody.innerHTML = step.slots.map((sl, idx) => {
+        const curColor = sl.color || '#3F7D6A';
+        return `
+          <tr>
+            <td style="font-weight:700;color:var(--text-muted);">${idx + 1}</td>
+            <td><input type="text" class="form-input" data-slot-field="where" data-slot-idx="${idx}" value="${escapeHTML(sl.where || '')}" /></td>
+            <td><input type="text" class="form-input" data-slot-field="name" data-slot-idx="${idx}" value="${escapeHTML(sl.name || '')}" /></td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                ${buildSwatchRowHTML(curColor, 'data-slot-swatch-idx', idx)}
+                <input type="color" data-slot-field="color" data-slot-idx="${idx}" value="${curColor}" title="Chỉnh màu tự do" style="width:28px;height:24px;border:1px solid var(--border);border-radius:4px;cursor:pointer;padding:0;" />
+              </div>
+            </td>
+            <td>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--navy);cursor:pointer;">
+                <input type="checkbox" data-slot-active="${idx}" ${sl.active !== false ? 'checked' : ''} />
+                <span>${sl.active !== false ? 'On' : 'Off'}</span>
+              </label>
+            </td>
+            <td>
+              ${step.slots.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-del-slot="${idx}">✖</button>` : ''}
+            </td>
+          </tr>`;
+      }).join('');
+
+      slotsTbody.querySelectorAll('[data-slot-swatch-idx]').forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.getAttribute('data-slot-swatch-idx'));
+          const hex = btn.getAttribute('data-swatch-hex');
+          const cur = SC.ensureStepState();
+          if (!cur.step.slots[idx]) return;
+          cur.step.slots[idx].color = hex;
+          C.saveMasterDB(cur);
+          renderSettings();
+          window.dispatchEvent(new Event('ep-step-refresh'));
+        };
+      });
 
       slotsTbody.querySelectorAll('[data-slot-field]').forEach(inp => {
         inp.onchange = () => {
@@ -235,6 +472,7 @@
           if (!cur.step.slots[idx]) return;
           cur.step.slots[idx][field] = inp.value;
           C.saveMasterDB(cur);
+          renderSettings();
           window.dispatchEvent(new Event('ep-step-refresh'));
         };
       });
@@ -255,18 +493,30 @@
         btn.onclick = () => {
           const idx = Number(btn.getAttribute('data-del-slot'));
           const cur = SC.ensureStepState();
-          cur.step.slots.splice(idx, 1);
-          C.saveMasterDB(cur);
-          renderSettings();
-          window.dispatchEvent(new Event('ep-step-refresh'));
+          const sl = cur.step.slots[idx];
+          if (!sl || cur.step.slots.length <= 1) return;
+
+          openDoubleConfirm(
+            '🗑️ Xác Nhận Xóa Slot',
+            `Bạn muốn xóa <b>${escapeHTML(sl.name)}</b> (${escapeHTML(sl.where)}) khỏi danh sách Slot?`,
+            `Xác nhận lần 2: Cột Slot này sẽ bị ẩn khỏi bảng chấm công tuần.`,
+            () => {
+              const latest = SC.ensureStepState();
+              if (latest.step.slots.length <= 1) return;
+              latest.step.slots.splice(idx, 1);
+              C.saveMasterDB(latest);
+              renderSettings();
+              window.dispatchEvent(new Event('ep-step-refresh'));
+            }
+          );
         };
       });
     }
 
-    // 2. Major Program -> Curricula Tree (Direct Edit + Non-Duplicate Color)
+    // 2. Parent & Child Curricula Tree with Tone Swatches + Explicit "Apply Same Tone"
     const pSel = document.getElementById('step-child-pgroup-select');
     if (pSel) {
-      pSel.innerHTML = step.programParents.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+      pSel.innerHTML = step.programParents.map(g => `<option value="${g.id}">${escapeHTML(g.name)}</option>`).join('');
     }
     const colorInp = document.getElementById('step-new-pchild-color');
     if (colorInp) {
@@ -277,23 +527,37 @@
     if (treeEl) {
       treeEl.innerHTML = step.programParents.map(g => {
         const children = step.programs.filter(p => p.parentId === g.id);
+        const parentTone = g.toneColor || '#3F7D6A';
+
         return `
-          <div style="border:1px solid var(--border-light);border-radius:6px;padding:10px;margin-bottom:10px;background:#FAFCFF;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-              <input type="text" class="form-input" data-edit-pgroup="${g.id}" value="${g.name}" style="font-weight:700;color:var(--navy);max-width:340px;" />
-              ${step.programParents.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-del-pgroup="${g.id}">✖</button>` : ''}
+          <div style="border:1.5px solid var(--border);border-left:5px solid ${parentTone};border-radius:7px;padding:10px 12px;margin-bottom:12px;background:#FAFCFF;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <input type="text" class="form-input" data-edit-pgroup="${g.id}" value="${escapeHTML(g.name)}" style="font-weight:700;color:var(--navy);max-width:260px;" />
+                ${buildSwatchRowHTML(parentTone, 'data-pgroup-swatch-id', g.id)}
+                <input type="color" data-edit-pgroup-tone="${g.id}" value="${parentTone}" title="Màu tông Bộ Lớn" style="width:28px;height:24px;border:1px solid var(--border);border-radius:4px;cursor:pointer;padding:0;" />
+                <button type="button" class="btn btn-xs btn-outline" data-apply-tone="${g.id}" title="Tạo dải sắc độ đồng tông cho các giáo trình con của bộ này">
+                  🎨 Áp dụng cùng tông
+                </button>
+              </div>
+              ${step.programParents.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-del-pgroup="${g.id}">✖ Xóa Bộ Lớn</button>` : ''}
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;padding-left:14px;">
-              ${children.map(c => `
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <input type="color" data-edit-pchild-color="${c.id}" value="${c.color || '#002D62'}" style="width:36px;height:30px;border:1px solid var(--border);border-radius:4px;cursor:pointer;" />
-                  <input type="text" class="form-input" data-edit-pchild-name="${c.id}" value="${c.name}" style="max-width:300px;" />
-                  ${step.programs.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-pchild="${c.id}">✖</button>` : ''}
-                </div>`).join('')}
+              ${children.map(c => {
+                const cColor = c.color || parentTone;
+                return `
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <input type="text" class="form-input" data-edit-pchild-name="${c.id}" value="${escapeHTML(c.name)}" style="max-width:230px;" />
+                    ${buildSwatchRowHTML(cColor, 'data-pchild-swatch-id', c.id)}
+                    <input type="color" data-edit-pchild-color="${c.id}" value="${cColor}" style="width:28px;height:24px;border:1px solid var(--border);border-radius:4px;cursor:pointer;padding:0;" />
+                    ${step.programs.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-pchild="${c.id}">✖</button>` : ''}
+                  </div>`;
+              }).join('')}
             </div>
           </div>`;
       }).join('');
 
+      // Parent name edit
       treeEl.querySelectorAll('[data-edit-pgroup]').forEach(inp => {
         inp.onchange = () => {
           const id = inp.getAttribute('data-edit-pgroup');
@@ -308,6 +572,63 @@
         };
       });
 
+      // Parent tone swatch / picker (does NOT auto-overwrite children until user clicks "Áp dụng cùng tông")
+      treeEl.querySelectorAll('[data-pgroup-swatch-id]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-pgroup-swatch-id');
+          const hex = btn.getAttribute('data-swatch-hex');
+          const cur = SC.ensureStepState();
+          const g = cur.step.programParents.find(x => x.id === id);
+          if (g) {
+            g.toneColor = hex;
+            C.saveMasterDB(cur);
+            renderSettings();
+          }
+        };
+      });
+
+      treeEl.querySelectorAll('[data-edit-pgroup-tone]').forEach(inp => {
+        inp.onchange = () => {
+          const id = inp.getAttribute('data-edit-pgroup-tone');
+          const cur = SC.ensureStepState();
+          const g = cur.step.programParents.find(x => x.id === id);
+          if (g) {
+            g.toneColor = inp.value;
+            C.saveMasterDB(cur);
+            renderSettings();
+          }
+        };
+      });
+
+      // Explicit "Áp dụng cùng tông" button with Double Confirm
+      treeEl.querySelectorAll('[data-apply-tone]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-apply-tone');
+          const cur = SC.ensureStepState();
+          const g = cur.step.programParents.find(x => x.id === id);
+          if (!g) return;
+          const baseHex = g.toneColor || '#3F7D6A';
+
+          openDoubleConfirm(
+            '🎨 Xác Nhận Áp Dụng Cùng Tông Màu',
+            `Áp dụng dải sắc độ đồng tông từ màu <b>${baseHex}</b> cho tất cả Giáo Trình Con thuộc Bộ Lớn <b>${escapeHTML(g.name)}</b>?`,
+            `Xác nhận lần 2: Màu của các Giáo Trình Con trong bộ <b>${escapeHTML(g.name)}</b> sẽ được cập nhật theo tông <b>${baseHex}</b>.`,
+            () => {
+              const latest = SC.ensureStepState();
+              const children = latest.step.programs.filter(p => p.parentId === id);
+              children.forEach((c, idx) => {
+                c.color = SC.generateHarmoniousTone(baseHex, idx);
+              });
+              C.saveMasterDB(latest);
+              renderSettings();
+              window.dispatchEvent(new Event('ep-step-refresh'));
+              C.showToast(`🎨 Đã áp dụng màu đồng tông cho "${g.name}"!`);
+            }
+          );
+        };
+      });
+
+      // Child name, swatch & color picker
       treeEl.querySelectorAll('[data-edit-pchild-name]').forEach(inp => {
         inp.onchange = () => {
           const id = inp.getAttribute('data-edit-pchild-name');
@@ -316,6 +637,22 @@
           if (p && inp.value.trim()) {
             p.name = inp.value.trim();
             C.saveMasterDB(cur);
+            renderSettings();
+            window.dispatchEvent(new Event('ep-step-refresh'));
+          }
+        };
+      });
+
+      treeEl.querySelectorAll('[data-pchild-swatch-id]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-pchild-swatch-id');
+          const hex = btn.getAttribute('data-swatch-hex');
+          const cur = SC.ensureStepState();
+          const p = cur.step.programs.find(x => x.id === id);
+          if (p) {
+            p.color = hex;
+            C.saveMasterDB(cur);
+            renderSettings();
             window.dispatchEvent(new Event('ep-step-refresh'));
           }
         };
@@ -329,36 +666,66 @@
           if (p) {
             p.color = inp.value;
             C.saveMasterDB(cur);
+            renderSettings();
             window.dispatchEvent(new Event('ep-step-refresh'));
           }
         };
       });
 
+      // Delete Parent Curriculum (Double Confirm)
       treeEl.querySelectorAll('[data-del-pgroup]').forEach(btn => {
         btn.onclick = () => {
           const id = btn.getAttribute('data-del-pgroup');
           const cur = SC.ensureStepState();
-          if (cur.step.programParents.length <= 1) return;
-          cur.step.programParents = cur.step.programParents.filter(x => x.id !== id);
-          cur.step.programs = cur.step.programs.filter(x => x.parentId !== id);
-          if (!cur.step.programs.length) {
-            cur.step.programs.push({ id: SC.uid('pc'), parentId: cur.step.programParents[0].id, name: 'Original', color: '#002D62' });
-          }
-          C.saveMasterDB(cur);
-          renderSettings();
-          window.dispatchEvent(new Event('ep-step-refresh'));
+          const g = cur.step.programParents.find(x => x.id === id);
+          if (!g || cur.step.programParents.length <= 1) return;
+
+          openDoubleConfirm(
+            '🗑️ Xác Nhận Xóa Bộ Giáo Trình Lớn',
+            `Bạn muốn xóa Bộ Lớn <b>${escapeHTML(g.name)}</b> cùng toàn bộ Giáo Trình Con bên trong?`,
+            `Xác nhận lần 2: Xóa vĩnh viễn Bộ Lớn <b>${escapeHTML(g.name)}</b>.`,
+            () => {
+              const latest = SC.ensureStepState();
+              if (latest.step.programParents.length <= 1) return;
+              latest.step.programParents = latest.step.programParents.filter(x => x.id !== id);
+              latest.step.programs = latest.step.programs.filter(x => x.parentId !== id);
+              if (!latest.step.programs.length) {
+                latest.step.programs.push({
+                  id: SC.uid('pc'),
+                  parentId: latest.step.programParents[0].id,
+                  name: 'Original',
+                  color: '#3F7D6A'
+                });
+              }
+              C.saveMasterDB(latest);
+              renderSettings();
+              window.dispatchEvent(new Event('ep-step-refresh'));
+            }
+          );
         };
       });
 
+      // Delete Child Curriculum (Double Confirm)
       treeEl.querySelectorAll('[data-del-pchild]').forEach(btn => {
         btn.onclick = () => {
           const id = btn.getAttribute('data-del-pchild');
           const cur = SC.ensureStepState();
-          if (cur.step.programs.length <= 1) return;
-          cur.step.programs = cur.step.programs.filter(x => x.id !== id);
-          C.saveMasterDB(cur);
-          renderSettings();
-          window.dispatchEvent(new Event('ep-step-refresh'));
+          const p = cur.step.programs.find(x => x.id === id);
+          if (!p || cur.step.programs.length <= 1) return;
+
+          openDoubleConfirm(
+            '🗑️ Xác Nhận Xóa Giáo Trình Con',
+            `Bạn muốn xóa Giáo Trình Con <b>${escapeHTML(p.name)}</b>?`,
+            `Xác nhận lần 2: Xóa vĩnh viễn Giáo Trình Con <b>${escapeHTML(p.name)}</b>.`,
+            () => {
+              const latest = SC.ensureStepState();
+              if (latest.step.programs.length <= 1) return;
+              latest.step.programs = latest.step.programs.filter(x => x.id !== id);
+              C.saveMasterDB(latest);
+              renderSettings();
+              window.dispatchEvent(new Event('ep-step-refresh'));
+            }
+          );
         };
       });
     }
@@ -386,9 +753,13 @@
         const progSel = document.getElementById('step-stage-program');
         if (progSel) {
           progSel.innerHTML = db.step.programs.map(p =>
-            `<option value="${p.id}">${getProgramFullName(db.step, p.id)}</option>`
+            `<option value="${p.id}">${escapeHTML(getProgramFullName(db.step, p.id))}</option>`
           ).join('');
         }
+        const nameInp = document.getElementById('step-stage-name');
+        const customInp = document.getElementById('step-stage-custom-list');
+        if (nameInp) nameInp.value = '';
+        if (customInp) customInp.value = '';
         stageModal.classList.add('open');
       };
     }
@@ -401,26 +772,37 @@
     if (saveStageBtn) {
       saveStageBtn.onclick = () => {
         const progId = document.getElementById('step-stage-program').value;
+        const stageName = (document.getElementById('step-stage-name') || {}).value.trim();
         const goal = document.getElementById('step-stage-goal').value.trim();
+        const customRaw = ((document.getElementById('step-stage-custom-list') || {}).value || '').trim();
         const prefix = document.getElementById('step-stage-prefix').value.trim() || 'Session';
-        const count = Math.max(1, Math.min(200, Number(document.getElementById('step-stage-count').value || 30)));
+        const count = Math.max(1, Math.min(200, Number(document.getElementById('step-stage-count').value || 10)));
 
-        const lessons = [];
-        for (let i = 1; i <= count; i++) {
-          lessons.push({ title: `${prefix} ${String(i).padStart(2, '0')}`, done: false });
+        let lessons = [];
+        if (customRaw) {
+          lessons = customRaw
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(Boolean)
+            .map(title => ({ title, note: '', done: false }));
+        } else {
+          for (let i = 1; i <= count; i++) {
+            lessons.push({ title: `${prefix} ${String(i).padStart(2, '0')}`, note: '', done: false });
+          }
         }
 
         const db = SC.ensureStepState();
         db.step.stages.push({
           id: SC.uid('stage'),
           programId: progId,
+          name: stageName || `Giai đoạn ${db.step.stages.length + 1}`,
           goal,
           lessons
         });
         C.saveMasterDB(db);
         stageModal.classList.remove('open');
         renderTab2();
-        C.showToast(C.getLang() === 'en' ? `Created stage with ${count} lessons!` : `Đã tạo giai đoạn mới gồm ${count} bài học!`);
+        C.showToast(`Đã tạo giai đoạn mới gồm ${lessons.length} bài học!`);
       };
     }
 
@@ -472,17 +854,40 @@
       };
     }
 
+    // Reset Slot Colors (Double Confirm)
+    const resetSlotColorsBtn = document.getElementById('btn-step-reset-slot-colors');
+    if (resetSlotColorsBtn) {
+      resetSlotColorsBtn.onclick = () => {
+        openDoubleConfirm(
+          '🎨 Xác Nhận Reset Màu Slot',
+          'Đặt lại màu tiêu đề của toàn bộ các Slot về dải 10 màu khoa học mặc định?',
+          'Xác nhận lần 2: Màu hiện tại của các Slot sẽ được đặt lại theo thứ tự 10 màu chuẩn.',
+          () => {
+            const db = SC.ensureStepState();
+            db.step.slots.forEach((sl, idx) => {
+              sl.color = SC.SCIENTIFIC_PALETTE[idx % SC.SCIENTIFIC_PALETTE.length].hex;
+            });
+            C.saveMasterDB(db);
+            renderSettings();
+            window.dispatchEvent(new Event('ep-step-refresh'));
+            C.showToast('🎨 Đã reset màu Slot về dải 10 màu khoa học!');
+          }
+        );
+      };
+    }
+
     // Add Slot
     const addSlotBtn = document.getElementById('btn-step-add-slot');
     if (addSlotBtn) {
       addSlotBtn.onclick = () => {
         const db = SC.ensureStepState();
         const n = db.step.slots.length + 1;
+        const defaultHex = SC.SCIENTIFIC_PALETTE[(n - 1) % SC.SCIENTIFIC_PALETTE.length].hex;
         db.step.slots.push({
           id: SC.uid('slot'),
           where: 'Home',
           name: `Slot ${n}`,
-          color: '#002D62',
+          color: defaultHex,
           active: true
         });
         C.saveMasterDB(db);
@@ -499,7 +904,8 @@
         const name = inp.value.trim();
         if (!name) return;
         const db = SC.ensureStepState();
-        db.step.programParents.push({ id: SC.uid('pg'), name });
+        const toneColor = SC.SCIENTIFIC_PALETTE[db.step.programParents.length % SC.SCIENTIFIC_PALETTE.length].hex;
+        db.step.programParents.push({ id: SC.uid('pg'), name, toneColor });
         inp.value = '';
         C.saveMasterDB(db);
         renderSettings();
@@ -512,7 +918,7 @@
       addPcBtn.onclick = () => {
         const parentId = document.getElementById('step-child-pgroup-select').value;
         const inp = document.getElementById('step-new-pchild-name');
-        const color = document.getElementById('step-new-pchild-color').value || '#002D62';
+        const color = document.getElementById('step-new-pchild-color').value || '#3F7D6A';
         const name = inp.value.trim();
         if (!name || !parentId) return;
         const db = SC.ensureStepState();

@@ -4,11 +4,21 @@
   const C = window.EP_Core;
   if (!C) return;
 
-  const SUGGESTED_COLORS = [
-    '#002D62', '#1D4ED8', '#047857', '#B45309', '#7C3AED',
-    '#BE123C', '#0F766E', '#4338CA', '#C2410C', '#15803D',
-    '#0369A1', '#A21CAF'
+  // 10 Scientific, eye-friendly preset colors (duplicates across slots/curricula are fully allowed)
+  const SCIENTIFIC_PALETTE = [
+    { id: 'c1', name: 'Màu 1 (Sage Teal)', hex: '#3F7D6A' },
+    { id: 'c2', name: 'Màu 2 (Deep Forest)', hex: '#2F6652' },
+    { id: 'c3', name: 'Màu 3 (Ocean Slate)', hex: '#2E6F7E' },
+    { id: 'c4', name: 'Màu 4 (Calm Cobalt)', hex: '#355C8C' },
+    { id: 'c5', name: 'Màu 5 (Terracotta)', hex: '#9C5A3C' },
+    { id: 'c6', name: 'Màu 6 (Indigo Navy)', hex: '#3B497A' },
+    { id: 'c7', name: 'Màu 7 (Muted Plum)', hex: '#5A4975' },
+    { id: 'c8', name: 'Màu 8 (Berry Rose)', hex: '#7A3E52' },
+    { id: 'c9', name: 'Màu 9 (Charcoal Slate)', hex: '#3A4A52' },
+    { id: 'c10', name: 'Màu 10 (Olive Moss)', hex: '#636E42' }
   ];
+
+  const SUGGESTED_COLORS = SCIENTIFIC_PALETTE.map(c => c.hex);
 
   function uid(prefix) {
     return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -35,18 +45,18 @@
         startDate: getMondayISO(C.todayISO()),
         slotMinutes: 25,
         weeklyTargetHours: 15,
-        programParents: [{ id: pg1, name: 'Effortless English' }],
+        programParents: [{ id: pg1, name: 'Effortless English', toneColor: '#3F7D6A' }],
         programs: [
-          { id: pc1, parentId: pg1, name: 'Original', color: '#002D62' },
-          { id: pc2, parentId: pg1, name: 'Flow', color: '#047857' },
-          { id: pc3, parentId: pg1, name: 'Power', color: '#1D4ED8' }
+          { id: pc1, parentId: pg1, name: 'Original', color: '#3F7D6A' },
+          { id: pc2, parentId: pg1, name: 'Flow', color: '#2F6652' },
+          { id: pc3, parentId: pg1, name: 'Power', color: '#2E6F7E' }
         ],
         slots: [
-          { id: uid('slot'), where: 'Morning House', name: 'Slot 1', color: '#002D62', active: true },
-          { id: uid('slot'), where: 'Ride to work', name: 'Slot 2', color: '#B45309', active: true },
-          { id: uid('slot'), where: 'On Work', name: 'Slot 3', color: '#7C3AED', active: true },
-          { id: uid('slot'), where: 'Ride home', name: 'Slot 4', color: '#B45309', active: true },
-          { id: uid('slot'), where: 'Evening House', name: 'Slot 5', color: '#047857', active: true }
+          { id: uid('slot'), where: 'Morning House', name: 'Slot 1', color: '#3F7D6A', active: true },
+          { id: uid('slot'), where: 'Ride to work', name: 'Slot 2', color: '#9C5A3C', active: true },
+          { id: uid('slot'), where: 'On Work', name: 'Slot 3', color: '#355C8C', active: true },
+          { id: uid('slot'), where: 'Ride home', name: 'Slot 4', color: '#9C5A3C', active: true },
+          { id: uid('slot'), where: 'Evening House', name: 'Slot 5', color: '#5A4975', active: true }
         ],
         weekPrograms: {},
         logs: {},
@@ -62,19 +72,32 @@
     if (!Number(s.weeklyTargetHours) || Number(s.weeklyTargetHours) <= 0) { s.weeklyTargetHours = 15; mutated = true; }
 
     if (!Array.isArray(s.programParents) || !s.programParents.length) {
-      s.programParents = [{ id: uid('pg'), name: 'Effortless English' }];
-      mutated = true;
-    }
-    if (!Array.isArray(s.programs) || !s.programs.length) {
-      s.programs = [{ id: uid('pc'), parentId: s.programParents[0].id, name: 'Original', color: '#002D62' }];
-      mutated = true;
-    }
-    if (!Array.isArray(s.slots) || !s.slots.length) {
-      s.slots = [{ id: uid('slot'), where: 'Home', name: 'Slot 1', color: '#002D62', active: true }];
+      s.programParents = [{ id: uid('pg'), name: 'Effortless English', toneColor: '#3F7D6A' }];
       mutated = true;
     }
 
-    // Auto-repair legacy slot structures so undefinedh never happens
+    s.programParents.forEach((g, idx) => {
+      if (!g.id) { g.id = uid('pg'); mutated = true; }
+      if (!g.toneColor) { g.toneColor = SUGGESTED_COLORS[idx % SUGGESTED_COLORS.length]; mutated = true; }
+    });
+
+    if (!Array.isArray(s.programs) || !s.programs.length) {
+      s.programs = [{ id: uid('pc'), parentId: s.programParents[0].id, name: 'Original', color: '#3F7D6A' }];
+      mutated = true;
+    }
+
+    const validParentIds = new Set(s.programParents.map(g => g.id));
+    s.programs.forEach((p, idx) => {
+      if (!p.id) { p.id = uid('pc'); mutated = true; }
+      if (!validParentIds.has(p.parentId)) { p.parentId = s.programParents[0].id; mutated = true; }
+      if (!p.color) { p.color = SUGGESTED_COLORS[idx % SUGGESTED_COLORS.length]; mutated = true; }
+    });
+
+    if (!Array.isArray(s.slots) || !s.slots.length) {
+      s.slots = [{ id: uid('slot'), where: 'Home', name: 'Slot 1', color: '#3F7D6A', active: true }];
+      mutated = true;
+    }
+
     s.slots.forEach((sl, idx) => {
       if (!sl.id) { sl.id = uid('slot'); mutated = true; }
       if (!sl.where) { sl.where = 'Study'; mutated = true; }
@@ -87,6 +110,19 @@
     if (!s.logs || typeof s.logs !== 'object') { s.logs = {}; mutated = true; }
     if (!Array.isArray(s.stages)) { s.stages = []; mutated = true; }
     if (!Array.isArray(s.exams)) { s.exams = []; mutated = true; }
+
+    // Normalize stages so each stage links safely to a valid child program & has lesson notes/order
+    const validProgIds = new Set(s.programs.map(p => p.id));
+    s.stages.forEach((st, idx) => {
+      if (!st.id) { st.id = uid('stage'); mutated = true; }
+      if (!validProgIds.has(st.programId)) { st.programId = s.programs[0].id; mutated = true; }
+      if (typeof st.name !== 'string') { st.name = `Giai đoạn ${idx + 1}`; mutated = true; }
+      if (!Array.isArray(st.lessons)) { st.lessons = []; mutated = true; }
+      st.lessons.forEach(ls => {
+        if (typeof ls.note !== 'string') { ls.note = ''; mutated = true; }
+        ls.done = Boolean(ls.done);
+      });
+    });
 
     if (mutated) C.saveMasterDB(db, true);
     return db;
@@ -112,7 +148,8 @@
   function getEffectiveWeekProgram(step, weekMondayISO, slotId) {
     const wp = step.weekPrograms || {};
     if (wp[weekMondayISO] && wp[weekMondayISO][slotId]) {
-      return wp[weekMondayISO][slotId];
+      const direct = wp[weekMondayISO][slotId];
+      if ((step.programs || []).some(p => p.id === direct)) return direct;
     }
     const sortedWeeks = Object.keys(wp).sort();
     let inherited = '';
@@ -193,14 +230,25 @@
   }
 
   function getNextUnusedColor(step) {
-    const used = new Set((step.programs || []).map(p => (p.color || '').toUpperCase()));
-    for (let i = 0; i < SUGGESTED_COLORS.length; i++) {
-      if (!used.has(SUGGESTED_COLORS[i].toUpperCase())) return SUGGESTED_COLORS[i];
-    }
-    return SUGGESTED_COLORS[(step.programs || []).length % SUGGESTED_COLORS.length];
+    return SCIENTIFIC_PALETTE[(step.programs || []).length % SCIENTIFIC_PALETTE.length].hex;
+  }
+
+  // Generate harmonious shades around a chosen base hex color for "Apply Same Tone"
+  function generateHarmoniousTone(hex, index) {
+    const clean = String(hex || '#3F7D6A').replace('#', '');
+    if (clean.length !== 6) return hex;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const factors = [1.0, 0.86, 1.12, 0.75, 1.22];
+    const f = factors[index % factors.length];
+    const clamp = (v) => Math.max(25, Math.min(220, Math.round(v * f)));
+    const toHex = (v) => clamp(v).toString(16).padStart(2, '0').toUpperCase();
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
   }
 
   window.EP_StepCore = {
+    SCIENTIFIC_PALETTE,
     SUGGESTED_COLORS,
     uid,
     getMondayISO,
@@ -212,6 +260,7 @@
     setWeekProgramForward,
     computeGlobalStats,
     computeCurriculumBreakdown,
-    getNextUnusedColor
+    getNextUnusedColor,
+    generateHarmoniousTone
   };
 })();
