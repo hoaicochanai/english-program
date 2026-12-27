@@ -1,0 +1,28 @@
+name: Auto Sync GitHub to Google Drive
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  sync-to-gdrive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup rclone
+        uses: AnimMouse/setup-rclone@v1
+        with:
+          rclone_config: ${{ secrets.RCLONE_CONF }}
+
+      - name: Sync production files to Google Drive
+        run: |
+          rclone sync ./ gdrive:Du_An_English_Program/01_Current_Production \
+            --exclude ".git/**" \
+            --exclude ".github/**" \
+            --exclude "libs/**" \
+            --exclude "beta/**" \
+            --drive-use-trash=false
