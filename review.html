@@ -36,7 +36,7 @@
       <!-- KPI PULSE -->
       <div class="grid-3">
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="🔔 Due This Session (Selected Parents)">🔔 Cần Ôn Phiên Này (Bộ Lớn Đã Chọn)</div>
+          <div class="kpi-label" data-i18n="🔔 Today's Session (1 Lesson / Parent / Day)">🔔 Nhiệm Vụ Hôm Nay (1 Bài / Bộ Lớn / Ngày)</div>
           <div id="rev-kpi-due" class="kpi-val">0 bài</div>
         </div>
         <div class="kpi-card">
@@ -65,12 +65,12 @@
         <div id="rev-priority-hint" style="margin-top:8px;font-size:0.84rem;color:var(--navy);font-weight:600;"></div>
       </div>
 
-      <!-- DUE QUEUE (HARD LOCKED ON OFF-OPTION DAYS) -->
+      <!-- TODAY'S SINGLE-ITEM-PER-PARENT QUEUE -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="card-tag">SM-2</span>
-            <h2 class="card-title" data-i18n="📋 Today's Review Queue (Unlimited Lessons/Day)">📋 Danh Sách Bài Ôn Tập Hôm Nay (Không Giới Hạn Bài/Ngày)</h2>
+            <h2 class="card-title" data-i18n="📋 Today's Review (1 Lesson / Parent • Done = Finished for Today)">📋 Bài Ôn Tập Hôm Nay (Đúng 1 Bài / Bộ Lớn • Ôn Xong Là Chốt Ngày)</h2>
           </div>
           <span id="rev-today-status-badge" class="badge badge-navy"></span>
         </div>
@@ -78,7 +78,7 @@
         <div id="rev-due-list-container" style="margin-top:8px;"></div>
       </div>
 
-      <!-- WEEKLY PREVIEW (MON -> SUN, +07:00, NO CATCH-UP) -->
+      <!-- WEEKLY PREVIEW (MON -> SUN, +07:00, SEQUENTIAL 1/PARENT/DAY, NO CATCH-UP) -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
@@ -245,9 +245,9 @@
         <button type="button" id="btn-close-rev-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
       <div class="modal-body" style="line-height:1.6;">
-        <p><strong>1. Chọn Bộ Lớn theo tuần / phiên:</strong> Tại tab <b>📅 Ôn Tập Hôm Nay</b>, tick chọn 1, 2, 3 hoặc N <b>Bộ Lớn</b> muốn ôn. Không giới hạn số bài/ngày; nếu bỏ chọn hết (0 bộ), danh sách tự động về 0.</p>
-        <p><strong>2. Ưu tiên độc quyền & Điều phối thần kinh học:</strong> Mỗi <b>Bộ Lớn</b> chỉ có tối đa <b>1 bài Ưu tiên</b> đứng đầu. Các bài sau đó được luân phiên (Interleaving) giữa các <b>Giáo Trình Con</b> để tránh trùng ngữ cảnh liên tiếp và giảm tải nhận thức.</p>
-        <p><strong>3. 3 Option lịch tuần & Khóa cứng ngày ngoài Option:</strong> Vào tab <b>📚 Kho Bài Học & Cấu Hình</b> để chọn Option 1 (Thứ 7 hoặc Chủ Nhật), Option 2 (Thứ 7 & Chủ Nhật) hoặc Option 3 (7 ngày/tuần). Không có ôn bù; vào ngày ngoài Option, hệ thống khóa cứng các nút chấm điểm để giữ nguyên chu kỳ SM-2.</p>
+        <p><strong>1. Kỷ luật 1 bài / Bộ Lớn / ngày:</strong> Tại tab <b>📅 Ôn Tập Hôm Nay</b>, tick chọn các <b>Bộ Lớn</b> muốn ôn. Mỗi Bộ Lớn chỉ lấy ra <b>đúng 1 bài duy nhất/ngày</b> — chấm điểm xong bài đó là Bộ Lớn hoàn thành nhiệm vụ ngày hôm nay (không đẩy thêm bài thứ 2).</p>
+        <p><strong>2. Ưu tiên độc quyền & Điều phối thần kinh học:</strong> Mỗi <b>Bộ Lớn</b> chỉ có tối đa <b>1 bài Ưu tiên</b> đứng đầu. Khi không có bài Ưu tiên, hệ thống chọn bài quá hạn lâu nhất và luân phiên (Interleaving) qua lại giữa các <b>Giáo Trình Con</b> để tránh trùng ngữ cảnh liên tiếp.</p>
+        <p><strong>3. 3 Option lịch tuần & Khóa cứng ngày ngoài Option:</strong> Vào tab <b>📚 Kho Bài Học & Cấu Hình</b> để chọn Option 1 (Thứ 7 hoặc Chủ Nhật), Option 2 (Thứ 7 & Chủ Nhật) hoặc Option 3 (7 ngày/tuần). Bảng xem trước phân bổ nối tiếp từng bài cho từng ngày hợp lệ, không ôn bù và khóa cứng nút chấm điểm vào ngày ngoài Option.</p>
         <p><strong>4. Xác nhận 2 bước (Double Confirm):</strong> Mọi thao tác bật/đổi Ưu tiên, Xóa hoặc đổi Option lịch tuần đều yêu cầu xác nhận 2 lần để bảo vệ dữ liệu tuyệt đối.</p>
       </div>
       <div class="modal-footer">

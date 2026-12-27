@@ -309,103 +309,165 @@
   }
 
   /* ========================================================================
-     4. NEURAL INTERLEAVING & EXCLUSIVE PRIORITY ORCHESTRATION
+     4. SINGLE-ITEM-PER-PARENT DAILY & WEEKLY SEQUENTIAL ORCHESTRATOR
+     - Max 1 lesson per selected Parent per day.
+     - Once a Parent has 1 graded lesson today (lastReview === todayISO),
+       that Parent is DONE for today (no 2nd lesson pushed).
+     - Selection order within each Parent:
+       1) Exclusive Priority (⭐) item (if due <= targetDateISO)
+       2) Overdue deepest (earliest nextReview) + Interleaving different child deck
+          from the most recently reviewed child deck of that Parent.
      ======================================================================== */
-  function buildOrchestratedQueue(r, targetDateISO, includeAllSessionItems) {
-    const activeParentSet = new Set(r.activeParentIds || []);
-    if (!activeParentSet.size) return [];
+  function getLastReviewedDeckForParent(r, parentId) {
+    const childIds = new Set(r.decks.filter(d => d.parentId === parentId).map(d => d.id));
+    let latestDate = '';
+    let latestDeckId = '';
+    r.items.forEach(it => {
+      if (childIds.has(it.deckId) && it.lastReview && it.lastReview >= latestDate) {
+        latestDate = it.lastReview;
+        latestDeckId = it.deckId;
+      }
+    });
+    return latestDeckId;
+  }
 
-    const validDecks = r.decks.filter(d => activeParentSet.has(d.parentId));
-    if (!validDecks.length) return [];
+  function hasParentCompletedToday(r, parentId, todayISO) {
+    const childIds = new Set(r.decks.filter(d => d.parentId === parentId).map(d => d.id));
+    return r.items.some(it => childIds.has(it.deckId) && it.lastReview === todayISO);
+  }
 
-    const deckMap = new Map(validDecks.map(d => [d.id, d]));
-    const parentMap = new Map(r.parents.map(p => [p.id, p]));
+  function pickOneLessonForParent(r, parent, targetDateISO, excludedItemIds, lastDeckIdHint) {
+    const childDecks = r.decks.filter(d => d.parentId === parent.id);
+    if (!childDecks.length) return null;
 
-    const eligible = r.items.filter(it => {
+    const deckMap = new Map(childDecks.map(d => [d.id, d]));
+    const candidates = r.items.filter(it => {
       if (it.completed) return false;
+      if (excludedItemIds && excludedItemIds.has(it.id)) return false;
       if (!deckMap.has(it.deckId)) return false;
-      if (includeAllSessionItems) return true;
+      if (it.lastReview && it.lastReview >= targetDateISO) return false;
       return !it.nextReview || it.nextReview <= targetDateISO;
     });
 
-    if (!eligible.length) return [];
+    if (!candidates.length) return null;
 
-    const priorityItems = eligible
-      .filter(it => Boolean(it.isPriority))
-      .sort((a, b) => (a.nextReview || '').localeCompare(b.nextReview || ''));
-
-    const normalItems = eligible.filter(it => !it.isPriority);
-    const buckets = new Map();
-
-    normalItems.forEach(it => {
-      if (!buckets.has(it.deckId)) buckets.set(it.deckId, []);
-      buckets.get(it.deckId).push(it);
-    });
-
-    buckets.forEach(list => {
-      list.sort((a, b) => {
-        const dCmp = (a.nextReview || '').localeCompare(b.nextReview || '');
-        if (dCmp !== 0) return dCmp;
-        return Number(a.reps || 0) - Number(b.reps || 0);
-      });
-    });
-
-    const interleaved = [];
-    const deckIds = Array.from(buckets.keys());
-    let lastDeckId = priorityItems.length ? priorityItems[priorityItems.length - 1].deckId : '';
-    let lastParentId = lastDeckId && deckMap.has(lastDeckId) ? deckMap.get(lastDeckId).parentId : '';
-
-    while (true) {
-      const nonEmptyDecks = deckIds.filter(did => buckets.get(did).length > 0);
-      if (!nonEmptyDecks.length) break;
-
-      let chosenDeckId = nonEmptyDecks.find(did => {
-        const d = deckMap.get(did);
-        return did !== lastDeckId && d && d.parentId !== lastParentId;
-      });
-      if (!chosenDeckId) {
-        chosenDeckId = nonEmptyDecks.find(did => did !== lastDeckId);
-      }
-      if (!chosenDeckId) {
-        chosenDeckId = nonEmptyDecks[0];
-      }
-
-      const item = buckets.get(chosenDeckId).shift();
-      interleaved.push(item);
-      lastDeckId = chosenDeckId;
-      lastParentId = deckMap.get(chosenDeckId).parentId;
+    // 1. Exclusive Priority (⭐) always wins first
+    const prio = candidates.find(it => Boolean(it.isPriority));
+    if (prio) {
+      const dk = deckMap.get(prio.deckId);
+      return {
+        item: prio,
+        parentId: parent.id,
+        parentName: parent.name,
+        childName: dk ? dk.name : '—',
+        reason: '⭐ Ưu tiên độc quyền của Bộ Lớn — chọn duy nhất 1 bài ưu tiên hôm nay.'
+      };
     }
 
-    const result = [];
-    priorityItems.forEach(it => {
-      const d = deckMap.get(it.deckId);
-      const p = d ? parentMap.get(d.parentId) : null;
-      result.push({
-        item: it,
-        childName: d ? d.name : '—',
-        parentName: p ? p.name : '—',
-        reason: '⭐ Ưu tiên độc quyền của Bộ Lớn — xếp đầu phiên để tập trung tối đa.'
-      });
+    // 2. Sort by earliest due date -> fewest cycles -> different child deck from last reviewed
+    const prevDeckId = lastDeckIdHint !== undefined ? lastDeckIdHint : getLastReviewedDeckForParent(r, parent.id);
+
+    candidates.sort((a, b) => {
+      const dueA = a.nextReview || '0000-00-00';
+      const dueB = b.nextReview || '0000-00-00';
+      if (dueA !== dueB) return dueA.localeCompare(dueB);
+
+      const diffDeckA = a.deckId !== prevDeckId ? 0 : 1;
+      const diffDeckB = b.deckId !== prevDeckId ? 0 : 1;
+      if (diffDeckA !== diffDeckB) return diffDeckA - diffDeckB;
+
+      return Number(a.reps || 0) - Number(b.reps || 0);
     });
 
-    interleaved.forEach((it, idx) => {
-      const d = deckMap.get(it.deckId);
-      const p = d ? parentMap.get(d.parentId) : null;
-      const isOverdue = it.nextReview && it.nextReview < targetDateISO;
-      const reason = isOverdue
-        ? 'Luân phiên giáo trình con (Interleaving) • Đến hạn lặp lại ngắt quãng SM-2.'
-        : (idx === 0 && !priorityItems.length
-            ? 'Mở đầu nhịp ôn tập • Luân phiên giáo trình con giảm trùng lặp ngữ cảnh.'
-            : 'Luân phiên giáo trình con (Interleaving) • Giảm tải nhận thức & củng cố trí nhớ dài hạn.');
-      result.push({
-        item: it,
-        childName: d ? d.name : '—',
-        parentName: p ? p.name : '—',
-        reason
-      });
+    const chosen = candidates[0];
+    const dk = deckMap.get(chosen.deckId);
+    const interleaved = prevDeckId && chosen.deckId !== prevDeckId;
+    const reason = interleaved
+      ? `Luân phiên sang giáo trình con khác (${dk ? dk.name : ''}) • Đến hạn lặp lại SM-2.`
+      : 'Bài đến hạn lâu nhất của Bộ Lớn • Chu kỳ lặp lại ngắt quãng SM-2.';
+
+    return {
+      item: chosen,
+      parentId: parent.id,
+      parentName: parent.name,
+      childName: dk ? dk.name : '—',
+      reason
+    };
+  }
+
+  function buildTodayQueue(r, todayISO) {
+    const activeParentSet = new Set(r.activeParentIds || []);
+    if (!activeParentSet.size) return { entries: [], doneParentsCount: 0 };
+
+    const entries = [];
+    let doneParentsCount = 0;
+
+    r.parents.forEach(p => {
+      if (!activeParentSet.has(p.id)) return;
+      if (hasParentCompletedToday(r, p.id, todayISO)) {
+        doneParentsCount++;
+        return;
+      }
+      const picked = pickOneLessonForParent(r, p, todayISO, null, undefined);
+      if (picked) entries.push(picked);
     });
 
-    return result;
+    // Priority items sit at top across selected parents
+    entries.sort((a, b) => {
+      const pa = a.item.isPriority ? 0 : 1;
+      const pb = b.item.isPriority ? 0 : 1;
+      return pa - pb;
+    });
+
+    return { entries, doneParentsCount };
+  }
+
+  function buildWeeklySequentialPlan(r, todayISO) {
+    const weekDays = getCurrentWeekDaysISO(todayISO);
+    const activeParentSet = new Set(r.activeParentIds || []);
+    const activeParents = r.parents.filter(p => activeParentSet.has(p.id));
+
+    const simulatedExcludedIds = new Set();
+    const simulatedLastDeckByParent = new Map();
+    activeParents.forEach(p => {
+      simulatedLastDeckByParent.set(p.id, getLastReviewedDeckForParent(r, p.id));
+    });
+
+    return weekDays.map(dayObj => {
+      const allowed = isDateAllowedByOption(dayObj.iso, r.settings);
+      const isToday = dayObj.iso === todayISO;
+      const isPast = dayObj.iso < todayISO;
+
+      if (!allowed || isPast || !activeParents.length) {
+        return { ...dayObj, allowed, isToday, isPast, entries: [], completedTodayTitles: [] };
+      }
+
+      const dayEntries = [];
+      const completedTodayTitles = [];
+
+      activeParents.forEach(p => {
+        if (isToday && hasParentCompletedToday(r, p.id, todayISO)) {
+          const childIds = new Set(r.decks.filter(d => d.parentId === p.id).map(d => d.id));
+          const doneIt = r.items.find(it => childIds.has(it.deckId) && it.lastReview === todayISO);
+          if (doneIt) {
+            const dk = r.decks.find(d => d.id === doneIt.deckId);
+            completedTodayTitles.push({ parentName: p.name, childName: dk ? dk.name : '', title: doneIt.title });
+          }
+          return;
+        }
+
+        const lastDeckHint = simulatedLastDeckByParent.get(p.id);
+        const picked = pickOneLessonForParent(r, p, dayObj.iso, simulatedExcludedIds, lastDeckHint);
+        if (picked) {
+          dayEntries.push(picked);
+          simulatedExcludedIds.add(picked.item.id);
+          simulatedLastDeckByParent.set(p.id, picked.item.deckId);
+        }
+      });
+
+      dayEntries.sort((a, b) => (a.item.isPriority ? 0 : 1) - (b.item.isPriority ? 0 : 1));
+      return { ...dayObj, allowed, isToday, isPast, entries: dayEntries, completedTodayTitles };
+    });
   }
 
   /* ========================================================================
@@ -428,7 +490,7 @@
     const isTodayAllowed = isDateAllowedByOption(todayISO, r.settings);
 
     const activeParentSet = new Set(r.activeParentIds);
-    const orchestratedToday = buildOrchestratedQueue(r, todayISO, false);
+    const { entries: todayEntries, doneParentsCount } = buildTodayQueue(r, todayISO);
     const masteredCount = r.items.filter(it => it.completed).length;
 
     const kpiDue = document.getElementById('rev-kpi-due');
@@ -436,9 +498,11 @@
     const kpiMastered = document.getElementById('rev-kpi-mastered');
 
     if (kpiDue) {
-      kpiDue.textContent = lang === 'en'
-        ? `${orchestratedToday.length} lessons`
-        : `${orchestratedToday.length} bài`;
+      if (doneParentsCount > 0 && todayEntries.length === 0) {
+        kpiDue.textContent = lang === 'en' ? `Done (${doneParentsCount} parent)` : `Đã chốt (${doneParentsCount} Bộ Lớn)`;
+      } else {
+        kpiDue.textContent = lang === 'en' ? `${todayEntries.length} lesson` : `${todayEntries.length} bài`;
+      }
     }
     if (kpiQuota) {
       kpiQuota.textContent = `${getOptionSummaryText(r.settings, lang)} • ${r.settings.targetCycles} vòng`;
@@ -449,13 +513,15 @@
         : `${masteredCount} / ${r.items.length} bài`;
     }
 
+    // Active Parents Bar
     const parentBar = document.getElementById('rev-active-parents-bar');
     if (parentBar) {
       parentBar.innerHTML = r.parents.map(p => {
         const checked = activeParentSet.has(p.id);
         const childDecks = r.decks.filter(d => d.parentId === p.id);
         const childIds = new Set(childDecks.map(d => d.id));
-        const dueForParent = r.items.filter(it => !it.completed && childIds.has(it.deckId) && (!it.nextReview || it.nextReview <= todayISO)).length;
+        const totalDueInParent = r.items.filter(it => !it.completed && childIds.has(it.deckId) && (!it.nextReview || it.nextReview <= todayISO)).length;
+        const doneToday = hasParentCompletedToday(r, p.id, todayISO);
         const hasPriority = r.items.some(it => !it.completed && childIds.has(it.deckId) && it.isPriority);
 
         return `
@@ -464,7 +530,9 @@
             <span>📁 ${escapeHTML(p.name)}</span>
             <span style="font-weight:400;font-size:0.78rem;color:var(--text-muted);">(${childDecks.length} con)</span>
             ${hasPriority ? '<span title="Có 1 bài Ưu tiên">⭐</span>' : ''}
-            <span class="badge ${dueForParent > 0 ? 'badge-warn' : 'badge-navy'}">${dueForParent}</span>
+            ${doneToday
+              ? '<span class="badge badge-good">✅ Xong hôm nay</span>'
+              : `<span class="badge ${totalDueInParent > 0 ? 'badge-warn' : 'badge-navy'}">${totalDueInParent > 0 ? '1 bài hôm nay (kho ' + totalDueInParent + ')' : '0 bài'}</span>`}
           </label>`;
       }).join('');
 
@@ -484,11 +552,11 @@
 
     const prioHintEl = document.getElementById('rev-priority-hint');
     if (prioHintEl) {
-      const activePrioCount = orchestratedToday.filter(x => x.item.isPriority).length;
+      const activePrioCount = todayEntries.filter(x => x.item.isPriority).length;
       if (activeParentSet.size === 0) {
         prioHintEl.textContent = '⚠️ Chưa chọn Bộ Lớn nào cho phiên này (hàng đợi = 0).';
       } else if (activePrioCount > 0) {
-        prioHintEl.textContent = `⭐ Đang bật ${activePrioCount} bài Ưu tiên độc quyền trong các Bộ Lớn đã chọn (luôn đứng đầu danh sách).`;
+        prioHintEl.textContent = `⭐ Đang bật ${activePrioCount} bài Ưu tiên độc quyền trong các Bộ Lớn đã chọn (luôn xếp đầu).`;
       } else {
         prioHintEl.textContent = '';
       }
@@ -508,24 +576,29 @@
     if (lockBanner) {
       if (!isTodayAllowed && activeParentSet.size > 0) {
         lockBanner.style.display = 'block';
-        lockBanner.innerHTML = `🔒 <b>Chế độ Khóa cứng (Ngày ngoài Option):</b> Hôm nay là <b>${todayDowLabel}</b> — không thuộc lịch ôn (${getOptionSummaryText(r.settings, lang)}). Hệ thống chỉ hiển thị danh sách xem trước và khóa toàn bộ nút chấm điểm để không làm lệch chu kỳ SM-2.`;
+        lockBanner.innerHTML = `🔒 <b>Chế độ Khóa cứng (Ngày ngoài Option):</b> Hôm nay là <b>${todayDowLabel}</b> — không thuộc lịch ôn (${getOptionSummaryText(r.settings, lang)}). Hệ thống chỉ hiển thị bài dự kiến và khóa toàn bộ nút chấm điểm để không làm lệch chu kỳ SM-2.`;
       } else {
         lockBanner.style.display = 'none';
       }
     }
 
+    // Today's Queue (Strictly 1 lesson per selected Parent; once graded today -> done for today)
     const queueContainer = document.getElementById('rev-due-list-container');
     if (queueContainer) {
       if (!activeParentSet.size) {
         queueContainer.innerHTML = `<div style="padding:20px;text-align:center;color:var(--danger);font-weight:700;background:#FFF5F5;border-radius:6px;">
           ⚠️ Chưa chọn Bộ Lớn cho phiên này. Vui lòng tick chọn ít nhất 1 Bộ Lớn ở khung phía trên.
         </div>`;
-      } else if (!orchestratedToday.length) {
+      } else if (!todayEntries.length && doneParentsCount > 0) {
+        queueContainer.innerHTML = `<div style="padding:20px;text-align:center;color:var(--good);font-weight:700;background:var(--good-bg);border:1px solid #6EE7B7;border-radius:6px;">
+          ✅ Tuyệt vời! Bạn đã hoàn thành xong bài ôn tập duy nhất của hôm nay cho toàn bộ Bộ Lớn đã chọn. Hẹn gặp lại vào ngày ôn kế tiếp!
+        </div>`;
+      } else if (!todayEntries.length) {
         queueContainer.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-weight:600;">
           🎉 Hôm nay không có bài nào đến hạn trong các Bộ Lớn đang chọn!
         </div>`;
       } else {
-        queueContainer.innerHTML = orchestratedToday.map(entry => {
+        queueContainer.innerHTML = todayEntries.map(entry => {
           const it = entry.item;
           const cyc = Number(it.reps || 0);
           const target = Number(r.settings.targetCycles || 5);
@@ -533,7 +606,7 @@
           const borderStyle = it.isPriority ? 'border-left:4px solid #D97706;background:#FFFBEB;' : 'border-left:4px solid var(--navy);background:#fff;';
 
           return `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-light);${borderStyle}border-radius:6px;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border-light);${borderStyle}border-radius:6px;margin-bottom:8px;">
               <div style="flex:1;min-width:240px;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
                   ${it.isPriority ? '<span class="badge badge-warn">⭐ Ưu tiên</span>' : ''}
@@ -542,8 +615,8 @@
                   <span class="badge badge-subtle">Vòng ${cyc}/${target}</span>
                   <span style="font-size:0.78rem;color:var(--text-muted);">Hạn: ${C.formatVNDate(it.nextReview || todayISO)}</span>
                 </div>
-                <div style="font-weight:700;font-size:0.96rem;color:#1A1A1A;">${escapeHTML(it.title)}</div>
-                <div style="font-size:0.81rem;color:var(--navy);margin-top:2px;">💡 ${escapeHTML(entry.reason)}</div>
+                <div style="font-weight:700;font-size:0.98rem;color:#1A1A1A;">${escapeHTML(it.title)}</div>
+                <div style="font-size:0.82rem;color:var(--navy);margin-top:2px;">💡 ${escapeHTML(entry.reason)}</div>
                 ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">📝 ${escapeHTML(it.note)}</div>` : ''}
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -570,6 +643,7 @@
 
     renderWeeklyPreview(r, todayISO, lang);
 
+    // Tab 2 Add & Hierarchy
     const addDeckSel = document.getElementById('rev-add-deck');
     if (addDeckSel) {
       addDeckSel.innerHTML = r.decks.map(d => {
@@ -621,6 +695,7 @@
       });
     }
 
+    // Tab 3 Settings & Library
     document.querySelectorAll('input[name="rev-week-opt"]').forEach(rad => {
       rad.checked = rad.value === r.settings.weekOption;
     });
@@ -648,9 +723,9 @@
     const rangeLabel = document.getElementById('rev-week-range-label');
     if (!wrap) return;
 
-    const weekDays = getCurrentWeekDaysISO(todayISO);
-    if (rangeLabel && weekDays.length === 7) {
-      rangeLabel.textContent = `${C.formatVNDate(weekDays[0].iso)} – ${C.formatVNDate(weekDays[6].iso)} (+07:00)`;
+    const planDays = buildWeeklySequentialPlan(r, todayISO);
+    if (rangeLabel && planDays.length === 7) {
+      rangeLabel.textContent = `${C.formatVNDate(planDays[0].iso)} – ${C.formatVNDate(planDays[6].iso)} (+07:00)`;
     }
 
     const activeParentSet = new Set(r.activeParentIds || []);
@@ -659,37 +734,36 @@
       return;
     }
 
-    const rowsHtml = weekDays.map(dayObj => {
-      const allowed = isDateAllowedByOption(dayObj.iso, r.settings);
-      const isToday = dayObj.iso === todayISO;
-      const isPast = dayObj.iso < todayISO;
+    const rowsHtml = planDays.map(dayObj => {
       const dayLabel = getDayLabelVN(dayObj.dow, lang);
+      const rowBg = dayObj.isToday ? 'background:#EFF6FF;' : (dayObj.allowed ? 'background:#fff;' : 'background:#F8FAFC;');
 
-      let scheduledEntries = [];
-      if (allowed && !isPast) {
-        scheduledEntries = buildOrchestratedQueue(r, dayObj.iso, false);
-      }
-
-      const rowBg = isToday ? 'background:#EFF6FF;' : (allowed ? 'background:#fff;' : 'background:#F8FAFC;');
       let statusCell = '';
-      if (!allowed) {
+      if (!dayObj.allowed) {
         statusCell = `<span class="badge badge-subtle">🔒 Ngoài Option (Khóa cứng)</span>`;
-      } else if (isPast) {
+      } else if (dayObj.isPast) {
         statusCell = `<span class="badge badge-subtle">Đã qua (Không ôn bù)</span>`;
-      } else if (!scheduledEntries.length) {
-        statusCell = `<span style="font-size:0.83rem;color:var(--text-muted);">Không có bài đến hạn</span>`;
       } else {
-        statusCell = scheduledEntries.map(e => `
-          <div style="font-size:0.83rem;margin-bottom:3px;">
-            ${e.item.isPriority ? '⭐ ' : '• '}<b>${escapeHTML(e.childName)}</b>: ${escapeHTML(e.item.title)}
-            <span style="color:var(--text-muted);font-size:0.78rem;">(${escapeHTML(e.reason)})</span>
-          </div>`).join('');
+        const parts = [];
+        dayObj.completedTodayTitles.forEach(done => {
+          parts.push(`<div style="font-size:0.83rem;color:var(--good);font-weight:700;margin-bottom:3px;">✅ [${escapeHTML(done.parentName)} › ${escapeHTML(done.childName)}] ${escapeHTML(done.title)} — Đã hoàn thành hôm nay</div>`);
+        });
+        dayObj.entries.forEach(e => {
+          parts.push(`
+            <div style="font-size:0.83rem;margin-bottom:3px;">
+              ${e.item.isPriority ? '⭐ ' : '• '}<b>${escapeHTML(e.childName)}</b>: ${escapeHTML(e.item.title)}
+              <span style="color:var(--text-muted);font-size:0.78rem;">(${escapeHTML(e.reason)})</span>
+            </div>`);
+        });
+        statusCell = parts.length
+          ? parts.join('')
+          : `<span style="font-size:0.83rem;color:var(--text-muted);">Không có bài đến hạn</span>`;
       }
 
       return `
         <tr style="${rowBg}">
           <td style="font-weight:700;white-space:nowrap;">
-            ${dayLabel} ${isToday ? '<span class="badge badge-navy">Hôm nay</span>' : ''}
+            ${dayLabel} ${dayObj.isToday ? '<span class="badge badge-navy">Hôm nay</span>' : ''}
           </td>
           <td style="white-space:nowrap;">${C.formatVNDate(dayObj.iso)}</td>
           <td>${statusCell}</td>
@@ -703,7 +777,7 @@
             <tr>
               <th style="width:150px;">Thứ</th>
               <th style="width:110px;">Ngày</th>
-              <th>Kế hoạch điều phối (Tên giáo trình con + Lý do ngắn)</th>
+              <th>Kế hoạch điều phối nối tiếp (1 bài / Bộ Lớn / ngày • Tên giáo trình con + Lý do ngắn)</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -774,6 +848,7 @@
           item.reps = 0;
           item.interval = 0;
           item.completed = false;
+          item.lastReview = '';
           item.nextReview = getTodayLocalISO();
           C.saveMasterDB(db);
           renderAll();
@@ -823,7 +898,7 @@
     openDoubleConfirm(
       '⭐ Xác Nhận Đặt Ưu Tiên Độc Quyền (1 Bài / Bộ Lớn)',
       `Đặt bài <b>${escapeHTML(item.title)}</b> làm bài <b>Ưu tiên duy nhất</b> của Bộ Lớn <b>${escapeHTML(info.parentName)}</b>?${replaceNote}`,
-      `Xác nhận lần 2: Bài <b>${escapeHTML(item.title)}</b> sẽ luôn đứng đầu danh sách ôn của Bộ Lớn <b>${escapeHTML(info.parentName)}</b>.`,
+      `Xác nhận lần 2: Bài <b>${escapeHTML(item.title)}</b> sẽ được ưu tiên chọn duy nhất cho Bộ Lớn <b>${escapeHTML(info.parentName)}</b>.`,
       () => {
         const cur = ensureReviewState();
         const pDecks = new Set(cur.review.decks.filter(d => d.parentId === info.parentId).map(d => d.id));
@@ -960,7 +1035,7 @@
     renderAll();
     C.showToast(item.completed
       ? `🏆 Chúc mừng! Đã hoàn thành đủ vòng bài "${item.title}"!`
-      : `Đã chấm xong! Lịch ôn kế tiếp: ${C.formatVNDate(item.nextReview)}`);
+      : `✅ Đã chốt xong bài hôm nay! Lịch ôn kế tiếp: ${C.formatVNDate(item.nextReview)}`);
   }
 
   /* ========================================================================
