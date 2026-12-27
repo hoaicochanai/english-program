@@ -11,15 +11,14 @@
   <!-- TOP HEADER -->
   <header class="app-header">
     <div class="header-inner">
-      <div class="brand-group">
+      <div class="brand">
         <span class="brand-title">🧠 Trợ Lý Ôn Tập Thông Minh</span>
-        <span class="version-pill">V6.0 Final</span>
-        <span id="drive-sync-badge" class="sync-badge">☁ Drive: Chưa kết nối</span>
+        <span class="badge-ver">V6.0 Final</span>
+        <span id="ep-drive-status" class="sync-pill">☁ Drive: Chưa kết nối</span>
       </div>
       <div class="header-actions">
-        <a href="index.html?v=6" class="btn btn-sm btn-header" data-vi="🏠 Trang chủ" data-en="🏠 Hub">🏠 Trang chủ</a>
-        <button type="button" id="btn-review-guide" class="btn btn-sm btn-header" data-vi="📖 Hướng dẫn sử dụng" data-en="📖 User Guide">📖 Hướng dẫn sử dụng</button>
-        <button type="button" id="btn-lang-toggle" class="btn btn-sm btn-header">🌐 Tiếng Việt ⇄ EN</button>
+        <a href="index.html?v=6" class="btn btn-sm btn-ghost" data-vi="🏠 Trang chủ" data-en="🏠 Hub">🏠 Trang chủ</a>
+        <button type="button" id="btn-review-guide" class="btn btn-sm btn-ghost" data-vi="📖 Hướng dẫn sử dụng" data-en="📖 User Guide">📖 Hướng dẫn sử dụng</button>
       </div>
     </div>
   </header>
@@ -27,16 +26,16 @@
   <main class="container">
 
     <!-- HORIZONTAL WORKSPACE TABS -->
-    <nav class="workspace-tabs" aria-label="Review Sections">
-      <button type="button" class="ws-tab-btn active" data-rev-tab="today" data-vi="📅 Ôn Tập Hôm Nay" data-en="📅 Today's Review">📅 Ôn Tập Hôm Nay</button>
-      <button type="button" class="ws-tab-btn" data-rev-tab="add" data-vi="➕ Thêm Bài & Bộ Giáo Trình" data-en="➕ Add Lesson & Curricula">➕ Thêm Bài & Bộ Giáo Trình</button>
-      <button type="button" class="ws-tab-btn" data-rev-tab="library" data-vi="📚 Kho Bài Học & Cấu Hình" data-en="📚 Library & Settings">📚 Kho Bài Học & Cấu Hình</button>
+    <nav class="tab-bar" aria-label="Review Sections">
+      <button type="button" class="tab-btn active" data-rev-tab="today" data-vi="📅 Ôn Tập Hôm Nay" data-en="📅 Today's Review">📅 Ôn Tập Hôm Nay</button>
+      <button type="button" class="tab-btn" data-rev-tab="add" data-vi="➕ Thêm Bài & Bộ Giáo Trình" data-en="➕ Add Lesson & Curricula">➕ Thêm Bài & Bộ Giáo Trình</button>
+      <button type="button" class="tab-btn" data-rev-tab="library" data-vi="📚 Kho Bài Học & Cấu Hình" data-en="📚 Library & Settings">📚 Kho Bài Học & Cấu Hình</button>
     </nav>
 
     <!-- TAB 1: TODAY'S REVIEW & WEEKLY PREVIEW -->
     <section id="rev-pane-today" class="tab-pane active">
       <!-- KPI PULSE -->
-      <div class="kpi-strip">
+      <div class="grid-3">
         <div class="kpi-card">
           <div class="kpi-label" data-vi="🔔 Cần Ôn Phiên Này (Bộ Lớn Đã Chọn)" data-en="🔔 Due This Session (Selected Parents)">🔔 Cần Ôn Phiên Này (Bộ Lớn Đã Chọn)</div>
           <div id="rev-kpi-due" class="kpi-val">0 bài</div>
@@ -240,9 +239,9 @@
   </main>
 
   <!-- GUIDE MODAL -->
-  <div id="modal-review-guide" class="modal-overlay">
+  <div id="modal-review-guide" class="modal-backdrop">
     <div class="modal-box">
-      <div class="modal-header">
+      <div class="modal-head">
         <h3>📖 Hướng Dẫn Trợ Lý Ôn Tập Thông Minh (SM-2)</h3>
         <button type="button" id="btn-close-rev-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
@@ -252,16 +251,16 @@
         <p><strong>3. 3 Option lịch tuần & Khóa cứng ngày ngoài Option:</strong> Vào tab <b>📚 Kho Bài Học & Cấu Hình</b> để chọn Option 1 (Thứ 7 hoặc Chủ Nhật), Option 2 (Thứ 7 & Chủ Nhật) hoặc Option 3 (7 ngày/tuần). Không có ôn bù; vào ngày ngoài Option, hệ thống khóa cứng các nút chấm điểm để giữ nguyên chu kỳ SM-2.</p>
         <p><strong>4. Xác nhận 2 bước (Double Confirm):</strong> Mọi thao tác bật/đổi Ưu tiên, Xóa hoặc đổi Option lịch tuần đều yêu cầu xác nhận 2 lần để bảo vệ dữ liệu tuyệt đối.</p>
       </div>
-      <div class="modal-footer">
+      <div class="modal-foot">
         <button type="button" id="btn-close-rev-guide-ok" class="btn">Đã hiểu</button>
       </div>
     </div>
   </div>
 
   <!-- DOUBLE CONFIRM MODAL (ANTI DOUBLE-CLICK STACKING) -->
-  <div id="modal-rev-double-confirm" class="modal-overlay">
+  <div id="modal-rev-double-confirm" class="modal-backdrop">
     <div class="modal-box" style="max-width:460px;">
-      <div class="modal-header">
+      <div class="modal-head">
         <h3 id="rev-dc-title">⚠️ Xác Nhận Thao Tác</h3>
         <button type="button" id="btn-rev-dc-close" class="btn btn-xs btn-subtle">✖</button>
       </div>
@@ -269,7 +268,7 @@
         <div id="rev-dc-step-badge" class="badge badge-warn" style="margin-bottom:8px;">Bước 1 / 2</div>
         <div id="rev-dc-message" style="font-size:0.94rem;color:#1A1A1A;"></div>
       </div>
-      <div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;">
+      <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:8px;">
         <button type="button" id="btn-rev-dc-cancel" class="btn btn-subtle">Hủy bỏ</button>
         <button type="button" id="btn-rev-dc-next" class="btn btn-danger">Tiếp tục (Bước 1/2)</button>
       </div>
