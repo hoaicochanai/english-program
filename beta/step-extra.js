@@ -389,8 +389,7 @@
         const sIdx = Number(btn.getAttribute('data-append-lessons'));
         const raw = window.prompt('Nhập hoặc dán danh sách tên bài muốn thêm (ngăn cách bằng dấu phẩy "," hoặc chấm phẩy ";"):');
         if (!raw || !raw.trim()) return;
-        const names = raw.split(/[
-,;]+/).map(x => x.trim()).filter(Boolean);
+        const names = raw.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
         if (!names.length) return;
         const cur = SC.ensureStepState();
         if (cur.step.stages[sIdx]) {
@@ -858,8 +857,7 @@
         let lessons = [];
         if (customRaw) {
           lessons = customRaw
-            .split(/?
-/)
+            .split(/\r?\n/)
             .map(line => line.trim())
             .filter(Boolean)
             .map(title => ({ title, note: '', done: false }));
