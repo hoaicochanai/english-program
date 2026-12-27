@@ -9,9 +9,8 @@
   let dcStep = 1;
   let dcAction = null;
 
-  // UI state for Tab 2 (Active Parent Tab & Collapsed Stages)
   let selectedParentId = null;
-  const stageCollapseState = {}; // stageId -> boolean (true = collapsed, false = expanded)
+  const stageCollapseState = {};
 
   function escapeHTML(str) {
     return String(str || '')
@@ -21,9 +20,6 @@
       .replace(/"/g, '&quot;');
   }
 
-  /* ========================================================================
-     1. DOUBLE CONFIRM MODAL (ANTI DOUBLE-CLICK STACKING)
-     ======================================================================== */
   function closeDoubleConfirm() {
     const modal = document.getElementById('modal-step-double-confirm');
     if (modal) modal.classList.remove('open');
@@ -109,15 +105,11 @@
       `</div>`;
   }
 
-  /* ========================================================================
-     TAB 2: CURRICULUM HOURS BREAKDOWN + SEQUENTIAL STAGES BY PARENT TAB
-     ======================================================================== */
   function renderTab2() {
     const db = SC.ensureStepState();
     const step = db.step;
     const lang = C.getLang();
 
-    // 2A. Curriculum Hours & Actual Study Days Table
     const statsTbody = document.getElementById('step-curriculum-stats-tbody');
     if (statsTbody) {
       const breakdown = SC.computeCurriculumBreakdown(step);
@@ -139,7 +131,6 @@
       }).join('');
     }
 
-    // 2B. Parent Curriculum Tabs + Sequential Stages per Parent
     const tabsBar = document.getElementById('step-parent-tabs-bar');
     const container = document.getElementById('step-stages-container');
     if (!container) return;
@@ -157,7 +148,6 @@
 
     const progToParent = new Map((step.programs || []).map(p => [p.id, p.parentId]));
 
-    // Build Parent Selector Pills
     if (tabsBar) {
       tabsBar.innerHTML = parents.map(parent => {
         const pStages = (step.stages || []).filter(st => progToParent.get(st.programId) === parent.id);
@@ -182,7 +172,6 @@
       });
     }
 
-    // Render stages ONLY for the selected Parent Curriculum
     const activeParent = parents.find(p => p.id === selectedParentId) || parents[0];
     const parentStages = [];
     (step.stages || []).forEach((st, globalIdx) => {
@@ -199,7 +188,6 @@
       return;
     }
 
-    // Sequential Lock Calculation within this Parent Curriculum
     let prevStagesAllCompleted = true;
 
     container.innerHTML = parentStages.map((entry, localIdx) => {
@@ -213,10 +201,8 @@
       const isStageDone = totalLessons > 0 && doneLessons === totalLessons;
 
       const isUnlocked = prevStagesAllCompleted;
-      // Update flag for the NEXT stage in this Parent
       prevStagesAllCompleted = prevStagesAllCompleted && isStageDone;
 
-      // Default collapse state: collapse completed stages or locked stages automatically until user expands
       if (typeof stageCollapseState[stageKey] === 'undefined') {
         stageCollapseState[stageKey] = isStageDone || !isUnlocked;
       }
@@ -276,7 +262,6 @@
         </div>`;
     }).join('');
 
-    // Bind Single Stage Collapse/Expand Toggle
     container.querySelectorAll('[data-toggle-stage-collapse]').forEach(btn => {
       btn.onclick = () => {
         const key = btn.getAttribute('data-toggle-stage-collapse');
@@ -285,7 +270,6 @@
       };
     });
 
-    // Bind Stage Name Inline Edit
     container.querySelectorAll('[data-edit-stage-name]').forEach(inp => {
       inp.onchange = () => {
         const sIdx = Number(inp.getAttribute('data-edit-stage-name'));
@@ -297,7 +281,6 @@
       };
     });
 
-    // Bind Lesson Checkbox (Sequential Check + Auto-lock on complete + Double Confirm on unlock)
     container.querySelectorAll('[data-stage-idx]').forEach(chk => {
       chk.onchange = () => {
         const sIdx = Number(chk.getAttribute('data-stage-idx'));
@@ -308,7 +291,6 @@
 
         if (chk.checked) {
           lesson.done = true;
-          // If this stage just reached 100%, auto-collapse it and expand the next stage in the same Parent!
           const st = cur.step.stages[sIdx];
           const allDoneNow = st.lessons.length > 0 && st.lessons.every(x => x.done);
           if (allDoneNow) {
@@ -347,7 +329,6 @@
       };
     });
 
-    // Bind Lesson Short Note
     container.querySelectorAll('[data-lesson-note-s]').forEach(inp => {
       inp.onchange = () => {
         const sIdx = Number(inp.getAttribute('data-lesson-note-s'));
@@ -361,7 +342,6 @@
       };
     });
 
-    // Bind Reorder Lesson (Up / Down)
     container.querySelectorAll('[data-move-lesson]').forEach(btn => {
       btn.onclick = () => {
         const dir = btn.getAttribute('data-move-lesson');
@@ -380,7 +360,6 @@
       };
     });
 
-    // Bind Delete Single Lesson (Double Confirm)
     container.querySelectorAll('[data-del-lesson-s]').forEach(btn => {
       btn.onclick = () => {
         const sIdx = Number(btn.getAttribute('data-del-lesson-s'));
@@ -405,7 +384,6 @@
       };
     });
 
-    // Bind Append Multiline Lessons to Existing Stage
     container.querySelectorAll('[data-append-lessons]').forEach(btn => {
       btn.onclick = () => {
         const sIdx = Number(btn.getAttribute('data-append-lessons'));
@@ -428,7 +406,6 @@
       };
     });
 
-    // Bind Delete Stage (Double Confirm)
     container.querySelectorAll('[data-del-stage]').forEach(btn => {
       btn.onclick = () => {
         const sIdx = Number(btn.getAttribute('data-del-stage'));
@@ -451,9 +428,6 @@
     });
   }
 
-  /* ========================================================================
-     TAB 3: 200-HOUR EXAM MILESTONE LOG
-     ======================================================================== */
   function renderExams() {
     const db = SC.ensureStepState();
     const step = db.step;
@@ -502,9 +476,6 @@
     });
   }
 
-  /* ========================================================================
-     TAB 4: FLEXIBLE SLOTS (10 PRESET COLORS) & PARENT/CHILD CURRICULA
-     ======================================================================== */
   function renderSettings() {
     const db = SC.ensureStepState();
     const step = db.step;
@@ -821,7 +792,6 @@
       btn.onclick = () => switchTab(btn.getAttribute('data-step-tab'));
     });
 
-    // Collapse All / Expand All Stages in Tab 2
     const collapseAllBtn = document.getElementById('btn-step-collapse-all-stages');
     if (collapseAllBtn) {
       collapseAllBtn.onclick = () => {
@@ -852,7 +822,6 @@
     if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
     if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
 
-    // Add Stage Modal
     const stageModal = document.getElementById('modal-step-add-stage');
     const openStageBtn = document.getElementById('btn-step-open-add-stage');
     if (openStageBtn && stageModal) {
@@ -889,7 +858,8 @@
         let lessons = [];
         if (customRaw) {
           lessons = customRaw
-            .split(/\r?\n/)
+            .split(/?
+/)
             .map(line => line.trim())
             .filter(Boolean)
             .map(title => ({ title, note: '', done: false }));
@@ -909,7 +879,6 @@
           lessons
         });
 
-        // Switch active Parent tab to the one containing the newly added stage
         const progObj = (db.step.programs || []).find(p => p.id === progId);
         if (progObj && progObj.parentId) {
           selectedParentId = progObj.parentId;
@@ -923,7 +892,6 @@
       };
     }
 
-    // Add 200h Exam Log
     const addExamBtn = document.getElementById('btn-step-add-exam');
     if (addExamBtn) {
       addExamBtn.onclick = () => {
@@ -949,7 +917,6 @@
       };
     }
 
-    // Save General Settings
     const saveGenBtn = document.getElementById('btn-step-save-general');
     if (saveGenBtn) {
       saveGenBtn.onclick = () => {
@@ -971,7 +938,6 @@
       };
     }
 
-    // Reset Slot Colors (Double Confirm)
     const resetSlotColorsBtn = document.getElementById('btn-step-reset-slot-colors');
     if (resetSlotColorsBtn) {
       resetSlotColorsBtn.onclick = () => {
@@ -993,7 +959,6 @@
       };
     }
 
-    // Add Slot
     const addSlotBtn = document.getElementById('btn-step-add-slot');
     if (addSlotBtn) {
       addSlotBtn.onclick = () => {
@@ -1013,7 +978,6 @@
       };
     }
 
-    // Add Major Program & Child Curriculum
     const addPgBtn = document.getElementById('btn-step-add-pgroup');
     if (addPgBtn) {
       addPgBtn.onclick = () => {
