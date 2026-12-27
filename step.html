@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Step Tracker V6.0 Final – Lịch Chấm Công Tuần & Mốc 200h</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <title>Step Tracker V6.1 – Lịch Chấm Công Tuần & Mốc 200h</title>
+  <link rel="stylesheet" href="style.css?v=6.1" />
   <style>
     .step-sheet-outer {
       position: relative;
@@ -137,6 +137,54 @@
     .step-full-bleed-wrap {
       width: 100%;
     }
+    .parent-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1.5px solid var(--border-light);
+    }
+    .parent-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border);
+      background: #F8FAFC;
+      color: var(--navy);
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .parent-tab-btn:hover {
+      background: #EEF4FB;
+      border-color: var(--navy);
+    }
+    .parent-tab-btn.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+      box-shadow: 0 2px 6px rgba(0, 45, 98, 0.18);
+    }
+    .parent-tab-btn .ptab-count {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: rgba(0, 45, 98, 0.1);
+      color: var(--navy);
+    }
+    .parent-tab-btn.active .ptab-count {
+      background: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+    .stage-locked-box {
+      background: #F8FAFC !important;
+      opacity: 0.88;
+    }
   </style>
 </head>
 <body>
@@ -145,7 +193,7 @@
     <div class="header-inner">
       <div class="brand">
         <span class="brand-title">⏱ Step Tracker</span>
-        <span class="badge-ver">V6.0 Final</span>
+        <span class="badge-ver">V6.1</span>
         <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
       </div>
       <div class="header-actions">
@@ -248,14 +296,19 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
-            <span class="card-tag" data-i18n="Roadmap by Parent">Lộ trình độc lập</span>
-            <h2 class="card-title" data-i18n="📚 Independent Stages & Lesson Lists per Parent Curriculum">📚 Quản Lý Giai Đoạn & Danh Sách Bài Học Độc Lập Theo Từng Bộ Lớn</h2>
+            <span class="card-tag" data-i18n="Roadmap by Parent">Lộ trình tuần tự theo Bộ Lớn</span>
+            <h2 class="card-title" data-i18n="📚 Sequential Stages & Lesson Lists per Parent Curriculum">📚 Quản Lý Giai Đoạn Tuần Tự & Danh Sách Bài Học Theo Từng Bộ Lớn</h2>
           </div>
-          <button type="button" id="btn-step-open-add-stage" class="btn btn-sm">➕ Thêm giai đoạn</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="btn-step-collapse-all-stages" class="btn btn-xs btn-subtle">▾ Thu gọn tất cả</button>
+            <button type="button" id="btn-step-expand-all-stages" class="btn btn-xs btn-subtle">▸ Mở tất cả</button>
+            <button type="button" id="btn-step-open-add-stage" class="btn btn-sm">➕ Thêm giai đoạn</button>
+          </div>
         </div>
         <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 12px 0;">
-          Mỗi <b>Bộ Giáo Trình Lớn</b> vận hành lộ trình độc lập (không khóa chéo giữa các Bộ Lớn). Bạn có thể sửa tên giai đoạn, dán danh sách tên bài học tự do (mỗi bài 1 dòng), sắp xếp thứ tự <b>↑ / ↓</b>, gắn ghi chú ngắn và tick hoàn thành.
+          Chọn từng <b>Bộ Giáo Trình Lớn</b> bên dưới để xem gọn lộ trình. Trong cùng một Bộ Lớn, bạn cần hoàn thành <b>100% Giai đoạn trước</b> thì <b>Giai đoạn kế tiếp</b> mới tự động mở khóa cho phép đánh dấu học (các Bộ Lớn khác nhau vẫn chạy độc lập).
         </p>
+        <div id="step-parent-tabs-bar" class="parent-tab-bar"></div>
         <div id="step-stages-container"></div>
       </div>
     </section>
@@ -452,13 +505,13 @@
   <div id="modal-step-guide" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Step Tracker V6.0</h3>
+        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Step Tracker V6.1</h3>
         <button type="button" id="btn-close-step-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
       <div class="modal-body" style="line-height:1.6;">
         <p><strong>1. Bảng chấm công tuần (Tab 1):</strong> Cột <b>Thứ / Ngày</b> được cố định bên trái. Bạn có thể bấm nút nhảy nhanh theo cụm <b>Where</b>, bấm <b>◀ Đầu / Cuối ▶</b>, hoặc chuyển đổi giữa chế độ <b>Bảng đầy đủ</b> và <b>Gom theo bối cảnh (Where)</b>.</p>
         <p><strong>2. Tính giờ thực tế & Phím tắt:</strong> Mỗi ô <b>Good</b> tính 100% số phút thực học/Slot, <b>Inprocess</b> tính 50%, <b>Bad / Ignore</b> tính 0 giờ. Bấm nhanh phím <b>1 / 2 / 3 / 4 / 0</b> tại ô đang chọn.</p>
-        <p><strong>3. Lộ trình độc lập theo Bộ Lớn (Tab 2):</strong> Mỗi <b>Bộ Giáo Trình Lớn</b> có các giai đoạn độc lập. Bạn có thể dán danh sách tên bài thực tế (mỗi bài 1 dòng), sắp xếp thứ tự <b>↑ / ↓</b>, gắn ghi chú ngắn và tick hoàn thành.</p>
+        <p><strong>3. Lộ trình tuần tự theo Bộ Lớn (Tab 2):</strong> Bấm chọn từng <b>Bộ Giáo Trình Lớn</b> trên thanh lọc. Trong cùng 1 Bộ Lớn, Giai đoạn trước phải hoàn thành 100% thì Giai đoạn sau mới mở khóa cho phép tick học; bạn có thể thu gọn hoặc mở rộng từng giai đoạn tùy ý.</p>
         <p><strong>4. 10 màu khoa học & Đồng tông (Tab 4):</strong> Click chọn nhanh từ 10 màu khoa học gợi ý cho từng Slot hoặc từng Giáo Trình (cho phép dùng trùng màu thoải mái). Mọi thao tác Xóa, Reset màu hoặc Áp dụng cùng tông đều có <b>Xác nhận 2 bước</b> an toàn.</p>
       </div>
       <div class="modal-footer">
@@ -467,6 +520,6 @@
     </div>
   </div>
 
-  <script src="drive-sync.js?v=6" data-module="step"></script>
+  <script src="drive-sync.js?v=6.1" data-module="step"></script>
 </body>
 </html>
