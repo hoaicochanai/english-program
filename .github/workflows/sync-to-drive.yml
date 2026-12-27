@@ -15,9 +15,8 @@ jobs:
 
       - name: Install and configure rclone
         run: |
-          curl -O https://rclone.org
-          unzip -q rclone-current-linux-amd64.zip
-          sudo cp rclone-*-linux-amd64/rclone /usr/local/bin/
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
           mkdir -p ~/.config/rclone
           cat << 'EOF' > ~/.config/rclone/rclone.conf
           ${{ secrets.RCLONE_CONF }}
