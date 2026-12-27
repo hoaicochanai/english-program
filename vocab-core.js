@@ -1,8 +1,18 @@
-/* vocab-core.js - 95/5 Vocab Tracker V5 Core (Synced with V6 Master DB) */
+/* ==========================================================================
+   95/5 VOCAB TRACKER V5 - CORE ENGINE & LEMMATIZATION (SYNCED WITH V6 DB)
+   - Matches 100% API expected by vocab-ui.js V5:
+     getVocabState(), commitVocabState(st, label), createDefaultVocabState(),
+     analyzeText(text, useLemma, coreFirst), lemmatizeWord(w),
+     getUndoInfo(), undoVocab()
+   - Synced directly with ep_master_db_v50 & EP_Core (Google Drive V6)
+   ========================================================================== */
+
 (function () {
+  'use strict';
+
+  const STORAGE_KEY = 'ep_master_db_v50';
   const MAX_UNDO = 25;
   const undoStack = [];
-  const STORAGE_KEY = 'ep_master_db_v50';
 
   const IRREGULAR_MAP = {
     was: 'be', were: 'be', been: 'be', being: 'be', am: 'be', is: 'be', are: 'be',
@@ -100,7 +110,28 @@
     mice: 'mouse', people: 'person', better: 'good', best: 'good', worse: 'bad', worst: 'bad'
   };
 
-  function getMasterDB() {
+  function normalizeWordList(arr) {
+    const out = [];
+    const seen = new Set();
+    (arr || []).forEach((item) => {
+      const clean = String(item || '').trim().toLowerCase().replace(/[^a-z'-]/g, '');
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    });
+    return out;
+  }
+
+  function createDefaultVocabState() {
+    return {
+      knownWords: [],
+      ignoredWords: [],
+      coreWords: []
+    };
+  }
+
+  function readMasterDB() {
     if (window.EP_Core && typeof window.EP_Core.getMasterDB === 'function') {
       return window.EP_Core.getMasterDB();
     }
@@ -111,7 +142,7 @@
     return { version: 6, updatedAt: new Date().toISOString(), vocab: {} };
   }
 
-  function saveMasterDB(db) {
+  function writeMasterDB(db) {
     db.updatedAt = new Date().toISOString();
     if (window.EP_Core && typeof window.EP_Core.saveMasterDB === 'function') {
       window.EP_Core.saveMasterDB(db);
@@ -122,76 +153,66 @@
     } catch (e) {}
   }
 
-  function ensureVocabDB() {
-    const db = getMasterDB();
+  function getVocabState() {
+    const db = readMasterDB();
+    const v = (db && db.vocab && typeof db.vocab === 'object') ? db.vocab : {};
+    const knownWords = normalizeWordList(v.knownWords || v.known || []);
+    const ignoredWords = normalizeWordList(v.ignoredWords || v.ignored || []);
+    const coreWords = normalizeWordList(v.coreWords || v.oxford3000 || v.core3000 || []);
+    return {
+      knownWords,
+      ignoredWords,
+      coreWords
+    };
+  }
+
+  function saveStateInternal(st) {
+    const db = readMasterDB();
     if (!db.vocab || typeof db.vocab !== 'object') db.vocab = {};
-    if (!Array.isArray(db.vocab.knownWords)) {
-      db.vocab.knownWords = Array.isArray(db.vocab.known) ? db.vocab.known : [];
-    }
-    if (!Array.isArray(db.vocab.ignoredWords)) {
-      db.vocab.ignoredWords = Array.isArray(db.vocab.ignored) ? db.vocab.ignored : [];
-    }
-    if (!Array.isArray(db.vocab.oxford3000)) {
-      db.vocab.oxford3000 = Array.isArray(db.vocab.core3000) ? db.vocab.core3000 : [];
-    }
-    if (typeof db.vocab.useLemma !== 'boolean') db.vocab.useLemma = true;
-    if (typeof db.vocab.prioritizeOxford !== 'boolean') db.vocab.prioritizeOxford = true;
-    return db;
+    const knownWords = normalizeWordList(st.knownWords);
+    const ignoredWords = normalizeWordList(st.ignoredWords);
+    const coreWords = normalizeWordList(st.coreWords);
+
+    db.vocab.knownWords = knownWords;
+    db.vocab.ignoredWords = ignoredWords;
+    db.vocab.coreWords = coreWords;
+    db.vocab.known = knownWords;
+    db.vocab.ignored = ignoredWords;
+    db.vocab.oxford3000 = coreWords;
+    db.vocab.core3000 = coreWords;
+
+    writeMasterDB(db);
+    window.dispatchEvent(new CustomEvent('ep-vocab-updated'));
   }
 
-  function normalizeList(arr) {
-    const out = [];
-    const seen = new Set();
-    (arr || []).forEach(w => {
-      const clean = String(w || '').trim().toLowerCase().replace(/[^a-z'-]/g, '');
-      if (clean && clean.length >= 1 && !seen.has(clean)) {
-        seen.add(clean);
-        out.push(clean);
-      }
+  function commitVocabState(nextState, label) {
+    const prev = getVocabState();
+    undoStack.push({
+      label: label || 'Thay đổi kho từ',
+      snapshot: JSON.stringify(prev)
     });
-    return out;
-  }
-
-  function saveVocabState(vocabObj) {
-    const db = ensureVocabDB();
-    db.vocab.knownWords = normalizeList(vocabObj.knownWords);
-    db.vocab.ignoredWords = normalizeList(vocabObj.ignoredWords);
-    db.vocab.oxford3000 = normalizeList(vocabObj.oxford3000);
-    db.vocab.known = db.vocab.knownWords;
-    db.vocab.ignored = db.vocab.ignoredWords;
-    db.vocab.core3000 = db.vocab.oxford3000;
-    db.vocab.useLemma = !!vocabObj.useLemma;
-    db.vocab.prioritizeOxford = !!vocabObj.prioritizeOxford;
-    saveMasterDB(db);
-  }
-
-  function pushUndoSnapshot() {
-    const db = ensureVocabDB();
-    undoStack.push(JSON.stringify({
-      knownWords: db.vocab.knownWords,
-      ignoredWords: db.vocab.ignoredWords,
-      oxford3000: db.vocab.oxford3000
-    }));
     if (undoStack.length > MAX_UNDO) undoStack.shift();
+    saveStateInternal(nextState);
   }
 
-  function undo() {
-    if (!undoStack.length) return false;
-    const prev = JSON.parse(undoStack.pop());
-    const db = ensureVocabDB();
-    db.vocab.knownWords = prev.knownWords || [];
-    db.vocab.ignoredWords = prev.ignoredWords || [];
-    db.vocab.oxford3000 = prev.oxford3000 || [];
-    saveVocabState(db.vocab);
-    return true;
+  function getUndoInfo() {
+    if (!undoStack.length) {
+      return { count: 0, label: '' };
+    }
+    const top = undoStack[undoStack.length - 1];
+    return { count: undoStack.length, label: top.label };
   }
 
-  function getUndoCount() {
-    return undoStack.length;
+  function undoVocab() {
+    if (!undoStack.length) return '';
+    const item = undoStack.pop();
+    const restored = JSON.parse(item.snapshot);
+    saveStateInternal(restored);
+    return item.label;
   }
 
   function expandContraction(token) {
-    const t = token.toLowerCase().replace(/’/g, "'");
+    const t = String(token || '').toLowerCase().replace(/’/g, "'");
     if (t === "won't") return ['will', 'not'];
     if (t === "can't" || t === 'cannot') return ['can', 'not'];
     if (t === "shan't") return ['shall', 'not'];
@@ -209,12 +230,12 @@
     return [t.replace(/^'+|'+$/g, '')];
   }
 
-  function lemmatizeWord(word, knownSet, oxfordSet) {
-    const w = word.toLowerCase();
+  function lemmatizeWord(word, knownSet, coreSet) {
+    const w = String(word || '').trim().toLowerCase().replace(/[^a-z'-]/g, '');
     if (!w) return '';
     if (IRREGULAR_MAP[w]) return IRREGULAR_MAP[w];
     if (knownSet && knownSet.has(w)) return w;
-    if (oxfordSet && oxfordSet.has(w)) return w;
+    if (coreSet && coreSet.has(w)) return w;
 
     if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y';
     if (w.endsWith('ied') && w.length > 4) return w.slice(0, -3) + 'y';
@@ -224,7 +245,7 @@
     }
     if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && !w.endsWith('is') && w.length > 3) {
       const stem = w.slice(0, -1);
-      if ((knownSet && knownSet.has(stem)) || (oxfordSet && oxfordSet.has(stem))) return stem;
+      if ((knownSet && knownSet.has(stem)) || (coreSet && coreSet.has(stem))) return stem;
       return stem;
     }
     if (w.endsWith('ing') && w.length > 5) {
@@ -233,8 +254,8 @@
         stem = stem.slice(0, -1);
       }
       const withE = stem + 'e';
-      if ((knownSet && knownSet.has(withE)) || (oxfordSet && oxfordSet.has(withE))) return withE;
-      if ((knownSet && knownSet.has(stem)) || (oxfordSet && oxfordSet.has(stem))) return stem;
+      if ((knownSet && knownSet.has(withE)) || (coreSet && coreSet.has(withE))) return withE;
+      if ((knownSet && knownSet.has(stem)) || (coreSet && coreSet.has(stem))) return stem;
       return stem;
     }
     if (w.endsWith('ed') && w.length > 4) {
@@ -243,36 +264,33 @@
         stem = stem.slice(0, -1);
       }
       const withE = stem + 'e';
-      if ((knownSet && knownSet.has(withE)) || (oxfordSet && oxfordSet.has(withE))) return withE;
-      if ((knownSet && knownSet.has(stem)) || (oxfordSet && oxfordSet.has(stem))) return stem;
+      if ((knownSet && knownSet.has(withE)) || (coreSet && coreSet.has(withE))) return withE;
+      if ((knownSet && knownSet.has(stem)) || (coreSet && coreSet.has(stem))) return stem;
       return stem;
     }
     return w;
   }
 
-  function analyzeText(rawText, options) {
-    const db = ensureVocabDB();
-    const useLemma = options && typeof options.useLemma === 'boolean' ? options.useLemma : db.vocab.useLemma;
-    const prioritizeOxford = options && typeof options.prioritizeOxford === 'boolean' ? options.prioritizeOxford : db.vocab.prioritizeOxford;
-
-    const knownSet = new Set(db.vocab.knownWords);
-    const ignoredSet = new Set(db.vocab.ignoredWords);
-    const oxfordSet = new Set(db.vocab.oxford3000);
+  function analyzeText(rawText, useLemma, coreFirst) {
+    const st = getVocabState();
+    const knownSet = new Set(st.knownWords);
+    const ignoredSet = new Set(st.ignoredWords);
+    const coreSet = new Set(st.coreWords);
 
     const text = String(rawText || '').replace(/[\r\n]+/g, ' ');
     const sentences = text.split(/[.!?]+/);
     const tokens = [];
 
-    sentences.forEach(sentence => {
+    sentences.forEach((sentence) => {
       const matches = sentence.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || [];
       matches.forEach((rawToken, idx) => {
         const isMidSentenceProperNoun = idx > 0 && /^[A-Z][a-z]+$/.test(rawToken);
         if (isMidSentenceProperNoun) return;
         const expanded = expandContraction(rawToken);
-        expanded.forEach(part => {
+        expanded.forEach((part) => {
           const clean = part.replace(/[^a-z]/g, '');
           if (!clean) return;
-          const finalWord = useLemma ? lemmatizeWord(clean, knownSet, oxfordSet) : clean;
+          const finalWord = useLemma ? lemmatizeWord(clean, knownSet, coreSet) : clean;
           if (finalWord) tokens.push(finalWord);
         });
       });
@@ -284,7 +302,7 @@
     let unknownTokens = 0;
     const freqMap = new Map();
 
-    tokens.forEach(w => {
+    tokens.forEach((w) => {
       if (knownSet.has(w)) {
         knownTokens++;
       } else if (ignoredSet.has(w)) {
@@ -295,22 +313,22 @@
       }
     });
 
-    const coveragePercent = totalTokens > 0
+    const readinessPct = totalTokens > 0
       ? Number((((knownTokens + ignoredTokens) / totalTokens) * 100).toFixed(1))
       : 0;
-    const knownPercent = totalTokens > 0 ? Number(((knownTokens / totalTokens) * 100).toFixed(1)) : 0;
-    const ignoredPercent = totalTokens > 0 ? Number(((ignoredTokens / totalTokens) * 100).toFixed(1)) : 0;
-    const unknownPercent = totalTokens > 0 ? Number(((unknownTokens / totalTokens) * 100).toFixed(1)) : 0;
+    const knownPct = totalTokens > 0 ? Number(((knownTokens / totalTokens) * 100).toFixed(1)) : 0;
+    const ignoredPct = totalTokens > 0 ? Number(((ignoredTokens / totalTokens) * 100).toFixed(1)) : 0;
+    const unknownPct = totalTokens > 0 ? Number(((unknownTokens / totalTokens) * 100).toFixed(1)) : 0;
 
     const unknownList = Array.from(freqMap.entries()).map(([word, count]) => ({
       word,
       count,
-      isOxford: oxfordSet.has(word)
+      isCore: coreSet.has(word)
     }));
 
     unknownList.sort((a, b) => {
-      if (prioritizeOxford && a.isOxford !== b.isOxford) {
-        return a.isOxford ? -1 : 1;
+      if (coreFirst && a.isCore !== b.isCore) {
+        return a.isCore ? -1 : 1;
       }
       if (b.count !== a.count) return b.count - a.count;
       return a.word.localeCompare(b.word);
@@ -321,112 +339,21 @@
       knownTokens,
       ignoredTokens,
       unknownTokens,
-      coveragePercent,
-      knownPercent,
-      ignoredPercent,
-      unknownPercent,
+      readinessPct,
+      knownPct,
+      ignoredPct,
+      unknownPct,
       unknownList
     };
   }
 
-  function parseBulkWords(rawInput) {
-    const items = String(rawInput || '')
-      .split(/[\s,;|\r\n]+/)
-      .map(s => s.trim().toLowerCase().replace(/[^a-z'-]/g, ''))
-      .filter(s => s && s.length >= 1);
-    return Array.from(new Set(items));
-  }
-
-  function addWordsToWarehouse(target, words) {
-    const cleanWords = normalizeList(words);
-    if (!cleanWords.length) return 0;
-    pushUndoSnapshot();
-    const db = ensureVocabDB();
-    const knownSet = new Set(db.vocab.knownWords);
-    const ignoredSet = new Set(db.vocab.ignoredWords);
-    const oxfordSet = new Set(db.vocab.oxford3000);
-
-    let added = 0;
-    cleanWords.forEach(w => {
-      if (target === 'known') {
-        if (!knownSet.has(w)) added++;
-        knownSet.add(w);
-        ignoredSet.delete(w);
-      } else if (target === 'ignored') {
-        if (!ignoredSet.has(w)) added++;
-        ignoredSet.add(w);
-        knownSet.delete(w);
-      } else if (target === 'oxford') {
-        if (!oxfordSet.has(w)) added++;
-        oxfordSet.add(w);
-      }
-    });
-
-    db.vocab.knownWords = Array.from(knownSet);
-    db.vocab.ignoredWords = Array.from(ignoredSet);
-    db.vocab.oxford3000 = Array.from(oxfordSet);
-    saveVocabState(db.vocab);
-    return added;
-  }
-
-  function moveWord(word, fromTarget, toTarget) {
-    const w = String(word || '').trim().toLowerCase();
-    if (!w || fromTarget === toTarget) return;
-    pushUndoSnapshot();
-    const db = ensureVocabDB();
-    if (fromTarget === 'known') db.vocab.knownWords = db.vocab.knownWords.filter(x => x !== w);
-    if (fromTarget === 'ignored') db.vocab.ignoredWords = db.vocab.ignoredWords.filter(x => x !== w);
-    if (fromTarget === 'oxford') db.vocab.oxford3000 = db.vocab.oxford3000.filter(x => x !== w);
-
-    if (toTarget === 'known' && !db.vocab.knownWords.includes(w)) db.vocab.knownWords.unshift(w);
-    if (toTarget === 'ignored' && !db.vocab.ignoredWords.includes(w)) db.vocab.ignoredWords.unshift(w);
-    if (toTarget === 'oxford' && !db.vocab.oxford3000.includes(w)) db.vocab.oxford3000.unshift(w);
-    saveVocabState(db.vocab);
-  }
-
-  function editWord(target, oldWord, newWord) {
-    const o = String(oldWord || '').trim().toLowerCase();
-    const n = String(newWord || '').trim().toLowerCase().replace(/[^a-z'-]/g, '');
-    if (!o || !n || o === n) return false;
-    pushUndoSnapshot();
-    const db = ensureVocabDB();
-    const key = target === 'known' ? 'knownWords' : (target === 'ignored' ? 'ignoredWords' : 'oxford3000');
-    db.vocab[key] = db.vocab[key].map(x => (x === o ? n : x));
-    saveVocabState(db.vocab);
-    return true;
-  }
-
-  function removeWord(target, word) {
-    const w = String(word || '').trim().toLowerCase();
-    if (!w) return;
-    pushUndoSnapshot();
-    const db = ensureVocabDB();
-    if (target === 'known') db.vocab.knownWords = db.vocab.knownWords.filter(x => x !== w);
-    if (target === 'ignored') db.vocab.ignoredWords = db.vocab.ignoredWords.filter(x => x !== w);
-    if (target === 'oxford') db.vocab.oxford3000 = db.vocab.oxford3000.filter(x => x !== w);
-    saveVocabState(db.vocab);
-  }
-
-  function clearAllVocab() {
-    pushUndoSnapshot();
-    const db = ensureVocabDB();
-    db.vocab.knownWords = [];
-    db.vocab.ignoredWords = [];
-    db.vocab.oxford3000 = [];
-    saveVocabState(db.vocab);
-  }
-
   window.VocabCore = {
-    ensureVocabDB,
-    saveVocabState,
-    analyzeText,
-    parseBulkWords,
-    addWordsToWarehouse,
-    moveWord,
-    editWord,
-    removeWord,
-    clearAllVocab,
-    undo,
-    getUndoCount
+    createDefaultVocabState,
+    getVocabState,
+    commitVocabState,
+    getUndoInfo,
+    undoVocab,
+    lemmatizeWord,
+    analyzeText
   };
 })();
