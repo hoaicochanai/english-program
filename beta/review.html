@@ -3,51 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ôn Tập Thông Minh SM-2 [BETA] — English Program</title>
-  <link rel="stylesheet" href="./style.css?v=6.1" />
+  <title>Trợ Lý Ôn Tập SM-2 [BETA Mirror] — English Program</title>
+  <link rel="stylesheet" href="./style.css?v=6.1b" />
 </head>
 <body>
-  <header class="ep-header">
-    <div class="ep-brand">
-      <span>🧠 Ôn Tập SM-2</span>
-      <span class="beta-badge">BETA V6.1</span>
+  <header class="ep-topbar">
+    <div class="ep-topbar-left">
+      <a class="ep-logo" href="./index.html">🧠 Trợ Lý Ôn Tập SM-2</a>
+      <span class="badge-beta">BETA MIRROR</span>
+      <span class="badge-sync" id="ep-sync-pill">Drive: Đã đồng bộ</span>
     </div>
-    <nav class="ep-nav">
-      <a href="./index.html">🏠 Trang chủ</a>
-      <a href="./step.html">📚 Step Tracker</a>
-      <a href="./review.html" class="active">🧠 Ôn tập SM-2</a>
-      <a href="./vocab.html">🔍 Từ vựng 95/5</a>
-      <button class="ep-btn" onclick="EP.showGuide('review')">📖 Hướng dẫn</button>
-      <button class="ep-btn" onclick="EP.showUpgradeIdeas('review')">💡 Yêu cầu nâng cấp</button>
-    </nav>
+    <div class="ep-topbar-right">
+      <a class="nav-btn" href="./index.html">🏠 Trang chủ</a>
+      <button class="nav-btn" onclick="EP.showGuide('SM-2')">📖 Hướng dẫn sử dụng</button>
+      <button class="nav-btn" onclick="EP.showUpgrade('SM-2')">💡 Yêu cầu nâng cấp</button>
+    </div>
   </header>
 
-  <main class="ep-container">
-    <div class="card" id="review-card-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 style="margin:0;">Hàng đợi ôn tập</h3>
-        <span class="status-pill status-open" id="review-count">0 thẻ</span>
-      </div>
-      <div id="review-stage" style="text-align:center;padding:30px 16px;background:#F8FAFC;border-radius:8px;border:1px solid #CBD5E1;"></div>
+  <main class="wrap">
+    <div class="card" style="text-align:center;padding:28px;">
+      <div id="rev-box"></div>
     </div>
-
     <div class="card">
-      <h3>➕ Thêm thẻ từ mới</h3>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;">
-        <input type="text" id="new-word" placeholder="Từ vựng / cụm từ" style="flex:1;min-width:160px;" />
-        <input type="text" id="new-meaning" placeholder="Nghĩa tiếng Việt" style="flex:1;min-width:160px;" />
-        <input type="text" id="new-example" placeholder="Câu ví dụ" style="flex:2;min-width:220px;" />
-        <button class="btn-primary" onclick="ReviewApp.addCard()">Thêm thẻ</button>
+      <strong style="color:#002D62;">+ Thêm thẻ ôn tập mới</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+        <input type="text" id="r-word" placeholder="Từ vựng / cụm từ" style="flex:1;min-width:160px;" />
+        <input type="text" id="r-meaning" placeholder="Nghĩa tiếng Việt" style="flex:1;min-width:160px;" />
+        <button class="btn btn-navy" onclick="RevUI.add()">Thêm vào SM-2</button>
       </div>
-    </div>
-
-    <div class="ep-footer-bar">
-      <span id="ep-sync-status"></span>
-      <span>English Program V6.1 BETA — SM-2</span>
     </div>
   </main>
 
-  <script src="./drive-sync.js?v=6.1"></script>
-  <script src="./review-app.js?v=6.1"></script>
+  <script src="./drive-sync.js?v=6.1b"></script>
+  <script>
+    window.RevUI = {
+      idx: 0, show: false,
+      render() {
+        const db = EP.loadDB();
+        const list = db.reviews || [];
+        const box = document.getElementById("rev-box");
+        if (!list.length) { box.innerHTML = "<p>Chưa có thẻ nào.</p>"; return; }
+        const item = list[this.idx % list.length];
+        box.innerHTML = `<div style="font-size:28px;font-weight:800;color:#002D62;margin-bottom:10px;">${item.word}</div>` +
+          (this.show
+            ? `<div style="font-size:16px;margin-bottom:16px;">${item.meaning}</div>
+               <button class="btn btn-danger" onclick="RevUI.rate(1)">Quên (1d)</button>
+               <button class="btn" onclick="RevUI.rate(3)">Khó</button>
+               <button class="btn btn-navy" onclick="RevUI.rate(4)">Tốt</button>
+               <button class="btn btn-navy" style="background:#15803D;border-color:#15803D" onclick="RevUI.rate(5)">Dễ</button>`
+            : `<button class="btn btn-navy" onclick="RevUI.show=true;RevUI.render()">👁️ Hiện nghĩa</button>`);
+      },
+      rate(q) {
+        const db = EP.loadDB();
+        const c = db.reviews[this.idx % db.reviews.length];
+        c.reps = (c.reps || 0) + 1;
+        c.interval = q < 3 ? 1 : (c.reps === 1 ? 1 : (c.reps === 2 ? 6 : Math.round((c.interval||1)*2.5)));
+        EP.saveDB(db);
+        this.show = false; this.idx++; this.render();
+      },
+      add() {
+        const w = document.getElementById("r-word").value.trim();
+        const m = document.getElementById("r-meaning").value.trim();
+        if (!w || !m) return;
+        const db = EP.loadDB();
+        db.reviews.push({ id: "r-"+Date.now(), word: w, meaning: m, due: EP.todayVN(), reps: 0, interval: 1, ease: 2.5 });
+        EP.saveDB(db);
+        document.getElementById("r-word").value = ""; document.getElementById("r-meaning").value = "";
+        this.render();
+      }
+    };
+    document.addEventListener("DOMContentLoaded", () => RevUI.render());
+  </script>
 </body>
 </html>

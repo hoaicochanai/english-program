@@ -3,46 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Phân Tích Từ Vựng 95/5 [BETA] — English Program</title>
-  <link rel="stylesheet" href="./style.css?v=6.1" />
+  <title>Phân Tích Từ Vựng 95/5 [BETA Mirror] — English Program</title>
+  <link rel="stylesheet" href="./style.css?v=6.1b" />
 </head>
 <body>
-  <header class="ep-header">
-    <div class="ep-brand">
-      <span>🔍 Từ Vựng 95/5</span>
-      <span class="beta-badge">BETA V6.1</span>
+  <header class="ep-topbar">
+    <div class="ep-topbar-left">
+      <a class="ep-logo" href="./index.html">📖 Phân Tích Từ Vựng 95/5</a>
+      <span class="badge-beta">BETA MIRROR</span>
+      <span class="badge-sync" id="ep-sync-pill">Drive: Đã đồng bộ</span>
     </div>
-    <nav class="ep-nav">
-      <a href="./index.html">🏠 Trang chủ</a>
-      <a href="./step.html">📚 Step Tracker</a>
-      <a href="./review.html">🧠 Ôn tập SM-2</a>
-      <a href="./vocab.html" class="active">🔍 Từ vựng 95/5</a>
-      <button class="ep-btn" onclick="EP.showGuide('vocab')">📖 Hướng dẫn</button>
-      <button class="ep-btn" onclick="EP.showUpgradeIdeas('vocab')">💡 Yêu cầu nâng cấp</button>
-    </nav>
+    <div class="ep-topbar-right">
+      <a class="nav-btn" href="./index.html">🏠 Trang chủ</a>
+      <button class="nav-btn" onclick="EP.showGuide('Vocab 95/5')">📖 Hướng dẫn sử dụng</button>
+      <button class="nav-btn" onclick="EP.showUpgrade('Vocab 95/5')">💡 Yêu cầu nâng cấp</button>
+    </div>
   </header>
 
-  <main class="ep-container">
+  <main class="wrap">
     <div class="card">
-      <h3>Dán văn bản tiếng Anh để phân tích 95/5</h3>
-      <textarea id="vocab-input" rows="5" style="width:100%;margin-bottom:10px;" placeholder="Paste an English paragraph here..."></textarea>
-      <button class="btn-primary" onclick="VocabUI.analyze()">📊 Phân tích ngay</button>
-    </div>
-
-    <div class="card" id="vocab-result-card" style="display:none;">
-      <h3>Kết quả phân tích</h3>
-      <div id="vocab-stats" style="margin-bottom:12px;"></div>
-      <div id="vocab-list" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
-    </div>
-
-    <div class="ep-footer-bar">
-      <span id="ep-sync-status"></span>
-      <span>English Program V6.1 BETA — Vocab 95/5</span>
+      <strong style="color:#002D62;">Dán văn bản tiếng Anh để đo độ phủ hiểu 95/5</strong>
+      <textarea id="v-text" rows="5" style="width:100%;margin:10px 0;" placeholder="Paste English text here..."></textarea>
+      <button class="btn btn-navy" onclick="VocabMirror.run()">📊 Phân tích ngay</button>
+      <div id="v-out" style="margin-top:14px;"></div>
     </div>
   </main>
 
-  <script src="./drive-sync.js?v=6.1"></script>
-  <script src="./vocab-core.js?v=6.1"></script>
-  <script src="./vocab-ui.js?v=6.1"></script>
+  <script src="./drive-sync.js?v=6.1b"></script>
+  <script>
+    window.VocabMirror = {
+      run() {
+        const txt = (document.getElementById("v-text").value || "").toLowerCase();
+        const words = (txt.match(/[a-z']+/g) || []).filter(w => w.length > 2);
+        const map = {};
+        words.forEach(w => map[w] = (map[w]||0)+1);
+        const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0, 30);
+        document.getElementById("v-out").innerHTML = `<p>Tổng từ: <b>${words.length}</b> • Top 30 từ:</p>` +
+          sorted.map(([w,c]) => `<button class="btn btn-sm" style="margin:3px" onclick="VocabMirror.pushSM2('${w}')">${w} (${c}) +SM2</button>`).join("");
+      },
+      pushSM2(w) {
+        const db = EP.loadDB();
+        db.reviews.push({ id: "r-"+Date.now(), word: w, meaning: "(Chưa nhập nghĩa)", due: EP.todayVN(), reps: 0, interval: 1, ease: 2.5 });
+        EP.saveDB(db);
+        alert("Đã gửi '" + w + "' sang Trợ Lý Ôn Tập SM-2!");
+      }
+    };
+  </script>
 </body>
 </html>

@@ -3,95 +3,121 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>English Program V6.1 [BETA] — Trang Chủ</title>
-  <link rel="stylesheet" href="./style.css?v=6.1" />
+  <title>English Program V6.0 [BETA Mirror] — Hệ Thống Học Tiếng Anh Toàn Diện</title>
+  <link rel="stylesheet" href="./style.css?v=6.1b" />
 </head>
 <body>
-  <header class="ep-header">
-    <div class="ep-brand">
-      <span>🎓 English Program</span>
-      <span class="beta-badge">BETA V6.1</span>
+  <header class="ep-topbar">
+    <div class="ep-topbar-left">
+      <a class="ep-logo" href="./index.html">🎓 English Program</a>
+      <span class="badge-ver">V6.0 Final</span>
+      <span class="badge-beta">BETA MIRROR</span>
+      <span class="badge-sync" id="ep-sync-pill">Drive: Đang đồng bộ...</span>
     </div>
-    <nav class="ep-nav">
-      <a href="./index.html" class="active">🏠 Trang chủ</a>
-      <a href="./step.html">📚 Step Tracker</a>
-      <a href="./review.html">🧠 Ôn tập SM-2</a>
-      <a href="./vocab.html">🔍 Từ vựng 95/5</a>
-      <button class="ep-btn" onclick="EP.showGuide('index')">📖 Hướng dẫn</button>
-      <button class="ep-btn" onclick="EP.showUpgradeIdeas('index')">💡 Yêu cầu nâng cấp</button>
-    </nav>
+    <div class="ep-topbar-right">
+      <button class="nav-btn" onclick="EP.snapshotDrive()">☁️ Đồng bộ Google Drive</button>
+      <button class="nav-btn" onclick="EP.showGuide('index')">📖 Hướng dẫn sử dụng</button>
+      <button class="nav-btn" onclick="EP.toggleLang()">🌐 Tiếng Việt ⇄ EN</button>
+      <button class="nav-btn" onclick="EP.showUpgrade('Trang chủ')">💡 Yêu cầu nâng cấp</button>
+    </div>
   </header>
 
-  <main class="ep-container">
+  <main class="wrap">
     <div class="card">
-      <h2>Tổng quan hệ thống (Môi trường thử nghiệm /beta — Độc lập 100%, không lỗi 404)</h2>
-      <p style="color:#555;margin-bottom:14px;">Ngày hôm nay: <strong id="today-vn"></strong> • Khóa dữ liệu chung: <code>ep_master_db_v50</code></p>
-      <div class="grid-3">
-        <div class="stat-box">
-          <div class="stat-num" id="stat-lessons">0/0</div>
-          <div class="stat-label">Bài học đã hoàn thành</div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">⏱️ Tiến độ học hôm nay</div>
+          <div class="kpi-val" id="kpi-hours">0.0 giờ hôm nay (Tổng 0.0h)</div>
+          <div class="kpi-sub">Mục tiêu: 15h/tuần • Mốc 200h</div>
         </div>
-        <div class="stat-box">
-          <div class="stat-num" id="stat-cards">0</div>
-          <div class="stat-label">Thẻ từ vựng SM-2</div>
+        <div class="kpi-card">
+          <div class="kpi-label">🔥 Bài cần ôn tập hôm nay</div>
+          <div class="kpi-val" id="kpi-reviews">0 bài đến hạn / 0 tổng bài</div>
+          <div class="kpi-sub">Thuật toán lặp lại ngắt quãng SM-2</div>
         </div>
-        <div class="stat-box">
-          <div class="stat-num" id="stat-minutes">0 phút</div>
-          <div class="stat-label">Tổng thời gian đã ghi nhận</div>
+        <div class="kpi-card">
+          <div class="kpi-label">📚 Kho từ vựng chuẩn 95/5</div>
+          <div class="kpi-val" id="kpi-vocab">508 từ đã biết · 52 bỏ qua</div>
+          <div class="kpi-sub">Ngưỡng phủ hiểu 95/5</div>
         </div>
       </div>
-    </div>
 
-    <div class="grid-3">
-      <div class="card">
-        <h3>📚 Step Tracker V6.1</h3>
-        <p style="font-size:0.9rem;color:#555;margin-bottom:12px;">Quản lý nhật ký học hàng ngày và lộ trình giáo trình với khóa tuần tự theo từng Bộ Giáo Trình Lớn.</p>
-        <a href="./step.html"><button class="btn-primary">Mở Step Tracker →</button></a>
-      </div>
-      <div class="card">
-        <h3>🧠 Ôn Tập Thông Minh SM-2</h3>
-        <p style="font-size:0.9rem;color:#555;margin-bottom:12px;">Thuật toán lặp lại ngắt quãng giúp ghi nhớ từ vựng dài hạn theo 4 mức đánh giá.</p>
-        <a href="./review.html"><button class="btn-primary">Mở Ôn Tập SM-2 →</button></a>
-      </div>
-      <div class="card">
-        <h3>🔍 Phân Tích Từ Vựng 95/5</h3>
-        <p style="font-size:0.9rem;color:#555;margin-bottom:12px;">Phân tách văn bản tiếng Anh, lọc nhanh từ mới và đồng bộ trực tiếp sang hàng đợi ôn tập.</p>
-        <a href="./vocab.html"><button class="btn-primary">Mở Phân Tích 95/5 →</button></a>
-      </div>
-    </div>
+      <div class="mod-grid">
+        <div class="mod-card">
+          <div>
+            <div class="mod-meta"><span>MODULE 1</span><span class="mod-tag tag-blue" id="mod1-badge">0.0h tích lũy</span></div>
+            <div class="mod-title">🧭 Step Tracker (Lịch Tuần & Mốc 200h)</div>
+            <div class="mod-desc">Chấm công học tập theo bảng lưới tuần kiểu Google Sheets (Where + Slot), chọn giáo trình trực tiếp từng tuần, theo dõi giai đoạn nối tiếp và mốc thi 200 giờ.</div>
+          </div>
+          <a class="btn btn-navy" href="./step.html">↗ Mở Step Tracker</a>
+        </div>
 
-    <div class="card">
-      <h3>☁️ Quản lý cơ sở dữ liệu Master DB</h3>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-        <button class="btn-primary" onclick="EP.exportJSON()">⬇️ Xuất Master DB (.json)</button>
-        <label class="btn-secondary" style="display:inline-block;">
-          ⬆️ Nhập Master DB (.json)
-          <input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) EP.importJSON(this.files[0]);" />
-        </label>
-        <span id="ep-sync-status" style="font-size:0.85rem;color:#555;"></span>
-      </div>
-    </div>
+        <div class="mod-card">
+          <div>
+            <div class="mod-meta"><span>MODULE 2</span><span class="mod-tag tag-amber" id="mod2-badge">0 bài đến hạn</span></div>
+            <div class="mod-title">🧠 Trợ Lý Ôn Tập Thông Minh (SM-2)</div>
+            <div class="mod-desc">Quản lý Bộ Lớn – Giáo trình con, chọn học song song nhiều giáo trình, tùy chỉnh định mức bài/ngày & số vòng ôn với thuật toán lặp lại ngắt quãng SM-2.</div>
+          </div>
+          <a class="btn btn-navy" href="./review.html">↗ Mở Trợ Lý Ôn Tập</a>
+        </div>
 
-    <div class="ep-footer-bar">
-      <span>PlaceMakers Navy (#002D62) • Chuẩn ngày DD/MM/YYYY (+07:00)</span>
-      <span>English Program V6.1 BETA — Trọn gói chạy ngay</span>
+        <div class="mod-card">
+          <div>
+            <div class="mod-meta"><span>MODULE 3</span><span class="mod-tag tag-green" id="mod3-badge">508 từ đã biết</span></div>
+            <div class="mod-title">📖 Phân Tích Từ Vựng Chuẩn 95/5</div>
+            <div class="mod-desc">Đo độ phủ hiểu 95% trên văn bản hoặc tệp .txt/.pdf/.docx với phân trang 30 từ/trang, đánh dấu tại chỗ không nhảy dòng và xác nhận an toàn trước khi lưu kho.</div>
+          </div>
+          <a class="btn btn-navy" href="./vocab.html">↗ Mở Phân Tích Từ Vựng</a>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;background:#F8FAFC;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="badge-ver" style="background:#E2E8F0;color:#002D62;">MASTER DB</span>
+            <strong style="color:#002D62;">🗄️ Trung Tâm Quản Lý Dữ Liệu & Sao Lưu Đám Mây</strong>
+          </div>
+          <span style="font-size:11px;color:#64748B;" id="db-updated">Cập nhật: --</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <button class="btn btn-navy" onclick="EP.exportJSON()">⬇ Export Data (.json)</button>
+          <label class="btn">⬆ Import Data (.json)<input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) EP.importJSON(this.files[0])" /></label>
+          <button class="btn" onclick="EP.snapshotDrive()">☁️ Tạo bản sao lưu (Snapshot) lên Drive</button>
+          <button class="btn" onclick="EP.restoreDrive()">♻️ Khôi phục từ bản sao lưu Drive</button>
+          <button class="btn btn-danger" onclick="EP.resetDB()">🗑 Làm trắng dữ liệu</button>
+        </div>
+        <div style="font-size:11px;color:#64748B;">Cả 3 công cụ dùng chung một cơ sở dữ liệu hợp nhất (<code>ep_master_db_v50</code>) và tự động đồng bộ lên thư mục <code>English_Program_Sync</code> trên Google Drive ngay khi có thay đổi.</div>
+      </div>
     </div>
   </main>
 
-  <script src="./drive-sync.js?v=6.1"></script>
+  <script src="./drive-sync.js?v=6.1b"></script>
   <script>
     (function () {
       const db = EP.loadDB();
-      document.getElementById("today-vn").textContent = EP.formatDateVN();
-      let total = 0, done = 0;
-      (db.courses || []).forEach(c => (c.stages || []).forEach(s => (s.lessons || []).forEach(l => {
-        total++; if (l.done) done++;
-      })));
-      document.getElementById("stat-lessons").textContent = `${done}/${total}`;
-      document.getElementById("stat-cards").textContent = (db.flashcards || []).length;
-      const mins = (db.logs || []).reduce((acc, x) => acc + (Number(x.minutes) || 0), 0);
-      document.getElementById("stat-minutes").textContent = `${mins} phút`;
-      EP.updateSyncStatus("Sẵn sàng • " + EP.formatDateVN());
+      const today = EP.todayVN();
+      const minsPerSlot = db.config.slotMinutes || 25;
+      let todaySlots = 0, totalSlots = 0;
+      Object.entries(db.grid || {}).forEach(([d, row]) => {
+        const cnt = Object.values(row || {}).filter(v => v === "Good").length;
+        totalSlots += cnt;
+        if (d === today) todaySlots += cnt;
+      });
+      const todayH = (todaySlots * minsPerSlot / 60).toFixed(1);
+      const totalH = (totalSlots * minsPerSlot / 60).toFixed(1);
+      document.getElementById("kpi-hours").textContent = `${todayH} giờ hôm nay (Tổng ${totalH}h)`;
+      document.getElementById("mod1-badge").textContent = `${totalH}h tích lũy`;
+
+      const revCount = (db.reviews || []).length;
+      document.getElementById("kpi-reviews").textContent = `${revCount} bài đến hạn / ${revCount} tổng bài`;
+      document.getElementById("mod2-badge").textContent = `${revCount} bài đến hạn`;
+
+      const known = (db.vocabStats && db.vocabStats.known) || 508;
+      const skipped = (db.vocabStats && db.vocabStats.skipped) || 52;
+      document.getElementById("kpi-vocab").textContent = `${known} từ đã biết · ${skipped} bỏ qua`;
+      document.getElementById("mod3-badge").textContent = `${known} từ đã biết`;
+      document.getElementById("db-updated").textContent = `Cập nhật: ${db.updatedAt || EP.nowVNFull()}`;
+      document.getElementById("ep-sync-pill").textContent = `Drive: Đã đồng bộ (${EP.todayVN()})`;
     })();
   </script>
 </body>

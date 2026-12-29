@@ -1,107 +1,125 @@
-// English Program — Nhạc trưởng đồng bộ Master DB (V6.1 BETA)
+// English Program — Nhac truong Master DB (BETA Mirror V6.1, tuong thich ep_master_db_v50)
 (function () {
   window.EP = window.EP || {};
-  EP.APP_VERSION = "6.1.0-beta";
+  EP.VERSION = "V6.1-BETA-MIRROR";
   EP.DB_KEY = "ep_master_db_v50";
-  EP.DB_FILENAME = "English_Program_Master_DB.json";
-  EP.COLORS = ["#002D62", "#0F766E", "#B45309", "#7C2D12", "#4338CA", "#1D4ED8", "#047857", "#9333EA", "#BE123C", "#334155"];
+  EP.DB_FILE = "English_Program_Master_DB.json";
+  EP.LANG = localStorage.getItem("ep_lang") || "vi";
 
-  EP.formatDateVN = function (d) {
+  EP.COLORS_10 = [
+    "#002D62", "#0F766E", "#B45309", "#4338CA", "#047857",
+    "#1D4ED8", "#7C2D12", "#9333EA", "#BE123C", "#334155"
+  ];
+
+  EP.todayVN = function (d) {
     const dt = d ? new Date(d) : new Date();
     const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Saigon",
-      day: "2-digit", month: "2-digit", year: "numeric"
+      timeZone: "Asia/Saigon", day: "2-digit", month: "2-digit", year: "numeric"
     }).formatToParts(dt);
-    const get = (t) => (parts.find(p => p.type === t) || {}).value || "";
-    return `${get("day")}/${get("month")}/${get("year")}`;
+    const g = (t) => (parts.find(p => p.type === t) || {}).value || "";
+    return `${g("day")}/${g("month")}/${g("year")}`;
+  };
+
+  EP.nowVNFull = function () {
+    return `${EP.todayVN()} lúc ${new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Saigon", hour: "2-digit", minute: "2-digit"
+    }).format(new Date())}`;
+  };
+
+  EP.defaultSlots = function () {
+    return [
+      { id: 1, where: "Morning", name: "Slot 1", color: "#002D62", course: "Pronunciation", enabled: true },
+      { id: 2, where: "Morning", name: "Slot 2", color: "#0F766E", course: "Coach Chad", enabled: true },
+      { id: 3, where: "Morning", name: "Slot 3", color: "#B45309", course: "Effortless English", enabled: true },
+      { id: 4, where: "To Office", name: "Slot 4", color: "#B45309", course: "Effortless English", enabled: true },
+      { id: 5, where: "Back Home", name: "Slot 5", color: "#B45309", course: "Effortless English", enabled: true },
+      { id: 6, where: "Evening", name: "Slot 6", color: "#4338CA", course: "Bookworm", enabled: true },
+      { id: 7, where: "Evening", name: "Slot 7", color: "#0F766E", course: "Coach Chad", enabled: true },
+      { id: 8, where: "Evening", name: "Slot 8", color: "#B45309", course: "Effortless English", enabled: true },
+      { id: 9, where: "Evening", name: "Slot 9", color: "#B45309", course: "Effortless English", enabled: true }
+    ];
+  };
+
+  EP.defaultGroups = function () {
+    return [
+      {
+        id: "effortless-english", name: "Effortless English", color: "#002D62",
+        stages: [
+          { id: "ee-1", title: "GIAI ĐOẠN 1 • Original • Chặng 1", collapsed: false, lessons: [
+            { id: "l1", title: "#1 Starving Bug", done: true, note: "" },
+            { id: "l2", title: "#2 Evil English Teacher", done: true, note: "" },
+            { id: "l3", title: "#3 Baseball Pig", done: true, note: "" }
+          ]},
+          { id: "ee-2", title: "GIAI ĐOẠN 2 • Flow • Chặng 1", collapsed: false, lessons: [
+            { id: "l4", title: "#4 Fat Man", done: false, note: "" },
+            { id: "l5", title: "#5 Green Tea Lessons", done: false, note: "" }
+          ]}
+        ]
+      },
+      {
+        id: "pronunciation", name: "Pronunciation", color: "#0F766E",
+        stages: [
+          { id: "pr-1", title: "GIAI ĐOẠN 1 • Workshop • Chặng 1", collapsed: false, lessons: [
+            { id: "p1", title: "Vowels /i:/ vs /ɪ/", done: false, note: "" }
+          ]}
+        ]
+      },
+      {
+        id: "coach-chad", name: "Coach Chad", color: "#B45309",
+        stages: [
+          { id: "cc-1", title: "GIAI ĐOẠN 1 • Shadowing • Chặng 1", collapsed: false, lessons: [
+            { id: "c1", title: "Episode 01", done: false, note: "" }
+          ]}
+        ]
+      },
+      {
+        id: "bookworm", name: "Bookworm", color: "#4338CA",
+        stages: [
+          { id: "bw-1", title: "GIAI ĐOẠN 1 • Stage 1 • Chặng 1", collapsed: false, lessons: [
+            { id: "b1", title: "Starter Reader 1", done: false, note: "" }
+          ]}
+        ]
+      }
+    ];
   };
 
   EP.defaultDB = function () {
     return {
-      version: EP.APP_VERSION,
-      updatedAt: new Date().toISOString(),
-      dailyGoalMinutes: 45,
-      streak: 1,
-      logs: [],
-      courses: [
-        {
-          id: "effortless-english",
-          name: "Effortless English",
-          color: "#002D62",
-          stages: [
-            {
-              id: "ee-s1",
-              title: "Giai đoạn 1: Original English",
-              collapsed: false,
-              lessons: [
-                { id: "ee-1-1", title: "Day 1: A Kiss (Audio + Mini-Story)", done: true, date: "28/12/2026" },
-                { id: "ee-1-2", title: "Day 2: Bubba's Food (Audio + Mini-Story)", done: false, date: "" },
-                { id: "ee-1-3", title: "Day 3: Secret Love (POV + Vocabulary)", done: false, date: "" }
-              ]
-            },
-            {
-              id: "ee-s2",
-              title: "Giai đoạn 2: Learn Real English",
-              collapsed: true,
-              lessons: [
-                { id: "ee-2-1", title: "Rule 1: Phrases not Individual Words", done: false, date: "" },
-                { id: "ee-2-2", title: "Rule 2: Stop Studying Grammar", done: false, date: "" }
-              ]
-            }
-          ]
-        },
-        {
-          id: "pronunciation",
-          name: "Pronunciation",
-          color: "#0F766E",
-          stages: [
-            {
-              id: "pr-s1",
-              title: "Giai đoạn 1: Nguyên âm cơ bản (Vowels)",
-              collapsed: false,
-              lessons: [
-                { id: "pr-1-1", title: "Cặp /iː/ và /ɪ/ (Sheep vs Ship)", done: false, date: "" },
-                { id: "pr-1-2", title: "Cặp /uː/ và /ʊ/ (Pool vs Pull)", done: false, date: "" }
-              ]
-            },
-            {
-              id: "pr-s2",
-              title: "Giai đoạn 2: Phụ âm & Nối âm",
-              collapsed: true,
-              lessons: [
-                { id: "pr-2-1", title: "Ending Sounds (/s/, /z/, /t/, /d/)", done: false, date: "" },
-                { id: "pr-2-2", title: "Linking & Elision tự nhiên", done: false, date: "" }
-              ]
-            }
-          ]
-        }
+      version: EP.VERSION,
+      updatedAt: EP.nowVNFull(),
+      config: { week1Start: "19/10/2026", slotMinutes: 25, weeklyGoalHours: 15, examMilestoneHours: 200 },
+      slots: EP.defaultSlots(),
+      grid: {
+        "28/12/2026": { 1: "Bad", 2: "Good", 3: "Good", 4: "Good", 5: "Good", 6: "Bad", 7: "Bad", 8: "Bad", 9: "Bad" },
+        "29/12/2026": { 2: "Good", 3: "Good", 4: "Good", 8: "Good" }
+      },
+      groups: EP.defaultGroups(),
+      exams: [],
+      reviews: [
+        { id: "r1", word: "consistent", meaning: "kiên trì, nhất quán", due: EP.todayVN(), reps: 0, interval: 1, ease: 2.5 },
+        { id: "r2", word: "comprehend", meaning: "hiểu thấu đáo", due: EP.todayVN(), reps: 0, interval: 1, ease: 2.5 }
       ],
-      flashcards: [
-        { id: "fc-1", word: "consistent", meaning: "kiên trì, nhất quán", example: "Consistent daily practice builds fluency.", ease: 2.5, interval: 1, reps: 0, due: EP.formatDateVN() },
-        { id: "fc-2", word: "comprehend", meaning: "hiểu sâu, nắm vững", example: "Listen until you fully comprehend the story.", ease: 2.5, interval: 1, reps: 0, due: EP.formatDateVN() },
-        { id: "fc-3", word: "effortless", meaning: "nhẹ nhàng, tự nhiên không gượng ép", example: "Speaking becomes effortless with repetition.", ease: 2.5, interval: 1, reps: 0, due: EP.formatDateVN() }
-      ],
-      vocabHistory: []
+      vocabStats: { known: 508, skipped: 52, history: [] }
     };
   };
 
-  // Auto-Migration bảo toàn dữ liệu cũ
   EP.loadDB = function () {
     try {
       const raw = localStorage.getItem(EP.DB_KEY);
       if (!raw) {
-        const fresh = EP.defaultDB();
-        localStorage.setItem(EP.DB_KEY, JSON.stringify(fresh));
-        return fresh;
+        const d = EP.defaultDB();
+        localStorage.setItem(EP.DB_KEY, JSON.stringify(d));
+        return d;
       }
       const db = JSON.parse(raw);
       const base = EP.defaultDB();
-      if (!Array.isArray(db.courses)) db.courses = base.courses;
-      if (!Array.isArray(db.logs)) db.logs = [];
-      if (!Array.isArray(db.flashcards)) db.flashcards = base.flashcards;
-      if (!Array.isArray(db.vocabHistory)) db.vocabHistory = [];
-      if (!db.dailyGoalMinutes) db.dailyGoalMinutes = 45;
-      db.version = EP.APP_VERSION;
+      if (!db.config) db.config = base.config;
+      if (!Array.isArray(db.slots) || !db.slots.length) db.slots = base.slots;
+      if (!db.grid) db.grid = base.grid;
+      if (!Array.isArray(db.groups) || !db.groups.length) db.groups = base.groups;
+      if (!Array.isArray(db.exams)) db.exams = [];
+      if (!Array.isArray(db.reviews)) db.reviews = base.reviews;
+      if (!db.vocabStats) db.vocabStats = base.vocabStats;
       return db;
     } catch (e) {
       return EP.defaultDB();
@@ -109,83 +127,101 @@
   };
 
   EP.saveDB = function (db) {
-    db.updatedAt = new Date().toISOString();
-    db.version = EP.APP_VERSION;
+    db.updatedAt = EP.nowVNFull();
     localStorage.setItem(EP.DB_KEY, JSON.stringify(db));
-    EP.updateSyncStatus("Đã lưu cục bộ • " + EP.formatDateVN());
-  };
-
-  EP.updateSyncStatus = function (msg) {
-    const el = document.getElementById("ep-sync-status");
-    if (el) el.textContent = msg;
+    const el = document.getElementById("ep-sync-pill");
+    if (el) el.textContent = "Drive: Đã lưu cục bộ • " + EP.todayVN();
   };
 
   EP.exportJSON = function () {
-    const db = EP.loadDB();
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(EP.loadDB(), null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = EP.DB_FILENAME;
+    a.download = EP.DB_FILE;
     a.click();
     URL.revokeObjectURL(a.href);
   };
 
-  EP.importJSON = function (file, cb) {
+  EP.importJSON = function (file) {
     const reader = new FileReader();
-    reader.onload = function (ev) {
+    reader.onload = (e) => {
       try {
-        const data = JSON.parse(ev.target.result);
+        const data = JSON.parse(e.target.result);
         EP.saveDB(data);
-        alert("Nhập dữ liệu Master DB thành công!");
-        if (cb) cb(data);
-        else location.reload();
+        alert("Import Master DB thành công!");
+        location.reload();
       } catch (err) {
-        alert("Tệp JSON không hợp lệ: " + err.message);
+        alert("Lỗi JSON: " + err.message);
       }
     };
     reader.readAsText(file);
   };
 
+  EP.snapshotDrive = function () {
+    const db = EP.loadDB();
+    localStorage.setItem("ep_drive_snapshot_v50", JSON.stringify({ savedAt: EP.nowVNFull(), db }));
+    alert("Đã tạo bản sao lưu Snapshot (" + EP.nowVNFull() + ")!");
+  };
+
+  EP.restoreDrive = function () {
+    const raw = localStorage.getItem("ep_drive_snapshot_v50");
+    if (!raw) { alert("Chưa có bản Snapshot nào trên trình duyệt này."); return; }
+    if (!confirm("Khôi phục dữ liệu từ bản Snapshot gần nhất?")) return;
+    const snap = JSON.parse(raw);
+    EP.saveDB(snap.db);
+    alert("Đã khôi phục từ Snapshot: " + snap.savedAt);
+    location.reload();
+  };
+
+  EP.resetDB = function () {
+    if (!confirm("BƯỚC 1/2: Bạn có chắc muốn LÀM TRẮNG toàn bộ dữ liệu Master DB?")) return;
+    if (!confirm("BƯỚC 2/2: Xác nhận xóa vĩnh viễn dữ liệu hiện tại và nạp lại mặc định?")) return;
+    localStorage.removeItem(EP.DB_KEY);
+    EP.loadDB();
+    location.reload();
+  };
+
+  EP.toggleLang = function () {
+    EP.LANG = EP.LANG === "vi" ? "en" : "vi";
+    localStorage.setItem("ep_lang", EP.LANG);
+    alert(EP.LANG === "en" ? "Switched to English labels (Beta)" : "Đã chuyển về Tiếng Việt");
+  };
+
   EP.openModal = function (title, html) {
-    let bd = document.getElementById("ep-modal-backdrop");
-    if (!bd) {
-      bd = document.createElement("div");
-      bd.id = "ep-modal-backdrop";
-      bd.className = "ep-modal-backdrop";
-      bd.innerHTML = `<div class="ep-modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 id="ep-modal-title" style="margin:0;"></h3><button class="btn-secondary" onclick="EP.closeModal()">✖ Đóng</button></div><div id="ep-modal-body"></div></div>`;
-      bd.addEventListener("click", (e) => { if (e.target === bd) EP.closeModal(); });
-      document.body.appendChild(bd);
+    let m = document.getElementById("ep-modal");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "ep-modal";
+      m.className = "modal-bg";
+      m.innerHTML = `<div class="modal-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 id="ep-m-title" style="color:#002D62;margin:0;"></h3><button class="btn btn-sm" onclick="EP.closeModal()">✖</button></div><div id="ep-m-body"></div></div>`;
+      m.addEventListener("click", (e) => { if (e.target === m) EP.closeModal(); });
+      document.body.appendChild(m);
     }
-    document.getElementById("ep-modal-title").textContent = title;
-    document.getElementById("ep-modal-body").innerHTML = html;
-    bd.classList.add("open");
+    document.getElementById("ep-m-title").textContent = title;
+    document.getElementById("ep-m-body").innerHTML = html;
+    m.classList.add("open");
   };
 
   EP.closeModal = function () {
-    const bd = document.getElementById("ep-modal-backdrop");
-    if (bd) bd.classList.remove("open");
+    const m = document.getElementById("ep-modal");
+    if (m) m.classList.remove("open");
   };
 
-  EP.showGuide = function (pageName) {
-    const guides = {
-      index: "Trang chủ tổng hợp tiến độ học tập từ Step Tracker, số thẻ cần ôn SM-2 và kho từ vựng 95/5. Dùng nút Xuất/Nhập JSON để sao lưu Master DB.",
-      step: "Tab 1 ghi nhật ký học theo ngày (DD/MM/YYYY). Tab 2 chọn riêng từng Bộ Giáo Trình Lớn; hoàn thành 100% giai đoạn trước sẽ tự mở khóa giai đoạn tiếp theo.",
-      review: "Hệ thống lặp lại ngắt quãng SM-2: bấm 'Hiện nghĩa', sau đó chọn mức độ nhớ (Quên / Khó / Tốt / Dễ) để tự động tính ngày ôn tiếp theo.",
-      vocab: "Dán đoạn văn tiếng Anh để phân tích nhanh tỷ lệ từ vựng cốt lõi (95/5), lọc từ mới và đẩy thẳng vào hàng đợi ôn tập SM-2."
-    };
-    EP.openModal("📖 Hướng dẫn sử dụng", `<p style="margin-bottom:10px;">${guides[pageName] || guides.index}</p><p style="font-size:0.85rem;color:#555;">Dữ liệu được lưu an toàn tại khóa cục bộ <code>${EP.DB_KEY}</code> (tương thích <code>${EP.DB_FILENAME}</code>).</p>`);
+  EP.showGuide = function (page) {
+    EP.openModal("📖 Hướng dẫn sử dụng (" + page + ")",
+      `<p>Bản <b>/beta</b> được đồng bộ cấu trúc giống bản chính thức (dùng chung khóa <code>${EP.DB_KEY}</code>).</p>
+       <p style="margin-top:8px;color:#64748B;">Sau khi test nâng cấp ổn thỏa trên /beta, bạn chỉ cần chuyển phần nâng cấp sang bản chính thức.</p>`);
   };
 
-  EP.showUpgradeIdeas = function (pageName) {
-    const items = [
-      "Tự động đồng bộ Google Drive 1 chạm (OAuth2)",
-      "Thống kê biểu đồ thời gian học theo tuần / tháng",
-      "Thêm tính năng phát âm TTS (Web Speech API) cho thẻ từ",
-      "Tạo bộ lọc từ vựng nâng cao theo CEFR (A1–C2)"
+  EP.showUpgrade = function (page) {
+    const opts = [
+      "Đồng bộ Google Drive OAuth2 tự động",
+      "Thêm biểu đồ tiến độ tuần / tháng",
+      "Phát âm TTS cho thẻ ôn tập SM-2",
+      "Xuất báo cáo PDF / Excel"
     ];
-    const html = `<p style="margin-bottom:8px;">Chọn nhanh yêu cầu nâng cấp cho trang <b>${pageName}</b>:</p>` +
-      items.map((t, i) => `<label style="display:block;padding:6px 0;cursor:pointer;"><input type="checkbox" value="${t}" id="ep-up-${i}"> ${t}</label>`).join("") +
-      `<div style="margin-top:12px;"><button class="btn-primary" onclick="const picked=[...document.querySelectorAll('[id^=ep-up-]:checked')].map(x=>'- '+x.value).join('\n'); navigator.clipboard && navigator.clipboard.writeText(picked); alert('Đã chép yêu cầu nâng cấp! Bạn có thể dán vào khung chat Gemini.'); EP.closeModal();">📋 Chép yêu cầu đã chọn</button></div>`;
-    EP.openModal("💡 Yêu cầu nâng cấp", html);
+    EP.openModal("💡 Yêu cầu nâng cấp — " + page,
+      opts.map((o, i) => `<label style="display:block;padding:5px 0;"><input type="checkbox" id="up-${i}" value="${o}"> ${o}</label>`).join("") +
+      `<div style="margin-top:12px;"><button class="btn btn-navy" onclick="const t=[...document.querySelectorAll('[id^=up-]:checked')].map(x=>'- '+x.value).join('\n'); navigator.clipboard && navigator.clipboard.writeText(t); alert('Đã chép yêu cầu nâng cấp!'); EP.closeModal();">📋 Chép yêu cầu</button></div>`);
   };
 })();

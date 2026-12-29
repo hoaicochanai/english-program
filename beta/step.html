@@ -3,71 +3,86 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Step Tracker V6.1 [BETA] — English Program</title>
-  <link rel="stylesheet" href="./style.css?v=6.1" />
+  <title>Step Tracker V6.1 [BETA Mirror] — Lịch Chấm Công Tuần & Mốc 200h</title>
+  <link rel="stylesheet" href="./style.css?v=6.1b" />
 </head>
 <body>
-  <header class="ep-header">
-    <div class="ep-brand">
-      <span>📚 Step Tracker V6.1</span>
-      <span class="beta-badge">BETA</span>
+  <header class="ep-topbar">
+    <div class="ep-topbar-left">
+      <a class="ep-logo" href="./index.html">🧭 Step Tracker V6.1</a>
+      <span class="badge-beta">BETA MIRROR</span>
+      <span class="badge-sync" id="ep-sync-pill">Drive: Đã đồng bộ</span>
     </div>
-    <nav class="ep-nav">
-      <a href="./index.html">🏠 Trang chủ</a>
-      <a href="./step.html" class="active">📚 Step Tracker</a>
-      <a href="./review.html">🧠 Ôn tập SM-2</a>
-      <a href="./vocab.html">🔍 Từ vựng 95/5</a>
-      <button class="ep-btn" onclick="EP.showGuide('step')">📖 Hướng dẫn</button>
-      <button class="ep-btn" onclick="EP.showUpgradeIdeas('step')">💡 Yêu cầu nâng cấp</button>
-    </nav>
+    <div class="ep-topbar-right">
+      <a class="nav-btn" href="./index.html">🏠 Trang chủ</a>
+      <button class="nav-btn" onclick="EP.showGuide('Step Tracker')">📖 Hướng dẫn sử dụng</button>
+      <button class="nav-btn" onclick="EP.toggleLang()">🌐 Tiếng Việt ⇄ EN</button>
+      <button class="nav-btn" onclick="EP.showUpgrade('Step Tracker')">💡 Yêu cầu nâng cấp</button>
+    </div>
   </header>
 
-  <main class="ep-container">
-    <div class="tab-bar">
-      <button class="tab-btn" id="tab-btn-1" onclick="StepMain.switchTab(1)">📝 1. Nhật Ký Học Tập</button>
-      <button class="tab-btn active" id="tab-btn-2" onclick="StepMain.switchTab(2)">📚 2. Lộ Trình Giáo Trình</button>
+  <main class="wrap">
+    <div class="tabs-bar">
+      <button class="tab-pill active" id="t1" onclick="StepUI.tab(1)">📅 1. Lịch Chấm Công Tuần</button>
+      <button class="tab-pill" id="t2" onclick="StepUI.tab(2)">📚 2. Lộ Trình Giáo Trình</button>
+      <button class="tab-pill" id="t3" onclick="StepUI.tab(3)">🎯 3. Mốc Thi Kiểm Tra 200h</button>
+      <button class="tab-pill" id="t4" onclick="StepUI.tab(4)">⚙️ 4. Cấu Hình Slot & Giáo Trình</button>
     </div>
 
-    <!-- Tab 1 -->
-    <section id="step-tab-1" style="display:none;">
-      <div class="card">
-        <h3>Ghi nhận phiên học hôm nay (<span id="step-today-vn"></span>)</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <input type="text" id="log-topic" placeholder="Nội dung đã học (VD: Effortless Day 2)..." style="flex:1;min-width:220px;" />
-          <input type="number" id="log-minutes" placeholder="Phút" value="30" min="1" style="width:90px;" />
-          <button class="btn-primary" onclick="StepExtra.addLog()">➕ Lưu nhật ký</button>
+    <section id="sec-1" class="card">
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Tổng Giờ Tích Lũy Toàn Khóa</div><div class="kpi-val" id="st-total-h">0.0 giờ</div></div>
+        <div class="kpi-card"><div class="kpi-label">Số Ngày Thực Học</div><div class="kpi-val" id="st-days">0 ngày</div></div>
+        <div class="kpi-card"><div class="kpi-label">Tiến Độ Tới Mốc Thi 200h</div><div class="kpi-val" id="st-200h">0.0 / 200h (Mốc 200h)</div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <strong id="week-label">Tuần hiện tại</strong>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" onclick="StepUI.shiftWeek(-1)">◀ Tuần trước</button>
+          <button class="btn btn-sm btn-navy" onclick="StepUI.shiftWeek(0)">Tuần hiện tại</button>
+          <button class="btn btn-sm" onclick="StepUI.shiftWeek(1)">Tuần sau ▶</button>
         </div>
       </div>
-      <div class="card">
-        <h3>Lịch sử học tập</h3>
-        <div id="log-list"></div>
-      </div>
+      <div style="overflow-x:auto;"><table class="grid-table" id="grid-table"></table></div>
     </section>
 
-    <!-- Tab 2 -->
-    <section id="step-tab-2">
-      <div class="card">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-          <h3 style="margin:0;">Bộ Giáo Trình Lớn (Độc lập từng bộ)</h3>
-          <div style="display:flex;gap:8px;">
-            <button class="btn-secondary" onclick="StepMain.toggleAllStages(true)">▾ Thu gọn tất cả</button>
-            <button class="btn-secondary" onclick="StepMain.toggleAllStages(false)">▸ Mở tất cả</button>
-          </div>
+    <section id="sec-2" class="card" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <strong style="color:#002D62;">Lộ trình tuần tự theo Bộ Lớn (Độc lập từng bộ)</strong>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" onclick="StepUI.collapseAll(true)">▾ Thu gọn tất cả</button>
+          <button class="btn btn-sm" onclick="StepUI.collapseAll(false)">▸ Mở tất cả</button>
         </div>
-        <div id="course-pills" class="course-pills"></div>
-        <div id="stages-container"></div>
       </div>
+      <div id="group-pills" class="pill-group"></div>
+      <div id="stages-area"></div>
     </section>
 
-    <div class="ep-footer-bar">
-      <span id="ep-sync-status"></span>
-      <span>English Program V6.1 BETA — Step Tracker</span>
-    </div>
+    <section id="sec-3" class="card" style="display:none;">
+      <strong style="color:#002D62;">Nhật Ký Thi Kiểm Tra Sau Mỗi 200 Giờ Học</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;">
+        <input type="number" id="ex-hour" value="200" style="width:100px;" />
+        <input type="text" id="ex-name" placeholder="Đề thi / Chứng chỉ..." style="flex:1;min-width:180px;" />
+        <input type="text" id="ex-score" placeholder="Điểm số (VD: 650/990)" style="width:150px;" />
+        <button class="btn btn-navy" onclick="StepUI.addExam()">+ Ghi điểm thi 200h</button>
+      </div>
+      <div id="exam-list"></div>
+    </section>
+
+    <section id="sec-4" class="card" style="display:none;">
+      <strong style="color:#002D62;">Tham số chung</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 16px;">
+        <label>Thứ Hai Tuần 1: <input type="text" id="cfg-w1" /></label>
+        <label>Phút/Slot: <input type="number" id="cfg-min" style="width:80px;" /></label>
+        <label>Mục tiêu h/tuần: <input type="number" id="cfg-goal" style="width:80px;" /></label>
+        <button class="btn btn-navy" onclick="StepUI.saveCfg()">Lưu tham số chung</button>
+      </div>
+      <strong style="color:#002D62;">Danh sách Slot linh hoạt</strong>
+      <div id="slot-cfg-list" style="margin-top:8px;"></div>
+    </section>
   </main>
 
-  <script src="./drive-sync.js?v=6.1"></script>
-  <script src="./step-core.js?v=6.1"></script>
-  <script src="./step-extra.js?v=6.1"></script>
-  <script src="./step-main.js?v=6.1"></script>
+  <script src="./drive-sync.js?v=6.1b"></script>
+  <script src="./step-app.js?v=6.1b"></script>
 </body>
 </html>
