@@ -1,11 +1,11 @@
-// beta/step-core.js — Step Tracker V6.2 [BETA MIRROR] Core Data & Migration
+// beta/step-core.js — Step Tracker V6.2 [BETA MIRROR] Core Master DB Schema & Helpers
 (function () {
   "use strict";
 
   const Core = window.EP_Core;
   if (!Core) return;
 
-  const PRESET_SLOT_COLORS = [
+  const SCIENTIFIC_PALETTE = [
     "#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899",
     "#06B6D4", "#84CC16", "#F97316", "#6366F1", "#14B8A6"
   ];
@@ -31,69 +31,113 @@
     }
   ];
 
-  function createDefaultSlot(index) {
-    const idx = index || 1;
-    return {
-      id: "slot_" + idx,
-      order: idx,
-      where: idx <= 3 ? "Home" : idx <= 6 ? "Commute" : "Desk",
-      name: "Slot " + idx,
-      color: PRESET_SLOT_COLORS[(idx - 1) % PRESET_SLOT_COLORS.length],
-      enabled: true
-    };
+  function uid(prefix) {
+    return (prefix || "id") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
   }
 
-  function createDefaultProgramGroups() {
-    return [
-      {
-        id: "pg_effortless",
-        name: "Effortless English",
-        children: [
-          { id: "pr_original", name: "Original", color: "#2E6F95" },
-          { id: "pr_flow", name: "Flow", color: "#3F7D6A" },
-          { id: "pr_power", name: "Power", color: "#7C5E99" }
-        ]
-      },
-      {
-        id: "pg_reading",
-        name: "Reading & Vocab",
-        children: [
-          { id: "pr_bookworms", name: "Oxford Bookworms", color: "#B06A3B" },
-          { id: "pr_o3000", name: "Oxford 3000", color: "#4A6B82" }
-        ]
-      }
+  function createDefaultSlots() {
+    const defs = [
+      { id: "s1", where: "Home", name: "Slot 1", color: SCIENTIFIC_PALETTE[0], enabled: true },
+      { id: "s2", where: "Home", name: "Slot 2", color: SCIENTIFIC_PALETTE[1], enabled: true },
+      { id: "s3", where: "Commute", name: "Slot 3", color: SCIENTIFIC_PALETTE[2], enabled: true },
+      { id: "s4", where: "Commute", name: "Slot 4", color: SCIENTIFIC_PALETTE[3], enabled: true },
+      { id: "s5", where: "Desk", name: "Slot 5", color: SCIENTIFIC_PALETTE[4], enabled: true },
+      { id: "s6", where: "Desk", name: "Slot 6", color: SCIENTIFIC_PALETTE[5], enabled: true },
+      { id: "s7", where: "Review", name: "Slot 7", color: SCIENTIFIC_PALETTE[6], enabled: true },
+      { id: "s8", where: "Review", name: "Slot 8", color: SCIENTIFIC_PALETTE[7], enabled: true }
     ];
+    return defs;
   }
 
-  function ensureStepSchema(db) {
-    if (!db || typeof db !== "object") return;
+  function createDefaultParentsAndPrograms() {
+    const programParents = [
+      { id: "pg_effortless", name: "Effortless English" },
+      { id: "pg_reading", name: "Reading & Vocab" }
+    ];
+    const programs = [
+      { id: "pr_original", parentId: "pg_effortless", name: "Original", color: "#2E6F95" },
+      { id: "pr_flow", parentId: "pg_effortless", name: "Flow", color: "#3F7D6A" },
+      { id: "pr_power", parentId: "pg_effortless", name: "Power", color: "#7C5E99" },
+      { id: "pr_bookworms", parentId: "pg_reading", name: "Oxford Bookworms", color: "#B06A3B" },
+      { id: "pr_o3000", parentId: "pg_reading", name: "Oxford 3000", color: "#4A6B82" }
+    ];
+    return { programParents, programs };
+  }
+
+  function ensureStepState(db) {
+    if (!db || typeof db !== "object") return {};
     if (!db.step || typeof db.step !== "object") db.step = {};
     const step = db.step;
 
-    if (!step.config || typeof step.config !== "object") step.config = {};
-    if (!step.config.startDate) step.config.startDate = "07/09/2026";
-    if (!Number(step.config.slotMinutes)) step.config.slotMinutes = 25;
-    if (!Number(step.config.weeklyTargetHours)) step.config.weeklyTargetHours = 15;
+    // Auto-migrate legacy records/config if present without losing data
+    if (step.config && typeof step.config === "object") {
+      if (!step.startDate && step.config.startDate) step.startDate = step.config.startDate;
+      if (!step.slotMinutes && step.config.slotMinutes) step.slotMinutes = step.config.slotMinutes;
+      if (!step.weeklyTargetHours && step.config.weeklyTargetHours) step.weeklyTargetHours = step.config.weeklyTargetHours;
+    }
+
+    if (!step.startDate) step.startDate = "07/09/2026";
+    if (!Number(step.slotMinutes)) step.slotMinutes = 25;
+    if (!Number(step.weeklyTargetHours)) step.weeklyTargetHours = 15;
 
     if (!Array.isArray(step.slots) || step.slots.length === 0) {
-      step.slots = Array.from({ length: 8 }, (_, i) => createDefaultSlot(i + 1));
+      step.slots = createDefaultSlots();
     } else {
       step.slots = step.slots.map((s, i) => ({
-        id: s.id || "slot_" + (i + 1),
-        order: Number(s.order) || i + 1,
+        id: s.id || "s" + (i + 1),
         where: s.where || "Home",
         name: s.name || "Slot " + (i + 1),
-        color: s.color || PRESET_SLOT_COLORS[i % PRESET_SLOT_COLORS.length],
+        color: s.color || SCIENTIFIC_PALETTE[i % SCIENTIFIC_PALETTE.length],
         enabled: s.enabled !== false
       }));
     }
 
-    if (!Array.isArray(step.programGroups) || step.programGroups.length === 0) {
-      step.programGroups = createDefaultProgramGroups();
+    if (!Array.isArray(step.programParents) || !Array.isArray(step.programs) || step.programParents.length === 0) {
+      if (Array.isArray(step.programGroups) && step.programGroups.length > 0) {
+        const parents = [];
+        const progs = [];
+        step.programGroups.forEach((pg, gi) => {
+          const pid = pg.id || "pg_" + (gi + 1);
+          parents.push({ id: pid, name: pg.name || "Bộ " + (gi + 1) });
+          (pg.children || []).forEach((ch, ci) => {
+            progs.push({
+              id: ch.id || "pr_" + (gi + 1) + "_" + (ci + 1),
+              parentId: pid,
+              name: ch.name || "Giáo trình " + (ci + 1),
+              color: ch.color || SCIENTIFIC_PALETTE[ci % SCIENTIFIC_PALETTE.length]
+            });
+          });
+        });
+        step.programParents = parents;
+        step.programs = progs;
+      } else {
+        const defs = createDefaultParentsAndPrograms();
+        step.programParents = defs.programParents;
+        step.programs = defs.programs;
+      }
     }
 
-    if (!step.records || typeof step.records !== "object") step.records = {};
-    if (!Array.isArray(step.stages)) step.stages = [];
+    if (!step.logs || typeof step.logs !== "object") {
+      step.logs = {};
+      if (step.records && typeof step.records === "object") {
+        Object.entries(step.records).forEach(([k, v]) => {
+          if (v && typeof v === "object") {
+            step.logs[k] = {
+              status: v.status || "",
+              programId: v.programId || ""
+            };
+          }
+        });
+      }
+    }
+
+    if (!step.weekPrograms || typeof step.weekPrograms !== "object") {
+      step.weekPrograms = {};
+    }
+
+    if (!Array.isArray(step.stages)) {
+      step.stages = [];
+    }
 
     if (!Array.isArray(step.activityTemplates) || step.activityTemplates.length === 0) {
       step.activityTemplates = JSON.parse(JSON.stringify(DEFAULT_ACTIVITY_TEMPLATES));
@@ -114,46 +158,154 @@
     if (!step.activeLessonRef || typeof step.activeLessonRef !== "object") {
       step.activeLessonRef = { parentId: "", childId: "", stageId: "", lessonName: "" };
     }
+
+    return step;
   }
 
-  function getFlatPrograms(step) {
-    ensureStepSchema({ step });
-    const list = [];
-    (step.programGroups || []).forEach((pg) => {
-      (pg.children || []).forEach((ch) => {
-        list.push({
-          id: ch.id,
-          name: ch.name,
-          color: ch.color || "#002D62",
-          parentId: pg.id,
-          parentName: pg.name
-        });
-      });
-    });
-    return list;
+  function getSlotHours(step) {
+    const mins = Number(step && step.slotMinutes) || 25;
+    return mins / 60;
   }
 
-  function getWeekDates(startDateStr, weekIndex) {
+  function getWeekMondayByIndex(startDateStr, weekIndex) {
     const start = Core.parseDateVN(startDateStr) || new Date(2026, 8, 7);
-    const dates = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + weekIndex * 7 + i);
-      dates.push(d);
-    }
-    return dates;
+    const idx = Number(weekIndex) || 0;
+    return new Date(start.getFullYear(), start.getMonth(), start.getDate() + idx * 7);
   }
 
-  function getCurrentWeekIndex(startDateStr) {
+  function getWeekIndex(startDateStr, targetDate) {
     const start = Core.parseDateVN(startDateStr);
     if (!start) return 0;
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const d = targetDate instanceof Date ? targetDate : new Date();
+    const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     const diffDays = Math.floor((today - start) / 86400000);
     return diffDays < 0 ? 0 : Math.floor(diffDays / 7);
   }
 
-  function getRecordKey(dateStr, slotId) {
-    return dateStr + "__" + slotId;
+  function getEffectiveWeekProgram(step, weekIndex, slotId) {
+    const wp = (step && step.weekPrograms) || {};
+    const weekMap = wp[String(weekIndex)] || wp[weekIndex];
+    if (weekMap && typeof weekMap === "object" && weekMap[slotId]) {
+      return weekMap[slotId];
+    }
+    return "";
+  }
+
+  function parseLogKey(key) {
+    if (!key || typeof key !== "string") return { dateStr: "", slotId: "" };
+    const idx = key.indexOf("__");
+    if (idx === -1) return { dateStr: key, slotId: "" };
+    return { dateStr: key.slice(0, idx), slotId: key.slice(idx + 2) };
+  }
+
+  function computeCurriculumBreakdown(step) {
+    const s = ensureStepState({ step });
+    const slotHours = getSlotHours(s);
+    const logs = s.logs || {};
+    const parentMap = new Map((s.programParents || []).map((p) => [p.id, p]));
+    const progMap = new Map((s.programs || []).map((p) => [p.id, p]));
+
+    const statsByProg = new Map();
+    (s.programs || []).forEach((pr) => {
+      const parent = parentMap.get(pr.parentId);
+      statsByProg.set(pr.id, {
+        programId: pr.id,
+        programName: pr.name || pr.id,
+        parentId: pr.parentId || "",
+        parentName: parent ? parent.name : "Khác",
+        color: pr.color || "#002D62",
+        goodSlots: 0,
+        hours: 0,
+        daysSet: new Set(),
+        days: 0
+      });
+    });
+
+    Object.entries(logs).forEach(([key, rec]) => {
+      if (!rec || rec.status !== "Good") return;
+      const parsed = parseLogKey(key);
+      const dateStr = parsed.dateStr;
+      const slotId = parsed.slotId;
+
+      let progId = rec.programId || "";
+      if (!progId && dateStr) {
+        const dt = Core.parseDateVN(dateStr);
+        if (dt) {
+          const wIdx = getWeekIndex(s.startDate, dt);
+          progId = getEffectiveWeekProgram(s, wIdx, slotId) || "";
+        }
+      }
+      if (!progId) return;
+
+      if (!statsByProg.has(progId)) {
+        const pr = progMap.get(progId);
+        const parent = pr ? parentMap.get(pr.parentId) : null;
+        statsByProg.set(progId, {
+          programId: progId,
+          programName: pr ? pr.name : progId,
+          parentId: pr ? pr.parentId : "",
+          parentName: parent ? parent.name : "Khác",
+          color: pr ? pr.color : "#002D62",
+          goodSlots: 0,
+          hours: 0,
+          daysSet: new Set(),
+          days: 0
+        });
+      }
+
+      const item = statsByProg.get(progId);
+      item.goodSlots += 1;
+      item.hours = item.goodSlots * slotHours;
+      if (dateStr) {
+        item.daysSet.add(dateStr);
+        item.days = item.daysSet.size;
+      }
+    });
+
+    return Array.from(statsByProg.values());
+  }
+
+  function computeGlobalStats(step) {
+    const s = ensureStepState({ step });
+    const slotHours = getSlotHours(s);
+    const logs = s.logs || {};
+
+    let goodSlots = 0;
+    let inprocessSlots = 0;
+    let badSlots = 0;
+    const studyDaysSet = new Set();
+
+    Object.entries(logs).forEach(([key, rec]) => {
+      if (!rec || typeof rec !== "object") return;
+      const parsed = parseLogKey(key);
+      if (rec.status === "Good") {
+        goodSlots += 1;
+        if (parsed.dateStr) studyDaysSet.add(parsed.dateStr);
+      } else if (rec.status === "Inprocess") {
+        inprocessSlots += 1;
+      } else if (rec.status === "Bad") {
+        badSlots += 1;
+      }
+    });
+
+    const totalHours = goodSlots * slotHours;
+    const studyDays = studyDaysSet.size;
+    const examBlock = 200;
+    const currentBlockHours = totalHours % examBlock;
+    const nextExamHours = (Math.floor(totalHours / examBlock) + 1) * examBlock;
+    const remainingToExam = Math.max(0, nextExamHours - totalHours);
+
+    return {
+      goodSlots,
+      inprocessSlots,
+      badSlots,
+      totalHours,
+      studyDays,
+      currentBlockHours,
+      nextExamHours,
+      remainingToExam,
+      breakdown: computeCurriculumBreakdown(s)
+    };
   }
 
   function getDefaultLessonRows(template) {
@@ -167,7 +319,7 @@
         else values[c.id] = idx === 0 ? "Chuẩn bị" : "Hoàn thành";
       });
       return {
-        id: "act_" + Date.now() + "_" + idx,
+        id: uid("act"),
         stepName: stepTitle,
         done: false,
         values
@@ -176,53 +328,15 @@
   }
 
   function getOrCreateLessonActivity(step, lessonKey, templateId) {
-    ensureStepSchema({ step });
-    const tpl = step.activityTemplates.find((t) => t.id === templateId) || step.activityTemplates[0];
-    if (!step.lessonActivities[lessonKey]) {
-      step.lessonActivities[lessonKey] = {
+    const s = ensureStepState({ step });
+    const tpl = s.activityTemplates.find((t) => t.id === templateId) || s.activityTemplates[0];
+    if (!s.lessonActivities[lessonKey]) {
+      s.lessonActivities[lessonKey] = {
         templateId: tpl ? tpl.id : "",
         rows: getDefaultLessonRows(tpl)
       };
     }
-    return step.lessonActivities[lessonKey];
-  }
-
-  function computeStepMetrics(step) {
-    ensureStepSchema({ step });
-    const slotMinutes = Number(step.config.slotMinutes) || 25;
-    const records = step.records || {};
-    let goodSlots = 0;
-    const studyDaysSet = new Set();
-    const byProgramId = {};
-
-    Object.entries(records).forEach(([key, rec]) => {
-      if (!rec || rec.status !== "Good") return;
-      goodSlots += 1;
-      const parts = key.split("__");
-      const dateStr = parts[0];
-      if (dateStr) studyDaysSet.add(dateStr);
-      const pid = rec.programId || "";
-      if (pid) {
-        if (!byProgramId[pid]) byProgramId[pid] = { goodSlots: 0, days: new Set() };
-        byProgramId[pid].goodSlots += 1;
-        if (dateStr) byProgramId[pid].days.add(dateStr);
-      }
-    });
-
-    const totalHours = (goodSlots * slotMinutes) / 60;
-    const studyDays = studyDaysSet.size;
-    const examBlock = 200;
-    const currentInBlock = totalHours % examBlock;
-    const nextExamTarget = (Math.floor(totalHours / examBlock) + 1) * examBlock;
-
-    return {
-      goodSlots,
-      totalHours,
-      studyDays,
-      currentInBlock,
-      nextExamTarget,
-      byProgramId
-    };
+    return s.lessonActivities[lessonKey];
   }
 
   function markLessonDoneInStages(step, stageId, lessonName) {
@@ -241,18 +355,18 @@
   }
 
   window.EP_StepCore = {
-    PRESET_SLOT_COLORS,
+    SCIENTIFIC_PALETTE,
     DEFAULT_ACTIVITY_TEMPLATES,
-    createDefaultSlot,
-    createDefaultProgramGroups,
-    ensureStepSchema,
-    getFlatPrograms,
-    getWeekDates,
-    getCurrentWeekIndex,
-    getRecordKey,
+    uid,
+    ensureStepState,
+    getSlotHours,
+    getWeekMondayByIndex,
+    getWeekIndex,
+    getEffectiveWeekProgram,
+    computeCurriculumBreakdown,
+    computeGlobalStats,
     getDefaultLessonRows,
     getOrCreateLessonActivity,
-    computeStepMetrics,
     markLessonDoneInStages
   };
 })();

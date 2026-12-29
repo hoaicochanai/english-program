@@ -24,7 +24,10 @@
   let pendingDoubleConfirm = null;
 
   function getDb() {
-    return window.EP_DB || {};
+    if (!window.EP_DB || typeof window.EP_DB !== "object") {
+      window.EP_DB = {};
+    }
+    return window.EP_DB;
   }
 
   function saveDb(reason) {
@@ -76,11 +79,23 @@
     if (modal) modal.classList.remove("show");
   }
 
+  function getWeekDates(startDateStr, weekIndex) {
+    const monday = StepCore.getWeekMondayByIndex(startDateStr, weekIndex);
+    const dates = [];
+    for (let i = 0; i < 7; i++) {
+      dates.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+    }
+    return dates;
+  }
+
+  function getRecordKey(dateStr, slotId) {
+    return dateStr + "__" + slotId;
+  }
+
   function renderDashboard() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    const step = db.step;
-    const metrics = StepCore.computeStepMetrics(step);
+    const step = StepCore.ensureStepState(db);
+    const stats = StepCore.computeGlobalStats(step);
 
     const elTotal = document.getElementById("step-kpi-total-hours");
     const elDays = document.getElementById("step-kpi-study-days");
@@ -88,9 +103,9 @@
     const elActiveLesson = document.getElementById("step-kpi-active-lesson");
     const elActiveSub = document.getElementById("step-kpi-active-lesson-sub");
 
-    if (elTotal) elTotal.textContent = metrics.totalHours.toFixed(1) + " giờ";
-    if (elDays) elDays.textContent = metrics.studyDays + " ngày";
-    if (el200) el200.textContent = metrics.currentInBlock.toFixed(1) + " / 200h";
+    if (elTotal) elTotal.textContent = stats.totalHours.toFixed(1) + " giờ";
+    if (elDays) elDays.textContent = stats.studyDays + " ngày";
+    if (el200) el200.textContent = stats.currentBlockHours.toFixed(1) + " / 200h";
 
     const ref = step.activeLessonRef || {};
     if (elActiveLesson) {
@@ -98,9 +113,9 @@
     }
     if (elActiveSub) {
       if (ref.lessonName) {
-        const flat = StepCore.getFlatPrograms(step);
-        const child = flat.find((p) => p.id === ref.childId);
-        const label = [child ? child.parentName : "", child ? child.name : ""].filter(Boolean).join(" / ");
+        const parentObj = (step.programParents || []).find((p) => p.id === ref.parentId);
+        const childObj = (step.programs || []).find((p) => p.id === ref.childId);
+        const label = [parentObj ? parentObj.name : "", childObj ? childObj.name : ""].filter(Boolean).join(" / ");
         elActiveSub.textContent = label || "Đang triển khai ở Tab 4";
       } else {
         elActiveSub.textContent = "Chọn bài học ở Tab 4 để bắt đầu";
@@ -110,37 +125,33 @@
     const chartEl = document.getElementById("step-dashboard-chart");
     if (!chartEl) return;
 
-    const flatProgs = StepCore.getFlatPrograms(step);
-    const slotMins = Number(step.config.slotMinutes) || 25;
-    const rows = flatProgs.map((p) => {
-      const m = metrics.byProgramId[p.id];
-      const hrs = m ? (m.goodSlots * slotMins) / 60 : 0;
-      return { id: p.id, name: p.parentName + " – " + p.name, color: p.color, hours: hrs };
-    });
-    const maxHrs = Math.max(1, ...rows.map((r) => r.hours));
+    const breakdown = stats.breakdown || [];
+    const maxHrs = Math.max(1, ...breakdown.map((r) => r.hours || 0));
 
-    if (!rows.length) {
+    if (!breakdown.length) {
       chartEl.innerHTML = '<div style="color:var(--text-muted);font-size:0.86rem;">Chưa có dữ liệu giáo trình.</div>';
       return;
     }
 
-    chartEl.innerHTML = rows
+    chartEl.innerHTML = breakdown
       .map((r) => {
-        const pct = Math.min(100, (r.hours / maxHrs) * 100);
+        const hrs = Number(r.hours) || 0;
+        const pct = Math.min(100, (hrs / maxHrs) * 100);
+        const label = (r.parentName ? r.parentName + " – " : "") + r.programName;
         return (
           '<div class="step-chart-row">' +
           '<div style="font-weight:700;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' +
-          Core.escapeHtml(r.name) +
+          Core.escapeHtml(label) +
           '">' +
-          Core.escapeHtml(r.name) +
+          Core.escapeHtml(label) +
           "</div>" +
           '<div class="step-chart-track"><div class="step-chart-fill" style="width:' +
           pct.toFixed(1) +
           "%;background:" +
-          Core.escapeHtml(r.color) +
+          Core.escapeHtml(r.color || "#002D62") +
           ';"></div></div>' +
           '<div style="text-align:right;font-weight:700;color:#1A1A1A;">' +
-          r.hours.toFixed(1) +
+          hrs.toFixed(1) +
           " giờ</div>" +
           "</div>"
         );
@@ -150,10 +161,9 @@
 
   function renderWeeklyTimesheet() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    const step = db.step;
+    const step = StepCore.ensureStepState(db);
 
-    const dates = StepCore.getWeekDates(step.config.startDate, currentWeekIndex);
+    const dates = getWeekDates(step.startDate, currentWeekIndex);
     const startStr = Core.formatDateVN(dates[0]);
     const endStr = Core.formatDateVN(dates[6]);
 
@@ -163,11 +173,11 @@
     if (titleEl) titleEl.textContent = startStr + " – " + endStr;
 
     const enabledSlots = (step.slots || []).filter((s) => s.enabled !== false);
-    const flatProgs = StepCore.getFlatPrograms(step);
-    const slotMins = Number(step.config.slotMinutes) || 25;
-    const targetHours = Number(step.config.weeklyTargetHours) || 15;
+    const programs = step.programs || [];
+    const slotHours = StepCore.getSlotHours(step);
+    const targetHours = Number(step.weeklyTargetHours) || 15;
+    const logs = step.logs || {};
 
-    // Where jump bar
     const whereList = Array.from(new Set(enabledSlots.map((s) => s.where || "Other")));
     const jumpBar = document.getElementById("step-where-jump-bar");
     if (jumpBar) {
@@ -199,20 +209,19 @@
         ? enabledSlots
         : enabledSlots.filter((s) => (s.where || "Other") === activeWhereFilter);
 
-    // Week stats
     let weekGoodSlots = 0;
     const weekDaysSet = new Set();
     dates.forEach((d) => {
       const ds = Core.formatDateVN(d);
       enabledSlots.forEach((s) => {
-        const rec = step.records[StepCore.getRecordKey(ds, s.id)];
+        const rec = logs[getRecordKey(ds, s.id)];
         if (rec && rec.status === "Good") {
           weekGoodSlots += 1;
           weekDaysSet.add(ds);
         }
       });
     });
-    const weekHours = (weekGoodSlots * slotMins) / 60;
+    const weekHours = weekGoodSlots * slotHours;
     const statsLine = document.getElementById("step-week-stats-line");
     const progBar = document.getElementById("step-week-progress-bar");
     if (statsLine) {
@@ -271,8 +280,8 @@
             .map((g) => {
               const items = g.slots
                 .map((s) => {
-                  const key = StepCore.getRecordKey(ds, s.id);
-                  const rec = step.records[key] || { status: "", programId: "" };
+                  const key = getRecordKey(ds, s.id);
+                  const rec = logs[key] || { status: "", programId: "" };
                   if (rec.status === "Good") dayGood += 1;
                   return (
                     '<div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;text-align:left;">' +
@@ -301,7 +310,7 @@
             })
             .join("");
 
-          const dayHrs = (dayGood * slotMins) / 60;
+          const dayHrs = dayGood * slotHours;
           return (
             "<tr>" +
             '<td class="step-sticky-col" style="padding:7px;font-weight:700;">' +
@@ -320,7 +329,6 @@
       return;
     }
 
-    // Full table mode
     thead.innerHTML =
       '<tr><th class="step-sticky-col" style="min-width:128px;padding:8px;">Thứ / Ngày</th>' +
       visibleSlots
@@ -345,19 +353,20 @@
         let dayGood = 0;
         const cells = visibleSlots
           .map((s) => {
-            const key = StepCore.getRecordKey(ds, s.id);
-            const rec = step.records[key] || { status: "", programId: "" };
+            const key = getRecordKey(ds, s.id);
+            const rec = logs[key] || { status: "", programId: "" };
+            const effectiveProg = rec.programId || StepCore.getEffectiveWeekProgram(step, currentWeekIndex, s.id) || "";
             if (rec.status === "Good") dayGood += 1;
             const isSel = selectedCell && selectedCell.dateStr === ds && selectedCell.slotId === s.id;
             const progOpts =
               '<option value="">—</option>' +
-              flatProgs
+              programs
                 .map(
                   (p) =>
                     '<option value="' +
                     p.id +
                     '" ' +
-                    (rec.programId === p.id ? "selected" : "") +
+                    (effectiveProg === p.id ? "selected" : "") +
                     ">" +
                     Core.escapeHtml(p.name) +
                     "</option>"
@@ -389,7 +398,7 @@
           })
           .join("");
 
-        const dayHrs = (dayGood * slotMins) / 60;
+        const dayHrs = dayGood * slotHours;
         return (
           "<tr>" +
           '<td class="step-sticky-col" style="padding:7px;font-weight:700;">' +
@@ -409,9 +418,9 @@
 
   function applyStatusToKey(key, nextStatus) {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    if (!db.step.records[key]) db.step.records[key] = { status: "", programId: "" };
-    db.step.records[key].status = nextStatus;
+    const step = StepCore.ensureStepState(db);
+    if (!step.logs[key]) step.logs[key] = { status: "", programId: "" };
+    step.logs[key].status = nextStatus;
     saveDb("step_status_change");
     renderDashboard();
     renderWeeklyTimesheet();
@@ -434,8 +443,8 @@
       renderWeeklyTimesheet();
     });
     document.getElementById("btn-step-curr-week")?.addEventListener("click", () => {
-      const db = getDb();
-      currentWeekIndex = StepCore.getCurrentWeekIndex(db.step?.config?.startDate);
+      const step = StepCore.ensureStepState(getDb());
+      currentWeekIndex = StepCore.getWeekIndex(step.startDate);
       renderWeeklyTimesheet();
     });
 
@@ -475,8 +484,8 @@
       if (!cellBtn) return;
       const key = cellBtn.dataset.recKey;
       selectedCell = { dateStr: cellBtn.dataset.date, slotId: cellBtn.dataset.slot };
-      const db = getDb();
-      const cur = (db.step.records[key] && db.step.records[key].status) || "";
+      const step = StepCore.ensureStepState(getDb());
+      const cur = (step.logs[key] && step.logs[key].status) || "";
       const idx = STATUS_CYCLE.indexOf(cur);
       const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
       applyStatusToKey(key, next);
@@ -486,9 +495,9 @@
       const sel = e.target.closest(".step-prog-compact");
       if (!sel) return;
       const key = sel.dataset.progKey;
-      const db = getDb();
-      if (!db.step.records[key]) db.step.records[key] = { status: "", programId: "" };
-      db.step.records[key].programId = sel.value;
+      const step = StepCore.ensureStepState(getDb());
+      if (!step.logs[key]) step.logs[key] = { status: "", programId: "" };
+      step.logs[key].programId = sel.value;
       saveDb("step_program_change");
       renderDashboard();
       if (window.EP_StepExtra && typeof window.EP_StepExtra.renderCurriculumStats === "function") {
@@ -501,17 +510,15 @@
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
       const map = { "1": "Good", "2": "Inprocess", "3": "Bad", "4": "Ignore", "0": "" };
       if (!Object.prototype.hasOwnProperty.call(map, e.key)) return;
-      const key = StepCore.getRecordKey(selectedCell.dateStr, selectedCell.slotId);
+      const key = getRecordKey(selectedCell.dateStr, selectedCell.slotId);
       applyStatusToKey(key, map[e.key]);
     });
 
-    // Guide modal
     const guideModal = document.getElementById("modal-step-guide");
     document.getElementById("btn-step-guide")?.addEventListener("click", () => guideModal?.classList.add("show"));
     document.getElementById("btn-close-step-guide-x")?.addEventListener("click", () => guideModal?.classList.remove("show"));
     document.getElementById("btn-close-step-guide-ok")?.addEventListener("click", () => guideModal?.classList.remove("show"));
 
-    // Double confirm modal
     document.getElementById("btn-step-dc-close")?.addEventListener("click", closeDoubleConfirm);
     document.getElementById("btn-step-dc-cancel")?.addEventListener("click", closeDoubleConfirm);
     document.getElementById("btn-step-dc-next")?.addEventListener("click", () => {
@@ -546,10 +553,15 @@
   };
 
   window.addEventListener("DOMContentLoaded", () => {
-    const db = getDb();
-    StepCore.ensureStepSchema(db);
-    currentWeekIndex = StepCore.getCurrentWeekIndex(db.step?.config?.startDate);
+    const step = StepCore.ensureStepState(getDb());
+    currentWeekIndex = StepCore.getWeekIndex(step.startDate);
     bindEvents();
+    renderAll();
+  });
+
+  window.addEventListener("ep:db-ready", () => {
+    const step = StepCore.ensureStepState(getDb());
+    currentWeekIndex = StepCore.getWeekIndex(step.startDate);
     renderAll();
   });
 })();

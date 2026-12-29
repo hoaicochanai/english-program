@@ -6,12 +6,15 @@
   const StepCore = window.EP_StepCore;
   if (!Core || !StepCore) return;
 
-  let activeParentGroupId = "";
+  let activeParentId = "";
   let collapsedStages = new Set();
   let initializedCollapse = false;
 
   function getDb() {
-    return window.EP_DB || {};
+    if (!window.EP_DB || typeof window.EP_DB !== "object") {
+      window.EP_DB = {};
+    }
+    return window.EP_DB;
   }
 
   function saveDb(reason) {
@@ -30,32 +33,24 @@
 
   function renderCurriculumStats() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    const step = db.step;
+    const step = StepCore.ensureStepState(db);
     const tbody = document.getElementById("step-curriculum-stats-tbody");
     if (!tbody) return;
 
-    const metrics = StepCore.computeStepMetrics(step);
-    const slotMins = Number(step.config.slotMinutes) || 25;
-    const flatProgs = StepCore.getFlatPrograms(step);
-
-    tbody.innerHTML = flatProgs
-      .map((p) => {
-        const m = metrics.byProgramId[p.id];
-        const goodSlots = m ? m.goodSlots : 0;
-        const days = m ? m.days.size : 0;
-        const hrs = (goodSlots * slotMins) / 60;
+    const breakdown = StepCore.computeCurriculumBreakdown(step);
+    tbody.innerHTML = breakdown
+      .map((r) => {
         return (
           "<tr>" +
-          "<td><strong>" + Core.escapeHtml(p.parentName) + "</strong></td>" +
+          "<td><strong>" + Core.escapeHtml(r.parentName || "Khác") + "</strong></td>" +
           '<td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' +
-          Core.escapeHtml(p.color) +
+          Core.escapeHtml(r.color || "#002D62") +
           ';margin-right:6px;"></span>' +
-          Core.escapeHtml(p.name) +
+          Core.escapeHtml(r.programName || r.programId) +
           "</td>" +
-          "<td><strong>" + hrs.toFixed(1) + " giờ</strong></td>" +
-          "<td>" + days + " ngày</td>" +
-          "<td>" + goodSlots + " slot</td>" +
+          "<td><strong>" + (Number(r.hours) || 0).toFixed(1) + " giờ</strong></td>" +
+          "<td>" + (Number(r.days) || 0) + " ngày</td>" +
+          "<td>" + (Number(r.goodSlots) || 0) + " slot</td>" +
           "</tr>"
         );
       })
@@ -77,26 +72,26 @@
 
   function renderCurriculumStages() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    const step = db.step;
+    const step = StepCore.ensureStepState(db);
 
     const tabsBar = document.getElementById("step-parent-tabs-bar");
     const container = document.getElementById("step-stages-container");
     if (!tabsBar || !container) return;
 
-    const groups = step.programGroups || [];
-    if (!activeParentGroupId && groups.length) {
-      activeParentGroupId = groups[0].id;
+    const parents = step.programParents || [];
+    const programs = step.programs || [];
+
+    if (!activeParentId && parents.length) {
+      activeParentId = parents[0].id;
     }
 
-    const flatProgs = StepCore.getFlatPrograms(step);
-    const progMap = new Map(flatProgs.map((p) => [p.id, p]));
+    const progMap = new Map(programs.map((p) => [p.id, p]));
 
-    tabsBar.innerHTML = groups
+    tabsBar.innerHTML = parents
       .map((pg) => {
-        const childIds = new Set((pg.children || []).map((c) => c.id));
+        const childIds = new Set(programs.filter((c) => c.parentId === pg.id).map((c) => c.id));
         const cnt = (step.stages || []).filter((s) => childIds.has(s.programId)).length;
-        const isActive = pg.id === activeParentGroupId;
+        const isActive = pg.id === activeParentId;
         return (
           '<button type="button" class="parent-tab-btn ' +
           (isActive ? "active" : "") +
@@ -111,8 +106,7 @@
       })
       .join("");
 
-    const activeGroup = groups.find((g) => g.id === activeParentGroupId) || groups[0];
-    const activeChildIds = new Set((activeGroup?.children || []).map((c) => c.id));
+    const activeChildIds = new Set(programs.filter((c) => c.parentId === activeParentId).map((c) => c.id));
     const stages = (step.stages || []).filter((s) => activeChildIds.has(s.programId));
 
     if (!initializedCollapse) {
@@ -171,7 +165,7 @@
           '<div class="card ' +
           (unlocked ? "" : "stage-locked-box") +
           '" style="border-left:4px solid ' +
-          Core.escapeHtml(prog.color) +
+          Core.escapeHtml(prog.color || "#002D62") +
           ';margin-bottom:10px;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
           "<div>" +
@@ -221,8 +215,7 @@
 
   function renderLessonDetailTab() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    const step = db.step;
+    const step = StepCore.ensureStepState(db);
 
     const selParent = document.getElementById("step-ld-parent-select");
     const selChild = document.getElementById("step-ld-child-select");
@@ -233,20 +226,20 @@
     const badge = document.getElementById("step-ld-status-badge");
     if (!selParent || !selChild || !selLesson || !selTpl || !thead || !tbody) return;
 
-    const groups = step.programGroups || [];
+    const parents = step.programParents || [];
+    const programs = step.programs || [];
     const ref = step.activeLessonRef || {};
 
     let parentId = ref.parentId;
-    if (!groups.some((g) => g.id === parentId)) {
-      parentId = groups[0] ? groups[0].id : "";
+    if (!parents.some((g) => g.id === parentId)) {
+      parentId = parents[0] ? parents[0].id : "";
     }
 
-    selParent.innerHTML = groups
+    selParent.innerHTML = parents
       .map((g) => '<option value="' + g.id + '" ' + (g.id === parentId ? "selected" : "") + ">" + Core.escapeHtml(g.name) + "</option>")
       .join("");
 
-    const activeGroup = groups.find((g) => g.id === parentId) || groups[0];
-    const children = activeGroup ? activeGroup.children || [] : [];
+    const children = programs.filter((c) => c.parentId === parentId);
     let childId = ref.childId;
     if (!children.some((c) => c.id === childId)) {
       childId = children[0] ? children[0].id : "";
@@ -268,7 +261,7 @@
       });
     });
 
-    let currentOpt = lessonOptions.find((o) => o.stageId === ref.stageId && o.name === ref.lessonName) || lessonOptions[0];
+    const currentOpt = lessonOptions.find((o) => o.stageId === ref.stageId && o.name === ref.lessonName) || lessonOptions[0];
 
     selLesson.innerHTML = lessonOptions.length
       ? lessonOptions
@@ -369,22 +362,20 @@
 
   function renderSettingsAndTemplates() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
-    const step = db.step;
+    const step = StepCore.ensureStepState(db);
 
     const startInput = document.getElementById("step-cfg-start-date");
     const minsInput = document.getElementById("step-cfg-slot-mins");
     const targetInput = document.getElementById("step-cfg-weekly-target");
-    if (startInput) startInput.value = step.config.startDate || "07/09/2026";
-    if (minsInput) minsInput.value = step.config.slotMinutes || 25;
-    if (targetInput) targetInput.value = step.config.weeklyTargetHours || 15;
+    if (startInput) startInput.value = step.startDate || "07/09/2026";
+    if (minsInput) minsInput.value = step.slotMinutes || 25;
+    if (targetInput) targetInput.value = step.weeklyTargetHours || 15;
 
-    // Slots table with 10 preset colors
     const slotsTbody = document.getElementById("step-slots-tbody");
     if (slotsTbody) {
       slotsTbody.innerHTML = (step.slots || [])
         .map((s, i) => {
-          const swatches = StepCore.PRESET_SLOT_COLORS.map((hex) => {
+          const swatches = StepCore.SCIENTIFIC_PALETTE.map((hex) => {
             const active = (s.color || "").toLowerCase() === hex.toLowerCase();
             return (
               '<button type="button" class="swatch-btn ' +
@@ -422,27 +413,28 @@
         .join("");
     }
 
-    // Program groups tree
-    const groups = step.programGroups || [];
+    const parents = step.programParents || [];
+    const programs = step.programs || [];
     const childSel = document.getElementById("step-child-pgroup-select");
     if (childSel) {
       const curVal = childSel.value;
-      childSel.innerHTML = groups
+      childSel.innerHTML = parents
         .map((g) => '<option value="' + g.id + '" ' + (g.id === curVal ? "selected" : "") + ">" + Core.escapeHtml(g.name) + "</option>")
         .join("");
     }
 
     const treeEl = document.getElementById("step-program-groups-tree");
     if (treeEl) {
-      treeEl.innerHTML = groups
-        .map((pg, gi) => {
-          const childHtml = (pg.children || [])
+      treeEl.innerHTML = parents
+        .map((pg) => {
+          const children = programs.filter((c) => c.parentId === pg.id);
+          const childHtml = children
             .map(
-              (ch, ci) =>
+              (ch) =>
                 '<div style="display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;margin:3px;">' +
-                '<input type="color" class="pchild-color-input" data-gi="' + gi + '" data-ci="' + ci + '" value="' + Core.escapeHtml(ch.color || "#3F7D6A") + '" style="width:24px;height:22px;border:none;cursor:pointer;" />' +
-                '<input type="text" class="form-control pchild-name-input" data-gi="' + gi + '" data-ci="' + ci + '" value="' + Core.escapeHtml(ch.name || "") + '" style="width:140px;padding:3px 6px;height:28px;" />' +
-                '<button type="button" class="btn btn-xs btn-danger btn-del-pchild" data-gi="' + gi + '" data-ci="' + ci + '">✖</button>' +
+                '<input type="color" class="pchild-color-input" data-pid="' + Core.escapeHtml(ch.id) + '" value="' + Core.escapeHtml(ch.color || "#3F7D6A") + '" style="width:24px;height:22px;border:none;cursor:pointer;" />' +
+                '<input type="text" class="form-control pchild-name-input" data-pid="' + Core.escapeHtml(ch.id) + '" value="' + Core.escapeHtml(ch.name || "") + '" style="width:140px;padding:3px 6px;height:28px;" />' +
+                '<button type="button" class="btn btn-xs btn-danger btn-del-pchild" data-pid="' + Core.escapeHtml(ch.id) + '">✖</button>' +
                 "</div>"
             )
             .join("");
@@ -450,8 +442,8 @@
           return (
             '<div class="tpl-card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
-            '<input type="text" class="form-control pgroup-name-input" data-gi="' + gi + '" value="' + Core.escapeHtml(pg.name || "") + '" style="max-width:300px;font-weight:700;" />' +
-            '<button type="button" class="btn btn-xs btn-danger btn-del-pgroup" data-gi="' + gi + '">Xóa Bộ Lớn</button>' +
+            '<input type="text" class="form-control pgroup-name-input" data-gid="' + Core.escapeHtml(pg.id) + '" value="' + Core.escapeHtml(pg.name || "") + '" style="max-width:300px;font-weight:700;" />' +
+            '<button type="button" class="btn btn-xs btn-danger btn-del-pgroup" data-gid="' + Core.escapeHtml(pg.id) + '">Xóa Bộ Lớn</button>' +
             "</div>" +
             '<div style="display:flex;flex-wrap:wrap;gap:4px;">' +
             (childHtml || '<span style="font-size:0.8rem;color:var(--text-muted);">Chưa có giáo trình con.</span>') +
@@ -461,7 +453,6 @@
         .join("");
     }
 
-    // Master Templates (Dynamic Columns)
     const tplContainer = document.getElementById("step-templates-container");
     if (tplContainer) {
       const templates = step.activityTemplates || [];
@@ -498,25 +489,27 @@
 
   function populateStageProgramSelect() {
     const db = getDb();
-    StepCore.ensureStepSchema(db);
+    const step = StepCore.ensureStepState(db);
     const sel = document.getElementById("step-stage-program");
     if (!sel) return;
-    const flat = StepCore.getFlatPrograms(db.step);
-    sel.innerHTML = flat
-      .map((p) => '<option value="' + p.id + '">' + Core.escapeHtml(p.parentName + " – " + p.name) + "</option>")
+    const parentMap = new Map((step.programParents || []).map((p) => [p.id, p]));
+    sel.innerHTML = (step.programs || [])
+      .map((p) => {
+        const parent = parentMap.get(p.parentId);
+        const label = (parent ? parent.name + " – " : "") + p.name;
+        return '<option value="' + p.id + '">' + Core.escapeHtml(label) + "</option>";
+      })
       .join("");
   }
 
   function bindEvents() {
-    // Parent tabs in Tab 3
     document.getElementById("step-parent-tabs-bar")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-parent-tab]");
       if (!btn) return;
-      activeParentGroupId = btn.dataset.parentTab;
+      activeParentId = btn.dataset.parentTab;
       renderCurriculumStages();
     });
 
-    // Stage collapse/expand/delete/lesson tick
     const stagesBox = document.getElementById("step-stages-container");
     stagesBox?.addEventListener("click", (e) => {
       const toggleBtn = e.target.closest(".btn-toggle-stage");
@@ -571,7 +564,6 @@
       renderCurriculumStages();
     });
 
-    // Add stage modal
     const stageModal = document.getElementById("modal-step-add-stage");
     document.getElementById("btn-step-open-add-stage")?.addEventListener("click", () => {
       populateStageProgramSelect();
@@ -582,7 +574,7 @@
 
     document.getElementById("btn-save-new-stage")?.addEventListener("click", () => {
       const db = getDb();
-      StepCore.ensureStepSchema(db);
+      const step = StepCore.ensureStepState(db);
       const programId = document.getElementById("step-stage-program")?.value || "";
       const name = (document.getElementById("step-stage-name")?.value || "").trim() || "Giai đoạn mới";
       const goal = (document.getElementById("step-stage-goal")?.value || "").trim();
@@ -597,8 +589,8 @@
         ? rawList
         : Array.from({ length: count }, (_, i) => prefix + " " + (i + 1));
 
-      db.step.stages.push({
-        id: "stage_" + Date.now(),
+      step.stages.push({
+        id: StepCore.uid("stage"),
         programId,
         name,
         goal,
@@ -609,7 +601,7 @@
       renderAll();
     });
 
-    // Tab 4: Lesson Activity Detail
+    // Tab 4
     document.getElementById("step-ld-parent-select")?.addEventListener("change", (e) => {
       const db = getDb();
       db.step.activeLessonRef.parentId = e.target.value;
@@ -665,7 +657,7 @@
       const key = ref.stageId + "::" + ref.lessonName;
       const act = StepCore.getOrCreateLessonActivity(db.step, key, db.step.activityTemplates[0]?.id);
       act.rows.push({
-        id: "act_" + Date.now(),
+        id: StepCore.uid("act"),
         stepName: "Bước mới",
         done: false,
         values: {}
@@ -725,7 +717,6 @@
       renderLessonDetailTab();
     });
 
-    // Quick Done / Shorten Roadmap -> sync Done to Tab 3
     document.getElementById("btn-step-ld-quick-done")?.addEventListener("click", () => {
       const db = getDb();
       const ref = db.step.activeLessonRef || {};
@@ -752,12 +743,12 @@
       });
     });
 
-    // Tab 5: Config & Master Template
+    // Tab 5
     document.getElementById("btn-step-save-general")?.addEventListener("click", () => {
       const db = getDb();
-      db.step.config.startDate = (document.getElementById("step-cfg-start-date")?.value || "07/09/2026").trim();
-      db.step.config.slotMinutes = Math.max(5, Number(document.getElementById("step-cfg-slot-mins")?.value) || 25);
-      db.step.config.weeklyTargetHours = Math.max(1, Number(document.getElementById("step-cfg-weekly-target")?.value) || 15);
+      db.step.startDate = (document.getElementById("step-cfg-start-date")?.value || "07/09/2026").trim();
+      db.step.slotMinutes = Math.max(5, Number(document.getElementById("step-cfg-slot-mins")?.value) || 25);
+      db.step.weeklyTargetHours = Math.max(1, Number(document.getElementById("step-cfg-weekly-target")?.value) || 15);
       saveDb("step_save_general");
       renderAll();
     });
@@ -765,7 +756,13 @@
     document.getElementById("btn-step-add-slot")?.addEventListener("click", () => {
       const db = getDb();
       const idx = (db.step.slots || []).length + 1;
-      db.step.slots.push(StepCore.createDefaultSlot(idx));
+      db.step.slots.push({
+        id: StepCore.uid("slot"),
+        where: "Desk",
+        name: "Slot " + idx,
+        color: StepCore.SCIENTIFIC_PALETTE[(idx - 1) % StepCore.SCIENTIFIC_PALETTE.length],
+        enabled: true
+      });
       saveDb("step_add_slot");
       renderAll();
     });
@@ -773,7 +770,7 @@
     document.getElementById("btn-step-reset-slot-colors")?.addEventListener("click", () => {
       const db = getDb();
       (db.step.slots || []).forEach((s, i) => {
-        s.color = StepCore.PRESET_SLOT_COLORS[i % StepCore.PRESET_SLOT_COLORS.length];
+        s.color = StepCore.SCIENTIFIC_PALETTE[i % StepCore.SCIENTIFIC_PALETTE.length];
       });
       saveDb("step_reset_slot_colors");
       renderAll();
@@ -815,17 +812,12 @@
       renderAll();
     });
 
-    // Program groups CRUD
     document.getElementById("btn-step-add-pgroup")?.addEventListener("click", () => {
       const inp = document.getElementById("step-new-pgroup-name");
       const name = (inp?.value || "").trim();
       if (!name) return;
       const db = getDb();
-      db.step.programGroups.push({
-        id: "pg_" + Date.now(),
-        name,
-        children: []
-      });
+      db.step.programParents.push({ id: StepCore.uid("pg"), name });
       inp.value = "";
       saveDb("step_add_pgroup");
       renderAll();
@@ -838,11 +830,9 @@
       const name = (inp?.value || "").trim();
       if (!pgId || !name) return;
       const db = getDb();
-      const pg = (db.step.programGroups || []).find((g) => g.id === pgId);
-      if (!pg) return;
-      pg.children = pg.children || [];
-      pg.children.push({
-        id: "pr_" + Date.now(),
+      db.step.programs.push({
+        id: StepCore.uid("pr"),
+        parentId: pgId,
         name,
         color: colorInp?.value || "#3F7D6A"
       });
@@ -854,16 +844,18 @@
     const treeEl = document.getElementById("step-program-groups-tree");
     treeEl?.addEventListener("change", (e) => {
       const db = getDb();
-      const gi = Number(e.target.dataset.gi);
-      const pg = db.step.programGroups[gi];
-      if (!pg) return;
-      if (e.target.classList.contains("pgroup-name-input")) pg.name = e.target.value;
-      else {
-        const ci = Number(e.target.dataset.ci);
-        const ch = pg.children?.[ci];
-        if (!ch) return;
-        if (e.target.classList.contains("pchild-name-input")) ch.name = e.target.value;
-        else if (e.target.classList.contains("pchild-color-input")) ch.color = e.target.value;
+      if (e.target.classList.contains("pgroup-name-input")) {
+        const gid = e.target.dataset.gid;
+        const pg = (db.step.programParents || []).find((p) => p.id === gid);
+        if (pg) pg.name = e.target.value;
+      } else if (e.target.classList.contains("pchild-name-input")) {
+        const pid = e.target.dataset.pid;
+        const pr = (db.step.programs || []).find((p) => p.id === pid);
+        if (pr) pr.name = e.target.value;
+      } else if (e.target.classList.contains("pchild-color-input")) {
+        const pid = e.target.dataset.pid;
+        const pr = (db.step.programs || []).find((p) => p.id === pid);
+        if (pr) pr.color = e.target.value;
       }
       saveDb("step_prog_edit");
       renderAll();
@@ -873,35 +865,34 @@
       const db = getDb();
       const delPg = e.target.closest(".btn-del-pgroup");
       if (delPg) {
-        const gi = Number(delPg.dataset.gi);
-        db.step.programGroups.splice(gi, 1);
+        const gid = delPg.dataset.gid;
+        db.step.programParents = (db.step.programParents || []).filter((p) => p.id !== gid);
+        db.step.programs = (db.step.programs || []).filter((p) => p.parentId !== gid);
         saveDb("step_del_pgroup");
         renderAll();
         return;
       }
       const delCh = e.target.closest(".btn-del-pchild");
       if (delCh) {
-        const gi = Number(delCh.dataset.gi);
-        const ci = Number(delCh.dataset.ci);
-        db.step.programGroups[gi]?.children?.splice(ci, 1);
+        const pid = delCh.dataset.pid;
+        db.step.programs = (db.step.programs || []).filter((p) => p.id !== pid);
         saveDb("step_del_pchild");
         renderAll();
       }
     });
 
-    // Master Templates CRUD
     document.getElementById("btn-step-add-tpl")?.addEventListener("click", () => {
       const inp = document.getElementById("step-new-tpl-name");
       const name = (inp?.value || "").trim() || "Template mới";
       const db = getDb();
-      StepCore.ensureStepSchema(db);
+      StepCore.ensureStepState(db);
       db.step.activityTemplates.push({
-        id: "tpl_" + Date.now(),
+        id: StepCore.uid("tpl"),
         name,
         columns: [
-          { id: "col_" + Date.now() + "_1", label: "Tốc độ" },
-          { id: "col_" + Date.now() + "_2", label: "Main Audio" },
-          { id: "col_" + Date.now() + "_3", label: "Mini-Story" }
+          { id: StepCore.uid("col"), label: "Tốc độ" },
+          { id: StepCore.uid("col"), label: "Main Audio" },
+          { id: StepCore.uid("col"), label: "Mini-Story" }
         ]
       });
       inp.value = "";
@@ -931,7 +922,7 @@
       if (!tpl) return;
 
       if (e.target.closest(".btn-add-tpl-col")) {
-        tpl.columns.push({ id: "col_" + Date.now(), label: "Cột mới" });
+        tpl.columns.push({ id: StepCore.uid("col"), label: "Cột mới" });
         saveDb("step_add_tpl_col");
         renderAll();
         return;
@@ -972,6 +963,10 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     bindEvents();
+    renderAll();
+  });
+
+  window.addEventListener("ep:db-ready", () => {
     renderAll();
   });
 })();
