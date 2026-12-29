@@ -22,17 +22,18 @@
   let activeWhereFilter = "ALL";
   let selectedCell = null; // { dateStr, slotId }
   let pendingDoubleConfirm = null;
+  let eventsBound = false;
 
   function getDb() {
-    if (!window.EP_DB || typeof window.EP_DB !== "object") {
-      window.EP_DB = {};
-    }
-    return window.EP_DB;
+    return StepCore.getMasterDB();
   }
 
   function saveDb(reason) {
+    const db = getDb();
     if (typeof window.EP_Save === "function") {
       window.EP_Save(reason || "step_update");
+    } else if (Core && typeof Core.saveMasterDB === "function") {
+      Core.saveMasterDB(db, reason || "step_update");
     }
   }
 
@@ -93,8 +94,7 @@
   }
 
   function renderDashboard() {
-    const db = getDb();
-    const step = StepCore.ensureStepState(db);
+    const step = StepCore.ensureStepState(getDb());
     const stats = StepCore.computeGlobalStats(step);
 
     const elTotal = document.getElementById("step-kpi-total-hours");
@@ -160,8 +160,7 @@
   }
 
   function renderWeeklyTimesheet() {
-    const db = getDb();
-    const step = StepCore.ensureStepState(db);
+    const step = StepCore.ensureStepState(getDb());
 
     const dates = getWeekDates(step.startDate, currentWeekIndex);
     const startStr = Core.formatDateVN(dates[0]);
@@ -417,8 +416,7 @@
   }
 
   function applyStatusToKey(key, nextStatus) {
-    const db = getDb();
-    const step = StepCore.ensureStepState(db);
+    const step = StepCore.ensureStepState(getDb());
     if (!step.logs[key]) step.logs[key] = { status: "", programId: "" };
     step.logs[key].status = nextStatus;
     saveDb("step_status_change");
@@ -430,6 +428,9 @@
   }
 
   function bindEvents() {
+    if (eventsBound) return;
+    eventsBound = true;
+
     document.querySelectorAll("[data-step-tab]").forEach((btn) => {
       btn.addEventListener("click", () => setActiveTab(btn.dataset.stepTab));
     });
@@ -544,7 +545,15 @@
     }
   }
 
+  function init() {
+    const step = StepCore.ensureStepState(getDb());
+    currentWeekIndex = StepCore.getWeekIndex(step.startDate);
+    bindEvents();
+    renderAll();
+  }
+
   window.EP_StepMain = {
+    init,
     renderAll,
     renderDashboard,
     renderWeeklyTimesheet,
@@ -552,14 +561,10 @@
     setActiveTab
   };
 
-  window.addEventListener("DOMContentLoaded", () => {
-    const step = StepCore.ensureStepState(getDb());
-    currentWeekIndex = StepCore.getWeekIndex(step.startDate);
-    bindEvents();
-    renderAll();
-  });
+  // Run immediately (drive-sync.js loads scripts dynamically after DOMContentLoaded)
+  init();
 
-  window.addEventListener("ep:db-ready", () => {
+  window.addEventListener("ep-db-updated", () => {
     const step = StepCore.ensureStepState(getDb());
     currentWeekIndex = StepCore.getWeekIndex(step.startDate);
     renderAll();

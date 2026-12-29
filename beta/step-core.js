@@ -35,8 +35,22 @@
     return (prefix || "id") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
   }
 
+  function getMasterDB() {
+    if (Core && typeof Core.getMasterDB === "function") {
+      const db = Core.getMasterDB();
+      if (db && typeof db === "object") {
+        window.EP_DB = db;
+        return db;
+      }
+    }
+    if (!window.EP_DB || typeof window.EP_DB !== "object") {
+      window.EP_DB = {};
+    }
+    return window.EP_DB;
+  }
+
   function createDefaultSlots() {
-    const defs = [
+    return [
       { id: "s1", where: "Home", name: "Slot 1", color: SCIENTIFIC_PALETTE[0], enabled: true },
       { id: "s2", where: "Home", name: "Slot 2", color: SCIENTIFIC_PALETTE[1], enabled: true },
       { id: "s3", where: "Commute", name: "Slot 3", color: SCIENTIFIC_PALETTE[2], enabled: true },
@@ -46,7 +60,6 @@
       { id: "s7", where: "Review", name: "Slot 7", color: SCIENTIFIC_PALETTE[6], enabled: true },
       { id: "s8", where: "Review", name: "Slot 8", color: SCIENTIFIC_PALETTE[7], enabled: true }
     ];
-    return defs;
   }
 
   function createDefaultParentsAndPrograms() {
@@ -64,12 +77,19 @@
     return { programParents, programs };
   }
 
-  function ensureStepState(db) {
-    if (!db || typeof db !== "object") return {};
-    if (!db.step || typeof db.step !== "object") db.step = {};
-    const step = db.step;
+  function ensureStepState(dbOrStep) {
+    let step;
+    if (dbOrStep && typeof dbOrStep === "object" && dbOrStep.step && typeof dbOrStep.step === "object") {
+      step = dbOrStep.step;
+    } else if (dbOrStep && typeof dbOrStep === "object" && (dbOrStep.logs || dbOrStep.slots || dbOrStep.programParents)) {
+      step = dbOrStep;
+    } else {
+      const masterDb = getMasterDB();
+      if (!masterDb.step || typeof masterDb.step !== "object") masterDb.step = {};
+      step = masterDb.step;
+    }
 
-    // Auto-migrate legacy records/config if present without losing data
+    // Auto-migrate legacy config/records if present without losing data
     if (step.config && typeof step.config === "object") {
       if (!step.startDate && step.config.startDate) step.startDate = step.config.startDate;
       if (!step.slotMinutes && step.config.slotMinutes) step.slotMinutes = step.config.slotMinutes;
@@ -139,6 +159,7 @@
       step.stages = [];
     }
 
+    // Auto-Migration: ensure activityTemplates & lessonActivities exist without losing legacy data
     if (!Array.isArray(step.activityTemplates) || step.activityTemplates.length === 0) {
       step.activityTemplates = JSON.parse(JSON.stringify(DEFAULT_ACTIVITY_TEMPLATES));
     } else {
@@ -199,7 +220,7 @@
   }
 
   function computeCurriculumBreakdown(step) {
-    const s = ensureStepState({ step });
+    const s = ensureStepState(step);
     const slotHours = getSlotHours(s);
     const logs = s.logs || {};
     const parentMap = new Map((s.programParents || []).map((p) => [p.id, p]));
@@ -266,7 +287,7 @@
   }
 
   function computeGlobalStats(step) {
-    const s = ensureStepState({ step });
+    const s = ensureStepState(step);
     const slotHours = getSlotHours(s);
     const logs = s.logs || {};
 
@@ -328,7 +349,7 @@
   }
 
   function getOrCreateLessonActivity(step, lessonKey, templateId) {
-    const s = ensureStepState({ step });
+    const s = ensureStepState(step);
     const tpl = s.activityTemplates.find((t) => t.id === templateId) || s.activityTemplates[0];
     if (!s.lessonActivities[lessonKey]) {
       s.lessonActivities[lessonKey] = {
@@ -358,6 +379,7 @@
     SCIENTIFIC_PALETTE,
     DEFAULT_ACTIVITY_TEMPLATES,
     uid,
+    getMasterDB,
     ensureStepState,
     getSlotHours,
     getWeekMondayByIndex,
@@ -369,4 +391,10 @@
     getOrCreateLessonActivity,
     markLessonDoneInStages
   };
+
+  // Ensure Master DB step state immediately on dynamic load
+  ensureStepState(getMasterDB());
+  window.addEventListener("ep-db-updated", () => {
+    ensureStepState(getMasterDB());
+  });
 })();
