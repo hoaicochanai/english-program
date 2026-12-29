@@ -35,6 +35,10 @@ jobs:
             done
           fi
 
+          if [ -f "docs/01_Goi_Ban_Giao_Hien_Tai.md" ]; then
+            cp docs/01_Goi_Ban_Giao_Hien_Tai.md /tmp/gem_txt_code/01_Goi_Ban_Giao_Hien_Tai.txt
+          fi
+
       - name: Install and Configure Rclone
         run: |
           sudo apt-get update && sudo apt-get install -y rclone
