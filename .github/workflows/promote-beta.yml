@@ -1,0 +1,43 @@
+name: Promote Beta to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_note:
+        description: 'Ghi chú phiên bản chốt (VD: V6.2 - Nâng cấp Step Tracker)'
+        required: true
+        default: 'Chốt bản nâng cấp từ /beta'
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy Beta files to Production root & strip BETA labels
+        run: |
+          for f in beta/*.html beta/*.js beta/*.css; do
+            if [ -f "$f" ]; then
+              base=$(basename "$f")
+              cp "$f" "./$base"
+              sed -i 's/ \[BETA Mirror\]//g; s/BETA MIRROR/FINAL/g; s/V6\.1-BETA-MIRROR/V6\.1-FINAL/g' "./$base"
+            fi
+          done
+
+          mkdir -p docs
+          TODAY=$(TZ='Asia/Ho_Chi_Minh' date +'%d/%m/%Y %H:%M')
+          if [ -f "docs/01_Goi_Ban_Giao_Hien_Tai.md" ]; then
+            echo -e "\n* **[$TODAY]** Chốt lên Chính Thức: ${{ github.event.inputs.version_note }}" >> docs/01_Goi_Ban_Giao_Hien_Tai.md
+          fi
+
+      - name: Commit and Push to Production
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add *.html *.js *.css docs/
+          git diff --staged --quiet || git commit -m "chore: promote /beta to production (${{ github.event.inputs.version_note }})"
+          git push
