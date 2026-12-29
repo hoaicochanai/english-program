@@ -1,0 +1,42 @@
+name: Reset Beta from Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Gõ "OK" để đồng bộ toàn bộ bản Chính Thức sang /beta'
+        required: true
+        default: 'OK'
+
+permissions:
+  contents: write
+
+jobs:
+  reset-beta:
+    if: github.event.inputs.confirm == 'OK'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Mirror Production files to /beta
+        run: |
+          rm -rf beta
+          mkdir -p beta
+          cp *.html *.js *.css README.md beta/ 2>/dev/null || true
+          [ -d "libs" ] && cp -r libs beta/
+
+          # Gắn nhãn BETA Mirror vào thẻ <title> các trang HTML để phân biệt với bản chính thức
+          for f in beta/*.html; do
+            if [ -f "$f" ]; then
+              sed -i 's/<\/title>/ [BETA Mirror]<\/title>/g' "$f"
+            fi
+          done
+
+      - name: Commit and Push Beta Mirror
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add beta/
+          git diff --staged --quiet || git commit -m "chore: reset /beta mirror from current production"
+          git push
