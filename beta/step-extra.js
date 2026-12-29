@@ -20,6 +20,38 @@
       .replace(/"/g, '&quot;');
   }
 
+  function getActiveTabLabel() {
+    const activeBtn = document.querySelector('[data-step-tab].active');
+    if (!activeBtn) return 'Tab 1 – Lịch Chấm Công Tuần';
+    return activeBtn.textContent.trim();
+  }
+
+  function buildUpgradePrompt() {
+    const typeChecks = Array.from(document.querySelectorAll('#upgrade-type-checks input[type="checkbox"]:checked'))
+      .map(el => el.value);
+    const areaSel = document.getElementById('upgrade-target-area');
+    const noteInp = document.getElementById('upgrade-note-input');
+    const activeTab = getActiveTabLabel();
+
+    const chosenArea = areaSel && areaSel.value !== 'Tab hiện tại' ? areaSel.value : activeTab;
+    const typeText = typeChecks.length ? typeChecks.join(', ') : 'Chưa chọn (AI tự đề xuất)';
+    const noteText = noteInp && noteInp.value.trim() ? noteInp.value.trim() : 'Nhờ AI gợi ý phương án tối ưu nhất theo Theme PlaceMakers Navy #002D62.';
+
+    const badgeEl = document.getElementById('upgrade-context-badge');
+    if (badgeEl) {
+      badgeEl.textContent = `Step Tracker V6.2 BETA • Đang ở: ${activeTab}`;
+    }
+
+    const out = document.getElementById('upgrade-output-box');
+    if (out) {
+      out.value = `@english-program-html Yêu cầu nâng cấp cho **Step Tracker V6.2 BETA**:
+- Vị trí: ${chosenArea}
+- Loại thay đổi: ${typeText}
+- Mô tả chi tiết: ${noteText}
+- Quy tắc: Hỏi xác nhận dạng checklist [ ] trước khi xuất code, bảo toàn dữ liệu ep_master_db_v50 và xuất bản /beta trước.`;
+    }
+  }
+
   function closeDoubleConfirm() {
     const modal = document.getElementById('modal-step-double-confirm');
     if (modal) modal.classList.remove('open');
@@ -790,6 +822,49 @@
     document.querySelectorAll('[data-step-tab]').forEach(btn => {
       btn.onclick = () => switchTab(btn.getAttribute('data-step-tab'));
     });
+
+    // Modal Trợ Lý Tạo Lệnh Nâng Cấp (Phương án 1: đủ cả 3 tính năng)
+    const upgradeModal = document.getElementById('modal-step-upgrade');
+    const openUpgradeBtn = document.getElementById('btn-step-upgrade-prompt');
+    const closeUpX = document.getElementById('btn-close-upgrade-x');
+    const closeUpCancel = document.getElementById('btn-close-upgrade-cancel');
+    const copyUpBtn = document.getElementById('btn-copy-upgrade-prompt');
+
+    if (openUpgradeBtn && upgradeModal) {
+      openUpgradeBtn.onclick = () => {
+        buildUpgradePrompt();
+        upgradeModal.classList.add('open');
+      };
+    }
+    if (closeUpX && upgradeModal) closeUpX.onclick = () => upgradeModal.classList.remove('open');
+    if (closeUpCancel && upgradeModal) closeUpCancel.onclick = () => upgradeModal.classList.remove('open');
+
+    document.querySelectorAll('#upgrade-type-checks input[type="checkbox"]').forEach(chk => {
+      chk.onchange = buildUpgradePrompt;
+    });
+    const upArea = document.getElementById('upgrade-target-area');
+    const upNote = document.getElementById('upgrade-note-input');
+    if (upArea) upArea.onchange = buildUpgradePrompt;
+    if (upNote) upNote.oninput = buildUpgradePrompt;
+
+    if (copyUpBtn) {
+      copyUpBtn.onclick = () => {
+        const out = document.getElementById('upgrade-output-box');
+        if (!out) return;
+        out.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(out.value).then(() => {
+            C.showToast('📋 Đã sao chép lệnh nâng cấp! Dán sang Gemini để dùng ngay.');
+          }).catch(() => {
+            document.execCommand('copy');
+            C.showToast('📋 Đã sao chép lệnh nâng cấp!');
+          });
+        } else {
+          document.execCommand('copy');
+          C.showToast('📋 Đã sao chép lệnh nâng cấp!');
+        }
+      };
+    }
 
     const collapseAllBtn = document.getElementById('btn-step-collapse-all-stages');
     if (collapseAllBtn) {

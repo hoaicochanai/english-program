@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>[BETA TEST] Step Tracker V6.1 – Lịch Chấm Công Tuần & Mốc 200h</title>
-  <link rel="stylesheet" href="../style.css?v=6" />
+  <title>Step Tracker V6.2 BETA – Lịch Chấm Công Tuần & Mốc 200h</title>
+  <link rel="stylesheet" href="../style.css?v=6.2-beta" />
   <style>
     .step-sheet-outer {
       position: relative;
@@ -185,6 +185,32 @@
       background: #F8FAFC !important;
       opacity: 0.88;
     }
+    .badge-beta {
+      background: #F59E0B;
+      color: #111827;
+      font-weight: 800;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.4px;
+    }
+    .upgrade-check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .upgrade-check-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      padding: 6px 8px;
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
+      background: #F8FAFC;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -192,19 +218,23 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <span class="badge-ver" style="background:#F59E0B;color:#111;">BETA TEST</span>
         <span class="brand-title">⏱ Step Tracker</span>
-        <span class="badge-ver">V6.1 Beta</span>
+        <span class="badge-ver">V6.2</span>
+        <span class="badge-beta">BETA</span>
         <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
       </div>
-      <div class="header-actions">
-        <a href="../step.html" class="btn btn-header btn-sm" style="text-decoration:none;">← Về bản chính thức</a>
+      <div class="header-actions" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button type="button" id="btn-step-upgrade-prompt" class="btn btn-header btn-sm" style="background:#FEF3C7;color:#92400E;border-color:#F59E0B;font-weight:700;">💡 Yêu cầu nâng cấp</button>
         <button type="button" id="btn-step-guide" class="btn btn-header btn-sm" data-i18n="📖 User Guide">📖 Hướng dẫn sử dụng</button>
       </div>
     </div>
   </header>
 
   <main class="container" id="step-main-container">
+
+    <div style="margin-bottom:10px;padding:8px 12px;border-radius:6px;background:#FEF3C7;border:1px solid #FCD34D;color:#92400E;font-size:0.83rem;">
+      🧪 <b>Bản thử nghiệm /beta</b> — Dữ liệu <code>ep_master_db_v50</code> được bảo toàn 100%. Bấm <b>💡 Yêu cầu nâng cấp</b> ở góc trên phải để tạo nhanh lệnh nâng cấp chuẩn gửi Gemini.
+    </div>
 
     <nav class="tab-bar" aria-label="Step Tracker Sections">
       <button type="button" class="tab-btn active" data-step-tab="weekly" data-i18n="📅 1. Weekly Timesheet">📅 1. Lịch Chấm Công Tuần</button>
@@ -446,6 +476,52 @@
 
   </main>
 
+  <div id="modal-step-upgrade" class="modal-backdrop">
+    <div class="modal-box" style="max-width:580px;">
+      <div class="modal-header">
+        <h3 class="modal-title">💡 Yêu Cầu Nâng Cấp Nhanh (Trợ Lý Tạo Lệnh)</h3>
+        <button type="button" id="btn-close-upgrade-x" class="btn btn-xs btn-subtle">✖</button>
+      </div>
+      <div class="modal-body" style="line-height:1.5;">
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">
+          Ngữ cảnh tự động đính kèm: <b id="upgrade-context-badge" style="color:var(--navy);">Step Tracker V6.2 BETA</b>
+        </div>
+        <div class="form-group">
+          <label class="form-label">1. Chọn loại thay đổi (có thể chọn nhiều)</label>
+          <div class="upgrade-check-grid" id="upgrade-type-checks">
+            <label class="upgrade-check-item"><input type="checkbox" value="Giao diện / Màu sắc / Bố cục" checked /> Giao diện / Màu sắc / Bố cục</label>
+            <label class="upgrade-check-item"><input type="checkbox" value="Thêm tính năng mới" /> Thêm tính năng mới</label>
+            <label class="upgrade-check-item"><input type="checkbox" value="Sửa lỗi / Logic tính toán" /> Sửa lỗi / Logic tính toán</label>
+            <label class="upgrade-check-item"><input type="checkbox" value="Tối ưu bảng & thao tác nhanh" /> Tối ưu bảng & thao tác nhanh</label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">2. Vị trí trên giao diện</label>
+          <select id="upgrade-target-area" class="form-control">
+            <option value="Tab hiện tại">Tab hiện tại (tự động nhận diện)</option>
+            <option value="Header / Thanh điều hướng">Header / Thanh điều hướng</option>
+            <option value="Tab 1 – Lịch Chấm Công Tuần">Tab 1 – Lịch Chấm Công Tuần</option>
+            <option value="Tab 2 – Lộ Trình Giáo Trình">Tab 2 – Lộ Trình Giáo Trình</option>
+            <option value="Tab 3 – Mốc Thi Kiểm Tra 200h">Tab 3 – Mốc Thi Kiểm Tra 200h</option>
+            <option value="Tab 4 – Cấu Hình Slot & Giáo Trình">Tab 4 – Cấu Hình Slot & Giáo Trình</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">3. Mô tả ngắn gọn điều bạn muốn (hoặc để trống nếu chỉ muốn AI gợi ý)</label>
+          <textarea id="upgrade-note-input" class="form-control" rows="2" placeholder="VD: Làm chữ cột Thứ/Ngày rõ hơn và thêm nút lọc nhanh theo giáo trình..."></textarea>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Đoạn lệnh chuẩn gửi Gemini (tự động cập nhật)</label>
+          <textarea id="upgrade-output-box" class="form-control" rows="4" readonly style="background:#F8FAFC;font-family:monospace;font-size:0.82rem;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-close-upgrade-cancel" class="btn btn-subtle">Đóng</button>
+        <button type="button" id="btn-copy-upgrade-prompt" class="btn">📋 Sao chép lệnh</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-step-add-stage" class="modal-backdrop">
     <div class="modal-box" style="max-width:540px;">
       <div class="modal-header">
@@ -507,7 +583,7 @@
   <div id="modal-step-guide" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Step Tracker V6.1</h3>
+        <h3 class="modal-title">📖 Hướng Dẫn Sử Dụng Step Tracker V6.2 BETA</h3>
         <button type="button" id="btn-close-step-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
       <div class="modal-body" style="line-height:1.6;">
@@ -515,6 +591,7 @@
         <p><strong>2. Tính giờ thực tế & Phím tắt:</strong> Mỗi ô <b>Good</b> tính 100% số phút thực học/Slot, <b>Inprocess</b> tính 50%, <b>Bad / Ignore</b> tính 0 giờ. Bấm nhanh phím <b>1 / 2 / 3 / 4 / 0</b> tại ô đang chọn.</p>
         <p><strong>3. Lộ trình tuần tự theo Bộ Lớn (Tab 2):</strong> Bấm chọn từng <b>Bộ Giáo Trình Lớn</b> trên thanh lọc. Trong cùng 1 Bộ Lớn, Giai đoạn trước phải hoàn thành 100% thì Giai đoạn sau mới mở khóa cho phép tick học; bạn có thể thu gọn hoặc mở rộng từng giai đoạn tùy ý.</p>
         <p><strong>4. 10 màu khoa học & Đồng tông (Tab 4):</strong> Click chọn nhanh từ 10 màu khoa học gợi ý cho từng Slot hoặc từng Giáo Trình (cho phép dùng trùng màu thoải mái). Mọi thao tác Xóa, Reset màu hoặc Áp dụng cùng tông đều có <b>Xác nhận 2 bước</b> an toàn.</p>
+        <p><strong>5. Nút 💡 Yêu cầu nâng cấp:</strong> Nằm ở góc trên phải header, giúp bạn tick chọn nhanh loại thay đổi, tự động đính kèm ngữ cảnh tab hiện tại và sao chép đoạn lệnh chuẩn gửi Gemini.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-close-step-guide-ok" class="btn">Đã hiểu</button>
@@ -522,9 +599,6 @@
     </div>
   </div>
 
-  <script src="../drive-sync.js?v=6" data-module="step-beta"></script>
-  <script src="../step-core.js?v=6"></script>
-  <script src="../step-main.js?v=6"></script>
-  <script src="./step-extra.js?v=6.1-beta"></script>
+  <script src="../drive-sync.js?v=6.2-beta" data-module="step"></script>
 </body>
 </html>
