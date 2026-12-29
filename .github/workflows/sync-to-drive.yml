@@ -13,13 +13,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare .txt mirror for Gemini Gem
+      - name: Bundle code into 3 master .txt files for Gem
         run: |
           mkdir -p /tmp/gem_txt_code
-          for file in *.html *.js *.css *.md; do
-            if [ -f "$file" ]; then
-              cp "$file" "/tmp/gem_txt_code/${file}.txt"
-            fi
+          
+          for f in drive-sync.js style.css index.html README.md; do
+            [ -f "$f" ] && echo "===== FILE: $f =====" >> /tmp/gem_txt_code/BUNDLE_1_CORE_HOME.txt && cat "$f" >> /tmp/gem_txt_code/BUNDLE_1_CORE_HOME.txt && echo -e "\n\n" >> /tmp/gem_txt_code/BUNDLE_1_CORE_HOME.txt
+          done
+
+          for f in step.html step-core.js step-main.js step-extra.js; do
+            [ -f "$f" ] && echo "===== FILE: $f =====" >> /tmp/gem_txt_code/BUNDLE_2_STEP_TRACKER.txt && cat "$f" >> /tmp/gem_txt_code/BUNDLE_2_STEP_TRACKER.txt && echo -e "\n\n" >> /tmp/gem_txt_code/BUNDLE_2_STEP_TRACKER.txt
+          done
+
+          for f in review.html review-app.js vocab.html vocab-core.js vocab-ui.js; do
+            [ -f "$f" ] && echo "===== FILE: $f =====" >> /tmp/gem_txt_code/BUNDLE_3_REVIEW_VOCAB.txt && cat "$f" >> /tmp/gem_txt_code/BUNDLE_3_REVIEW_VOCAB.txt && echo -e "\n\n" >> /tmp/gem_txt_code/BUNDLE_3_REVIEW_VOCAB.txt
           done
 
       - name: Install and Configure Rclone
@@ -35,7 +42,7 @@ jobs:
           rclone mkdir gdrive:Du_An_English_Program/01_Current_Production
           rclone sync . gdrive:Du_An_English_Program/01_Current_Production --exclude ".git/**" --exclude ".github/**" --exclude "beta/**"
 
-      - name: Sync .txt Code Mirror for Gem
+      - name: Sync 3 Bundled .txt Files for Gem
         run: |
           rclone mkdir gdrive:Du_An_English_Program/02_Code_Cho_Gem
           rclone sync /tmp/gem_txt_code gdrive:Du_An_English_Program/02_Code_Cho_Gem
