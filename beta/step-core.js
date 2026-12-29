@@ -2,8 +2,7 @@
 (function () {
   "use strict";
 
-  const Core = window.EP_Core;
-  if (!Core) return;
+  const Core = window.EP_Core || {};
 
   const SCIENTIFIC_PALETTE = [
     "#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899",
@@ -30,6 +29,40 @@
       ]
     }
   ];
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function parseDateVN(dateStr) {
+    if (!dateStr || typeof dateStr !== "string") return null;
+    const trimmed = dateStr.trim();
+    const parts = trimmed.split("/");
+    if (parts.length !== 3) return null;
+    const day = Number(parts[0]);
+    const month = Number(parts[1]);
+    const year = Number(parts[2]);
+    if (!day || !month || !year) return null;
+    const d = new Date(year, month - 1, day);
+    if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+      return null;
+    }
+    return d;
+  }
+
+  function formatDateVN(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+    if (Number.isNaN(d.getTime())) return "";
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = String(d.getFullYear());
+    return dd + "/" + mm + "/" + yyyy;
+  }
 
   function uid(prefix) {
     return (prefix || "id") + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
@@ -89,13 +122,6 @@
       step = masterDb.step;
     }
 
-    // Auto-migrate legacy config/records if present without losing data
-    if (step.config && typeof step.config === "object") {
-      if (!step.startDate && step.config.startDate) step.startDate = step.config.startDate;
-      if (!step.slotMinutes && step.config.slotMinutes) step.slotMinutes = step.config.slotMinutes;
-      if (!step.weeklyTargetHours && step.config.weeklyTargetHours) step.weeklyTargetHours = step.config.weeklyTargetHours;
-    }
-
     if (!step.startDate) step.startDate = "07/09/2026";
     if (!Number(step.slotMinutes)) step.slotMinutes = 25;
     if (!Number(step.weeklyTargetHours)) step.weeklyTargetHours = 15;
@@ -139,16 +165,6 @@
 
     if (!step.logs || typeof step.logs !== "object") {
       step.logs = {};
-      if (step.records && typeof step.records === "object") {
-        Object.entries(step.records).forEach(([k, v]) => {
-          if (v && typeof v === "object") {
-            step.logs[k] = {
-              status: v.status || "",
-              programId: v.programId || ""
-            };
-          }
-        });
-      }
     }
 
     if (!step.weekPrograms || typeof step.weekPrograms !== "object") {
@@ -157,6 +173,10 @@
 
     if (!Array.isArray(step.stages)) {
       step.stages = [];
+    }
+
+    if (!Array.isArray(step.exams)) {
+      step.exams = [];
     }
 
     // Auto-Migration: ensure activityTemplates & lessonActivities exist without losing legacy data
@@ -189,13 +209,13 @@
   }
 
   function getWeekMondayByIndex(startDateStr, weekIndex) {
-    const start = Core.parseDateVN(startDateStr) || new Date(2026, 8, 7);
+    const start = parseDateVN(startDateStr) || new Date(2026, 8, 7);
     const idx = Number(weekIndex) || 0;
     return new Date(start.getFullYear(), start.getMonth(), start.getDate() + idx * 7);
   }
 
   function getWeekIndex(startDateStr, targetDate) {
-    const start = Core.parseDateVN(startDateStr);
+    const start = parseDateVN(startDateStr);
     if (!start) return 0;
     const d = targetDate instanceof Date ? targetDate : new Date();
     const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -250,7 +270,7 @@
 
       let progId = rec.programId || "";
       if (!progId && dateStr) {
-        const dt = Core.parseDateVN(dateStr);
+        const dt = parseDateVN(dateStr);
         if (dt) {
           const wIdx = getWeekIndex(s.startDate, dt);
           progId = getEffectiveWeekProgram(s, wIdx, slotId) || "";
@@ -378,6 +398,9 @@
   window.EP_StepCore = {
     SCIENTIFIC_PALETTE,
     DEFAULT_ACTIVITY_TEMPLATES,
+    escapeHtml,
+    parseDateVN,
+    formatDateVN,
     uid,
     getMasterDB,
     ensureStepState,

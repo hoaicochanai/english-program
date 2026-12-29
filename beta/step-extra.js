@@ -42,11 +42,11 @@
       .map((r) => {
         return (
           "<tr>" +
-          "<td><strong>" + Core.escapeHtml(r.parentName || "Khác") + "</strong></td>" +
+          "<td><strong>" + StepCore.escapeHtml(r.parentName || "Khác") + "</strong></td>" +
           '<td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' +
-          Core.escapeHtml(r.color || "#002D62") +
+          StepCore.escapeHtml(r.color || "#002D62") +
           ';margin-right:6px;"></span>' +
-          Core.escapeHtml(r.programName || r.programId) +
+          StepCore.escapeHtml(r.programName || r.programId) +
           "</td>" +
           "<td><strong>" + (Number(r.hours) || 0).toFixed(1) + " giờ</strong></td>" +
           "<td>" + (Number(r.days) || 0) + " ngày</td>" +
@@ -97,7 +97,7 @@
           '" data-parent-tab="' +
           pg.id +
           '">' +
-          Core.escapeHtml(pg.name) +
+          StepCore.escapeHtml(pg.name) +
           ' <span class="ptab-count">' +
           cnt +
           "</span></button>"
@@ -154,7 +154,7 @@
               '<span style="' +
               (done ? "text-decoration:line-through;color:#166534;font-weight:700;" : "font-weight:600;") +
               '">' +
-              Core.escapeHtml(name) +
+              StepCore.escapeHtml(name) +
               "</span></label>"
             );
           })
@@ -164,7 +164,7 @@
           '<div class="card ' +
           (unlocked ? "" : "stage-locked-box") +
           '" style="border-left:4px solid ' +
-          Core.escapeHtml(prog.color || "#002D62") +
+          StepCore.escapeHtml(prog.color || "#002D62") +
           ';margin-bottom:10px;">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
           "<div>" +
@@ -174,10 +174,10 @@
           (unlocked ? "🔓 Đã mở khóa" : "🔒 Chờ hoàn thành giai đoạn trước") +
           "</span>" +
           "<strong>" +
-          Core.escapeHtml(st.name) +
+          StepCore.escapeHtml(st.name) +
           "</strong>" +
           ' <span style="font-size:0.82rem;color:var(--text-muted);">(' +
-          Core.escapeHtml(prog.name) +
+          StepCore.escapeHtml(prog.name) +
           " • " +
           doneCount +
           "/" +
@@ -187,7 +187,7 @@
           "%)</span>" +
           (st.goal
             ? '<div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">Mục tiêu: ' +
-              Core.escapeHtml(st.goal) +
+              StepCore.escapeHtml(st.goal) +
               "</div>"
             : "") +
           "</div>" +
@@ -234,7 +234,7 @@
     }
 
     selParent.innerHTML = parents
-      .map((g) => '<option value="' + g.id + '" ' + (g.id === parentId ? "selected" : "") + ">" + Core.escapeHtml(g.name) + "</option>")
+      .map((g) => '<option value="' + g.id + '" ' + (g.id === parentId ? "selected" : "") + ">" + StepCore.escapeHtml(g.name) + "</option>")
       .join("");
 
     const children = programs.filter((c) => c.parentId === parentId);
@@ -245,7 +245,7 @@
 
     selChild.innerHTML = children.length
       ? children
-          .map((c) => '<option value="' + c.id + '" ' + (c.id === childId ? "selected" : "") + ">" + Core.escapeHtml(c.name) + "</option>")
+          .map((c) => '<option value="' + c.id + '" ' + (c.id === childId ? "selected" : "") + ">" + StepCore.escapeHtml(c.name) + "</option>")
           .join("")
       : '<option value="">— Không có giáo trình con —</option>';
 
@@ -271,10 +271,10 @@
               '" ' +
               (selected ? "selected" : "") +
               ">" +
-              Core.escapeHtml(o.name) +
+              StepCore.escapeHtml(o.name) +
               (o.done ? " (✓ Done)" : "") +
               " — " +
-              Core.escapeHtml(o.stageName) +
+              StepCore.escapeHtml(o.stageName) +
               "</option>"
             );
           })
@@ -302,7 +302,7 @@
     storedAct.templateId = activeTpl ? activeTpl.id : "";
 
     selTpl.innerHTML = templates
-      .map((t) => '<option value="' + t.id + '" ' + (activeTpl && t.id === activeTpl.id ? "selected" : "") + ">" + Core.escapeHtml(t.name) + "</option>")
+      .map((t) => '<option value="' + t.id + '" ' + (activeTpl && t.id === activeTpl.id ? "selected" : "") + ">" + StepCore.escapeHtml(t.name) + "</option>")
       .join("");
 
     const cols = activeTpl ? activeTpl.columns || [] : [];
@@ -310,7 +310,7 @@
       "<tr>" +
       '<th style="width:54px;">Xong</th>' +
       '<th style="min-width:190px;">Bước hoạt động</th>' +
-      cols.map((c) => '<th style="min-width:120px;">' + Core.escapeHtml(c.label) + "</th>").join("") +
+      cols.map((c) => '<th style="min-width:120px;">' + StepCore.escapeHtml(c.label) + "</th>").join("") +
       '<th style="width:60px;">Xóa</th>' +
       "</tr>";
 
@@ -327,9 +327,9 @@
               '<td><input type="text" class="ld-val-input" data-row-idx="' +
               ri +
               '" data-col-id="' +
-              Core.escapeHtml(c.id) +
+              StepCore.escapeHtml(c.id) +
               '" value="' +
-              Core.escapeHtml(val) +
+              StepCore.escapeHtml(val) +
               '" /></td>'
             );
           })
@@ -346,7 +346,7 @@
           '<td><input type="text" class="ld-step-input" data-row-idx="' +
           ri +
           '" value="' +
-          Core.escapeHtml(r.stepName || "") +
+          StepCore.escapeHtml(r.stepName || "") +
           '" /></td>' +
           colCells +
           '<td><button type="button" class="btn btn-xs btn-danger btn-ld-del-row" data-row-idx="' +
@@ -392,14 +392,14 @@
           return (
             "<tr>" +
             "<td>" + (i + 1) + "</td>" +
-            '<td><input type="text" class="form-control slot-where-input" data-slot-idx="' + i + '" value="' + Core.escapeHtml(s.where || "") + '" /></td>' +
-            '<td><input type="text" class="form-control slot-name-input" data-slot-idx="' + i + '" value="' + Core.escapeHtml(s.name || "") + '" /></td>' +
+            '<td><input type="text" class="form-control slot-where-input" data-slot-idx="' + i + '" value="' + StepCore.escapeHtml(s.where || "") + '" /></td>' +
+            '<td><input type="text" class="form-control slot-name-input" data-slot-idx="' + i + '" value="' + StepCore.escapeHtml(s.name || "") + '" /></td>' +
             '<td><div class="swatch-row">' +
             swatches +
             '<input type="color" class="slot-color-picker" data-slot-idx="' +
             i +
             '" value="' +
-            Core.escapeHtml(s.color || "#3B82F6") +
+            StepCore.escapeHtml(s.color || "#3B82F6") +
             '" style="width:26px;height:22px;border:1px solid var(--border);border-radius:4px;cursor:pointer;" />' +
             "</div></td>" +
             '<td><input type="checkbox" class="slot-enabled-chk" data-slot-idx="' + i + '" ' + (s.enabled !== false ? "checked" : "") + " /></td>" +
@@ -416,7 +416,7 @@
     if (childSel) {
       const curVal = childSel.value;
       childSel.innerHTML = parents
-        .map((g) => '<option value="' + g.id + '" ' + (g.id === curVal ? "selected" : "") + ">" + Core.escapeHtml(g.name) + "</option>")
+        .map((g) => '<option value="' + g.id + '" ' + (g.id === curVal ? "selected" : "") + ">" + StepCore.escapeHtml(g.name) + "</option>")
         .join("");
     }
 
@@ -429,9 +429,9 @@
             .map(
               (ch) =>
                 '<div style="display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;margin:3px;">' +
-                '<input type="color" class="pchild-color-input" data-pid="' + Core.escapeHtml(ch.id) + '" value="' + Core.escapeHtml(ch.color || "#3F7D6A") + '" style="width:24px;height:22px;border:none;cursor:pointer;" />' +
-                '<input type="text" class="form-control pchild-name-input" data-pid="' + Core.escapeHtml(ch.id) + '" value="' + Core.escapeHtml(ch.name || "") + '" style="width:140px;padding:3px 6px;height:28px;" />' +
-                '<button type="button" class="btn btn-xs btn-danger btn-del-pchild" data-pid="' + Core.escapeHtml(ch.id) + '">✖</button>' +
+                '<input type="color" class="pchild-color-input" data-pid="' + StepCore.escapeHtml(ch.id) + '" value="' + StepCore.escapeHtml(ch.color || "#3F7D6A") + '" style="width:24px;height:22px;border:none;cursor:pointer;" />' +
+                '<input type="text" class="form-control pchild-name-input" data-pid="' + StepCore.escapeHtml(ch.id) + '" value="' + StepCore.escapeHtml(ch.name || "") + '" style="width:140px;padding:3px 6px;height:28px;" />' +
+                '<button type="button" class="btn btn-xs btn-danger btn-del-pchild" data-pid="' + StepCore.escapeHtml(ch.id) + '">✖</button>' +
                 "</div>"
             )
             .join("");
@@ -439,8 +439,8 @@
           return (
             '<div class="tpl-card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
-            '<input type="text" class="form-control pgroup-name-input" data-gid="' + Core.escapeHtml(pg.id) + '" value="' + Core.escapeHtml(pg.name || "") + '" style="max-width:300px;font-weight:700;" />' +
-            '<button type="button" class="btn btn-xs btn-danger btn-del-pgroup" data-gid="' + Core.escapeHtml(pg.id) + '">Xóa Bộ Lớn</button>' +
+            '<input type="text" class="form-control pgroup-name-input" data-gid="' + StepCore.escapeHtml(pg.id) + '" value="' + StepCore.escapeHtml(pg.name || "") + '" style="max-width:300px;font-weight:700;" />' +
+            '<button type="button" class="btn btn-xs btn-danger btn-del-pgroup" data-gid="' + StepCore.escapeHtml(pg.id) + '">Xóa Bộ Lớn</button>' +
             "</div>" +
             '<div style="display:flex;flex-wrap:wrap;gap:4px;">' +
             (childHtml || '<span style="font-size:0.8rem;color:var(--text-muted);">Chưa có giáo trình con.</span>') +
@@ -459,7 +459,7 @@
             .map(
               (col, ci) =>
                 '<div class="tpl-col-chip">' +
-                '<input type="text" class="form-control tpl-col-label" data-ti="' + ti + '" data-ci="' + ci + '" value="' + Core.escapeHtml(col.label || "") + '" style="width:130px;padding:3px 6px;height:26px;font-size:0.8rem;" />' +
+                '<input type="text" class="form-control tpl-col-label" data-ti="' + ti + '" data-ci="' + ci + '" value="' + StepCore.escapeHtml(col.label || "") + '" style="width:130px;padding:3px 6px;height:26px;font-size:0.8rem;" />' +
                 '<button type="button" class="btn btn-xs btn-danger btn-del-tpl-col" data-ti="' + ti + '" data-ci="' + ci + '" title="Xóa cột">✖</button>' +
                 "</div>"
             )
@@ -468,7 +468,7 @@
           return (
             '<div class="tpl-card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' +
-            '<input type="text" class="form-control tpl-name-input" data-ti="' + ti + '" value="' + Core.escapeHtml(tpl.name || "") + '" style="max-width:340px;font-weight:700;" />' +
+            '<input type="text" class="form-control tpl-name-input" data-ti="' + ti + '" value="' + StepCore.escapeHtml(tpl.name || "") + '" style="max-width:340px;font-weight:700;" />' +
             '<div style="display:flex;gap:6px;">' +
             '<button type="button" class="btn btn-xs btn-outline btn-add-tpl-col" data-ti="' + ti + '">➕ Thêm cột</button>' +
             (templates.length > 1
@@ -493,7 +493,7 @@
       .map((p) => {
         const parent = parentMap.get(p.parentId);
         const label = (parent ? parent.name + " – " : "") + p.name;
-        return '<option value="' + p.id + '">' + Core.escapeHtml(label) + "</option>";
+        return '<option value="' + p.id + '">' + StepCore.escapeHtml(label) + "</option>";
       })
       .join("");
   }

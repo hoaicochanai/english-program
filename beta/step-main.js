@@ -141,14 +141,14 @@
         return (
           '<div class="step-chart-row">' +
           '<div style="font-weight:700;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' +
-          Core.escapeHtml(label) +
+          StepCore.escapeHtml(label) +
           '">' +
-          Core.escapeHtml(label) +
+          StepCore.escapeHtml(label) +
           "</div>" +
           '<div class="step-chart-track"><div class="step-chart-fill" style="width:' +
           pct.toFixed(1) +
           "%;background:" +
-          Core.escapeHtml(r.color || "#002D62") +
+          StepCore.escapeHtml(r.color || "#002D62") +
           ';"></div></div>' +
           '<div style="text-align:right;font-weight:700;color:#1A1A1A;">' +
           hrs.toFixed(1) +
@@ -163,8 +163,8 @@
     const step = StepCore.ensureStepState(getDb());
 
     const dates = getWeekDates(step.startDate, currentWeekIndex);
-    const startStr = Core.formatDateVN(dates[0]);
-    const endStr = Core.formatDateVN(dates[6]);
+    const startStr = StepCore.formatDateVN(dates[0]);
+    const endStr = StepCore.formatDateVN(dates[6]);
 
     const tagEl = document.getElementById("step-week-tag");
     const titleEl = document.getElementById("step-week-range-title");
@@ -193,9 +193,9 @@
           '<button type="button" class="where-pill-btn ' +
           (activeWhereFilter === w ? "active" : "") +
           '" data-where-filter="' +
-          Core.escapeHtml(w) +
+          StepCore.escapeHtml(w) +
           '">' +
-          Core.escapeHtml(w) +
+          StepCore.escapeHtml(w) +
           " (" +
           cnt +
           ")</button>";
@@ -211,7 +211,7 @@
     let weekGoodSlots = 0;
     const weekDaysSet = new Set();
     dates.forEach((d) => {
-      const ds = Core.formatDateVN(d);
+      const ds = StepCore.formatDateVN(d);
       enabledSlots.forEach((s) => {
         const rec = logs[getRecordKey(ds, s.id)];
         if (rec && rec.status === "Good") {
@@ -263,7 +263,7 @@
           .map(
             (g) =>
               '<th style="padding:8px;min-width:190px;">' +
-              Core.escapeHtml(g.where) +
+              StepCore.escapeHtml(g.where) +
               ' <span style="opacity:0.8;font-weight:500;">(' +
               g.slots.length +
               " slot)</span></th>"
@@ -273,7 +273,7 @@
 
       tbody.innerHTML = dates
         .map((d, di) => {
-          const ds = Core.formatDateVN(d);
+          const ds = StepCore.formatDateVN(d);
           let dayGood = 0;
           const cells = groups
             .map((g) => {
@@ -285,15 +285,15 @@
                   return (
                     '<div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;text-align:left;">' +
                     '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' +
-                    Core.escapeHtml(s.color || "#3B82F6") +
+                    StepCore.escapeHtml(s.color || "#3B82F6") +
                     ';flex-shrink:0;"></span>' +
                     '<span style="font-size:0.74rem;font-weight:700;min-width:56px;">' +
-                    Core.escapeHtml(s.name) +
+                    StepCore.escapeHtml(s.name) +
                     "</span>" +
                     '<button type="button" class="step-cell-compact ' +
                     getStatusClass(rec.status) +
                     '" data-rec-key="' +
-                    Core.escapeHtml(key) +
+                    StepCore.escapeHtml(key) +
                     '" data-date="' +
                     ds +
                     '" data-slot="' +
@@ -334,13 +334,13 @@
         .map(
           (s) =>
             '<th style="padding:6px;min-width:108px;border-top:4px solid ' +
-            Core.escapeHtml(s.color || "#3B82F6") +
+            StepCore.escapeHtml(s.color || "#3B82F6") +
             ';">' +
             '<div style="font-size:0.7rem;opacity:0.85;">' +
-            Core.escapeHtml(s.where || "") +
+            StepCore.escapeHtml(s.where || "") +
             "</div>" +
             '<div style="font-size:0.8rem;">' +
-            Core.escapeHtml(s.name) +
+            StepCore.escapeHtml(s.name) +
             "</div></th>"
         )
         .join("") +
@@ -348,7 +348,7 @@
 
     tbody.innerHTML = dates
       .map((d, di) => {
-        const ds = Core.formatDateVN(d);
+        const ds = StepCore.formatDateVN(d);
         let dayGood = 0;
         const cells = visibleSlots
           .map((s) => {
@@ -367,7 +367,7 @@
                     '" ' +
                     (effectiveProg === p.id ? "selected" : "") +
                     ">" +
-                    Core.escapeHtml(p.name) +
+                    StepCore.escapeHtml(p.name) +
                     "</option>"
                 )
                 .join("");
@@ -379,7 +379,7 @@
               '<button type="button" class="step-cell-compact ' +
               getStatusClass(rec.status) +
               '" data-rec-key="' +
-              Core.escapeHtml(key) +
+              StepCore.escapeHtml(key) +
               '" data-date="' +
               ds +
               '" data-slot="' +
@@ -388,7 +388,7 @@
               (STATUS_SHORT[rec.status] || "—") +
               "</button>" +
               '<select class="step-prog-compact" style="margin-top:3px;" data-prog-key="' +
-              Core.escapeHtml(key) +
+              StepCore.escapeHtml(key) +
               '">' +
               progOpts +
               "</select>" +
