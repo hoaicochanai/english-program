@@ -1,215 +1,97 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>[BETA TEST] English Program V6.0 – Trung Tâm Học Tập Hợp Nhất</title>
-  <link rel="stylesheet" href="../style.css?v=6">
-  <style>
-    .beta-banner {
-      background: #FFFBEB;
-      border: 1px solid #F59E0B;
-      color: #92400E;
-      padding: 10px 16px;
-      border-radius: 6px;
-      margin-bottom: 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: 600;
-      font-size: 0.92rem;
-    }
-    .beta-badge {
-      background: #D97706;
-      color: #FFFFFF;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-size: 0.78rem;
-      letter-spacing: 0.5px;
-      margin-right: 8px;
-    }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 16px;
-      margin: 18px 0;
-    }
-    .kpi-card {
-      background: #F8FAFC;
-      border: 1px solid #B3B3B3;
-      border-top: 4px solid #002D62;
-      border-radius: 6px;
-      padding: 16px;
-    }
-    .kpi-title {
-      font-size: 0.85rem;
-      color: #475569;
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-    .kpi-value {
-      font-size: 1.75rem;
-      font-weight: 700;
-      color: #002D62;
-      margin: 6px 0;
-    }
-    .kpi-sub {
-      font-size: 0.85rem;
-      color: #334155;
-    }
-    .module-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 16px;
-      margin-top: 16px;
-    }
-    .module-card {
-      background: #FFFFFF;
-      border: 1px solid #B3B3B3;
-      border-radius: 6px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .module-card h3 {
-      margin: 0 0 8px 0;
-      color: #002D62;
-    }
-    .module-card p {
-      font-size: 0.92rem;
-      color: #1A1A1A;
-      margin-bottom: 16px;
-      line-height: 1.45;
-    }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>English Program V6.1 [BETA] — Trang Chủ</title>
+  <link rel="stylesheet" href="./style.css?v=6.1" />
 </head>
 <body>
-  <header class="app-header" style="background:#002D62; color:#FFFFFF; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-    <div>
-      <h1 style="margin:0; font-size:1.25rem;">
-        <span class="beta-badge">BETA TEST</span>English Program V6.0 Final
-      </h1>
-      <small style="opacity:0.9;">Môi trường thử nghiệm Sandbox (/beta) – Dữ liệu đồng bộ chung Master DB</small>
+  <header class="ep-header">
+    <div class="ep-brand">
+      <span>🎓 English Program</span>
+      <span class="beta-badge">BETA V6.1</span>
     </div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-      <button id="btn-drive-sync" class="btn" style="background:#FFFFFF; color:#002D62; font-weight:700; border:none; padding:8px 14px; border-radius:4px; cursor:pointer;">☁️ Kết nối Google Drive</button>
-      <button id="btn-lang-toggle" class="btn" style="background:rgba(255,255,255,0.15); color:#FFFFFF; border:1px solid rgba(255,255,255,0.4); padding:8px 12px; border-radius:4px; cursor:pointer;">VI ⇄ EN</button>
-      <button onclick="document.getElementById('guide-modal').style.display='flex'" class="btn" style="background:rgba(255,255,255,0.15); color:#FFFFFF; border:1px solid rgba(255,255,255,0.4); padding:8px 12px; border-radius:4px; cursor:pointer;">📖 Hướng dẫn sử dụng</button>
-    </div>
+    <nav class="ep-nav">
+      <a href="./index.html" class="active">🏠 Trang chủ</a>
+      <a href="./step.html">📚 Step Tracker</a>
+      <a href="./review.html">🧠 Ôn tập SM-2</a>
+      <a href="./vocab.html">🔍 Từ vựng 95/5</a>
+      <button class="ep-btn" onclick="EP.showGuide('index')">📖 Hướng dẫn</button>
+      <button class="ep-btn" onclick="EP.showUpgradeIdeas('index')">💡 Yêu cầu nâng cấp</button>
+    </nav>
   </header>
 
-  <main style="max-width:1200px; margin:20px auto; padding:0 16px;">
-    <div class="beta-banner">
-      <div>🧪 Bạn đang chạy phiên bản thử nghiệm tại thư mục <code>/beta/</code>. Tài nguyên CSS &amp; JS đang liên kết trực tiếp từ thư mục gốc (<code>../</code>).</div>
-      <a href="../index.html" style="color:#002D62; text-decoration:underline; white-space:nowrap;">⬅ Về bản chính thức</a>
+  <main class="ep-container">
+    <div class="card">
+      <h2>Tổng quan hệ thống (Môi trường thử nghiệm /beta — Độc lập 100%, không lỗi 404)</h2>
+      <p style="color:#555;margin-bottom:14px;">Ngày hôm nay: <strong id="today-vn"></strong> • Khóa dữ liệu chung: <code>ep_master_db_v50</code></p>
+      <div class="grid-3">
+        <div class="stat-box">
+          <div class="stat-num" id="stat-lessons">0/0</div>
+          <div class="stat-label">Bài học đã hoàn thành</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-cards">0</div>
+          <div class="stat-label">Thẻ từ vựng SM-2</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="stat-minutes">0 phút</div>
+          <div class="stat-label">Tổng thời gian đã ghi nhận</div>
+        </div>
+      </div>
     </div>
 
-    <div id="sync-status-bar" style="background:#F8FAFC; border:1px solid #B3B3B3; padding:10px 14px; border-radius:6px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-      <span id="sync-status-text" style="font-size:0.9rem; color:#1A1A1A;">Trạng thái CSDL: Đang kiểm tra dữ liệu cục bộ (ep_master_db_v50)...</span>
-      <div style="display:flex; gap:8px;">
-        <button id="btn-export-json" style="background:#002D62; color:#FFFFFF; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85rem;">⬇ Export Data (.json)</button>
-        <label style="background:#E6E6E6; color:#000000; border:1px solid #B3B3B3; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:0.85rem;">
-          ⬆ Import Data (.json)
-          <input type="file" id="input-import-json" accept=".json" style="display:none;">
+    <div class="grid-3">
+      <div class="card">
+        <h3>📚 Step Tracker V6.1</h3>
+        <p style="font-size:0.9rem;color:#555;margin-bottom:12px;">Quản lý nhật ký học hàng ngày và lộ trình giáo trình với khóa tuần tự theo từng Bộ Giáo Trình Lớn.</p>
+        <a href="./step.html"><button class="btn-primary">Mở Step Tracker →</button></a>
+      </div>
+      <div class="card">
+        <h3>🧠 Ôn Tập Thông Minh SM-2</h3>
+        <p style="font-size:0.9rem;color:#555;margin-bottom:12px;">Thuật toán lặp lại ngắt quãng giúp ghi nhớ từ vựng dài hạn theo 4 mức đánh giá.</p>
+        <a href="./review.html"><button class="btn-primary">Mở Ôn Tập SM-2 →</button></a>
+      </div>
+      <div class="card">
+        <h3>🔍 Phân Tích Từ Vựng 95/5</h3>
+        <p style="font-size:0.9rem;color:#555;margin-bottom:12px;">Phân tách văn bản tiếng Anh, lọc nhanh từ mới và đồng bộ trực tiếp sang hàng đợi ôn tập.</p>
+        <a href="./vocab.html"><button class="btn-primary">Mở Phân Tích 95/5 →</button></a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>☁️ Quản lý cơ sở dữ liệu Master DB</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <button class="btn-primary" onclick="EP.exportJSON()">⬇️ Xuất Master DB (.json)</button>
+        <label class="btn-secondary" style="display:inline-block;">
+          ⬆️ Nhập Master DB (.json)
+          <input type="file" accept=".json" style="display:none;" onchange="if(this.files[0]) EP.importJSON(this.files[0]);" />
         </label>
+        <span id="ep-sync-status" style="font-size:0.85rem;color:#555;"></span>
       </div>
     </div>
 
-    <section>
-      <h2 style="color:#002D62; border-bottom:2px solid #002D62; padding-bottom:6px; font-size:1.1rem;">📊 Tổng Quan Tiến Độ Học Tập (Master DB)</h2>
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-title">Tổng Giờ Thực Học (Step Tracker)</div>
-          <div class="kpi-value" id="kpi-total-hours">0.0h</div>
-          <div class="kpi-sub" id="kpi-step-sub">Chưa có dữ liệu tuần</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-title">Bài Cần Ôn Hôm Nay (SM-2)</div>
-          <div class="kpi-value" id="kpi-review-due">0 bài</div>
-          <div class="kpi-sub" id="kpi-review-sub">Tối đa 1 bài / Bộ Lớn / ngày</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-title">Kho Từ Vựng Đã Thuộc (95/5)</div>
-          <div class="kpi-value" id="kpi-vocab-known">0 từ</div>
-          <div class="kpi-sub" id="kpi-vocab-sub">Chuẩn hóa theo Oxford 3000</div>
-        </div>
-      </div>
-    </section>
-
-    <section style="margin-top:24px;">
-      <h2 style="color:#002D62; border-bottom:2px solid #002D62; padding-bottom:6px; font-size:1.1rem;">🧭 Các Công Cụ Học Tập (Bản Gốc Đã Đồng Bộ)</h2>
-      <div class="module-grid">
-        <div class="module-card">
-          <div>
-            <h3>1. Step Tracker (Chấm Công &amp; Lộ Trình)</h3>
-            <p>Quản lý lịch học tuần theo khung cảnh (Where), phím tắt 1/2/3/4/0, lộ trình bài học và mốc kiểm tra 200h.</p>
-          </div>
-          <a href="../step.html" style="display:inline-block; text-align:center; background:#002D62; color:#FFFFFF; text-decoration:none; padding:10px 14px; border-radius:4px; font-weight:600;">Mở Step Tracker ➔</a>
-        </div>
-        <div class="module-card">
-          <div>
-            <h3>2. Trợ Lý Ôn Tập SM-2</h3>
-            <p>Điều phối ôn tập ngắt quãng 1 bài / Bộ Lớn / ngày, luân phiên giáo trình con và lịch tuần cố định.</p>
-          </div>
-          <a href="../review.html" style="display:inline-block; text-align:center; background:#002D62; color:#FFFFFF; text-decoration:none; padding:10px 14px; border-radius:4px; font-weight:600;">Mở Review Tracker ➔</a>
-        </div>
-        <div class="module-card">
-          <div>
-            <h3>3. 95/5 Vocab Tracker</h3>
-            <p>Phân tích tỷ lệ đọc hiểu 95/5 từ file PDF/DOCX/TXT, đối chiếu Oxford 3000 và quản lý 3 kho từ vựng.</p>
-          </div>
-          <a href="../vocab.html" style="display:inline-block; text-align:center; background:#002D62; color:#FFFFFF; text-decoration:none; padding:10px 14px; border-radius:4px; font-weight:600;">Mở Vocab Tracker ➔</a>
-        </div>
-      </div>
-    </section>
+    <div class="ep-footer-bar">
+      <span>PlaceMakers Navy (#002D62) • Chuẩn ngày DD/MM/YYYY (+07:00)</span>
+      <span>English Program V6.1 BETA — Trọn gói chạy ngay</span>
+    </div>
   </main>
 
-  <div id="guide-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); justify-content:center; align-items:center; z-index:9999; padding:16px;">
-    <div style="background:#FFFFFF; border:1px solid #B3B3B3; border-radius:8px; max-width:560px; width:100%; padding:20px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #B3B3B3; padding-bottom:10px; margin-bottom:14px;">
-        <h3 style="margin:0; color:#002D62;">📖 Hướng Dẫn Sử Dụng Môi Trường /beta</h3>
-        <button onclick="document.getElementById('guide-modal').style.display='none'" style="background:#E6E6E6; border:1px solid #B3B3B3; border-radius:4px; padding:4px 10px; cursor:pointer; font-weight:700;">✕</button>
-      </div>
-      <ul style="padding-left:20px; line-height:1.6; color:#1A1A1A; font-size:0.94rem;">
-        <li><strong>Mục đích /beta:</strong> Dùng để kiểm tra giao diện và tính năng mới trước khi ghi đè lên bản chính thức.</li>
-        <li><strong>Dữ liệu chung:</strong> Đọc và đồng bộ trực tiếp từ khóa <code>ep_master_db_v50</code> và tệp <code>English_Program_Master_DB.json</code> trên Google Drive.</li>
-        <li><strong>Lưu ý an toàn:</strong> Nên bấm <strong>Export Data (.json)</strong> sao lưu 1 bản trước khi thử nghiệm các thao tác ghi dữ liệu mới.</li>
-      </ul>
-    </div>
-  </div>
-
-  <script src="../drive-sync.js?v=6" data-module="index"></script>
+  <script src="./drive-sync.js?v=6.1"></script>
   <script>
-    (function renderBetaKPI() {
-      try {
-        const raw = localStorage.getItem('ep_master_db_v50');
-        if (!raw) return;
-        const db = JSON.parse(raw);
-        let totalMins = 0;
-        if (db.step && Array.isArray(db.step.logs)) {
-          db.step.logs.forEach(l => { totalMins += Number(l.minutes || 0); });
-        }
-        document.getElementById('kpi-total-hours').textContent = (totalMins / 60).toFixed(1) + 'h';
-        document.getElementById('kpi-step-sub').textContent = (db.step && db.step.logs ? db.step.logs.length : 0) + ' phiên học đã ghi nhận';
-
-        const todayStr = new Date().toISOString().slice(0, 10);
-        let dueCount = 0;
-        if (db.review && Array.isArray(db.review.lessons)) {
-          dueCount = db.review.lessons.filter(item => item.nextReview && item.nextReview <= todayStr).length;
-        }
-        document.getElementById('kpi-review-due').textContent = dueCount + ' bài';
-        document.getElementById('kpi-review-sub').textContent = 'Tổng kho: ' + (db.review && db.review.lessons ? db.review.lessons.length : 0) + ' bài học';
-
-        let knownCount = 0;
-        if (db.vocab && db.vocab.known) {
-          knownCount = Array.isArray(db.vocab.known) ? db.vocab.known.length : Object.keys(db.vocab.known).length;
-        }
-        document.getElementById('kpi-vocab-known').textContent = knownCount + ' từ';
-        document.getElementById('sync-status-text').textContent = '✅ Đã nạp dữ liệu Master DB cục bộ (ep_master_db_v50) sẵn sàng test.';
-      } catch (e) {
-        console.warn('Beta KPI preview notice:', e);
-      }
+    (function () {
+      const db = EP.loadDB();
+      document.getElementById("today-vn").textContent = EP.formatDateVN();
+      let total = 0, done = 0;
+      (db.courses || []).forEach(c => (c.stages || []).forEach(s => (s.lessons || []).forEach(l => {
+        total++; if (l.done) done++;
+      })));
+      document.getElementById("stat-lessons").textContent = `${done}/${total}`;
+      document.getElementById("stat-cards").textContent = (db.flashcards || []).length;
+      const mins = (db.logs || []).reduce((acc, x) => acc + (Number(x.minutes) || 0), 0);
+      document.getElementById("stat-minutes").textContent = `${mins} phút`;
+      EP.updateSyncStatus("Sẵn sàng • " + EP.formatDateVN());
     })();
   </script>
 </body>
