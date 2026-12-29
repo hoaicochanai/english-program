@@ -13,7 +13,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Bundle code into 3 master .txt files for Gem
+      - name: Bundle Production and Beta code into 4 .txt files for Gem
         run: |
           mkdir -p /tmp/gem_txt_code
           
@@ -29,6 +29,12 @@ jobs:
             [ -f "$f" ] && echo "===== FILE: $f =====" >> /tmp/gem_txt_code/BUNDLE_3_REVIEW_VOCAB.txt && cat "$f" >> /tmp/gem_txt_code/BUNDLE_3_REVIEW_VOCAB.txt && echo -e "\n\n" >> /tmp/gem_txt_code/BUNDLE_3_REVIEW_VOCAB.txt
           done
 
+          if [ -d "beta" ]; then
+            for f in beta/*; do
+              [ -f "$f" ] && echo "===== FILE: $f =====" >> /tmp/gem_txt_code/BUNDLE_4_BETA_CURRENT.txt && cat "$f" >> /tmp/gem_txt_code/BUNDLE_4_BETA_CURRENT.txt && echo -e "\n\n" >> /tmp/gem_txt_code/BUNDLE_4_BETA_CURRENT.txt
+            done
+          fi
+
       - name: Install and Configure Rclone
         run: |
           sudo apt-get update && sudo apt-get install -y rclone
@@ -42,7 +48,14 @@ jobs:
           rclone mkdir gdrive:Du_An_English_Program/01_Current_Production
           rclone sync . gdrive:Du_An_English_Program/01_Current_Production --exclude ".git/**" --exclude ".github/**" --exclude "beta/**"
 
-      - name: Sync 3 Bundled .txt Files for Gem
+      - name: Sync Beta Code to Google Drive
+        run: |
+          if [ -d "beta" ]; then
+            rclone mkdir gdrive:Du_An_English_Program/03_Beta_Testing
+            rclone sync beta gdrive:Du_An_English_Program/03_Beta_Testing
+          fi
+
+      - name: Sync 4 Bundled .txt Files for Gem
         run: |
           rclone mkdir gdrive:Du_An_English_Program/02_Code_Cho_Gem
           rclone sync /tmp/gem_txt_code gdrive:Du_An_English_Program/02_Code_Cho_Gem
