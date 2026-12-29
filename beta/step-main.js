@@ -1,353 +1,555 @@
+// beta/step-main.js — Step Tracker V6.2 [BETA MIRROR] Dashboard & Weekly Timesheet
 (function () {
-  'use strict';
+  "use strict";
 
-  const C = window.EP_Core;
-  const SC = window.EP_StepCore;
-  if (!C || !SC) return;
+  const Core = window.EP_Core;
+  const StepCore = window.EP_StepCore;
+  if (!Core || !StepCore) return;
 
-  let currentWeekIdx = 0;
-  let initializedWeek = false;
-  let viewMode = 'full'; // 'full' | 'grouped'
-  let isWideMode = false;
+  const STATUS_CYCLE = ["", "Good", "Inprocess", "Bad", "Ignore"];
+  const STATUS_SHORT = {
+    "": "—",
+    Good: "Good",
+    Inprocess: "Inproc",
+    Bad: "Bad",
+    Ignore: "Ign"
+  };
 
-  const DAY_NAMES_VI = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
-  const DAY_NAMES_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  let currentWeekIndex = 0;
+  let activeTab = "dashboard";
+  let viewMode = "full";
+  let isWide = false;
+  let activeWhereFilter = "ALL";
+  let selectedCell = null; // { dateStr, slotId }
+  let pendingDoubleConfirm = null;
 
-  function escapeHTML(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function getDb() {
+    return window.EP_DB || {};
   }
 
-  function renderTopKPIs(step) {
-    const lang = C.getLang();
-    const stats = SC.computeGlobalStats(step);
-    const totalEl = document.getElementById('step-kpi-total-hours');
-    const daysEl = document.getElementById('step-kpi-study-days');
-    const next200El = document.getElementById('step-kpi-next-200h');
-
-    if (totalEl) {
-      totalEl.textContent = lang === 'en' ? `${stats.totalHours.toFixed(1)} hrs` : `${stats.totalHours.toFixed(1)} giờ`;
-    }
-    if (daysEl) {
-      daysEl.textContent = lang === 'en' ? `${stats.studyDaysCount} days` : `${stats.studyDaysCount} ngày`;
-    }
-    if (next200El) {
-      const nextMilestone = (Math.floor(stats.totalHours / 200) + 1) * 200;
-      const inCurrentBlock = stats.totalHours % 200;
-      next200El.textContent = `${inCurrentBlock.toFixed(1)} / 200h (${lang === 'en' ? 'Target' : 'Mốc'} ${nextMilestone}h)`;
+  function saveDb(reason) {
+    if (typeof window.EP_Save === "function") {
+      window.EP_Save(reason || "step_update");
     }
   }
 
-  function buildWhereClusters(activeSlots) {
-    const clusters = [];
-    const seen = new Map();
-    activeSlots.forEach((sl, idx) => {
-      const wName = (sl.where || 'Study').trim();
-      const key = wName.toLowerCase();
-      if (!seen.has(key)) {
-        const group = { where: wName, firstSlotId: sl.id, firstIndex: idx, slots: [] };
-        seen.set(key, group);
-        clusters.push(group);
-      }
-      seen.get(key).slots.push(sl);
+  function getStatusClass(status) {
+    if (status === "Good") return "status-good";
+    if (status === "Inprocess") return "status-inprocess";
+    if (status === "Bad") return "status-bad";
+    if (status === "Ignore") return "status-ignore";
+    return "";
+  }
+
+  function setActiveTab(tabName) {
+    activeTab = tabName || "dashboard";
+    document.querySelectorAll("[data-step-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.stepTab === activeTab);
     });
-    return clusters;
-  }
-
-  function renderWhereJumpBar(activeSlots) {
-    const bar = document.getElementById('step-where-jump-bar');
-    if (!bar) return;
-    if (!activeSlots.length) {
-      bar.innerHTML = '';
-      return;
-    }
-    const clusters = buildWhereClusters(activeSlots);
-    bar.innerHTML = `<span style="font-size:0.78rem;font-weight:700;color:var(--text-muted);">📍 Nhảy nhanh cụm:</span>` +
-      clusters.map(cl => `
-        <button type="button" class="where-pill-btn" data-jump-slot="${cl.firstSlotId}" title="Cuộn tới ${escapeHTML(cl.where)}">
-          ${escapeHTML(cl.where)} (${cl.slots.length})
-        </button>`).join('');
-
-    bar.querySelectorAll('[data-jump-slot]').forEach(btn => {
-      btn.onclick = () => {
-        const targetSlotId = btn.getAttribute('data-jump-slot');
-        const scrollBox = document.getElementById('step-sheet-scroll-box');
-        const th = document.querySelector(`[data-th-slot="${targetSlotId}"]`);
-        if (scrollBox && th) {
-          const stickyWidth = 115;
-          scrollBox.scrollTo({ left: Math.max(0, th.offsetLeft - stickyWidth), behavior: 'smooth' });
-        }
-      };
+    document.querySelectorAll("#step-main-container > .tab-pane").forEach((pane) => {
+      pane.classList.toggle("active", pane.id === "step-pane-" + activeTab);
     });
+    renderAll();
   }
 
-  function renderWeeklySheet() {
-    const db = SC.ensureStepState();
+  function openDoubleConfirm(opts) {
+    pendingDoubleConfirm = {
+      step: 1,
+      title: opts.title || "⚠️ Xác Nhận Thao Tác",
+      msg1: opts.msg1 || "Bạn có chắc chắn muốn thực hiện thao tác này?",
+      msg2: opts.msg2 || "Xác nhận lần cuối: thao tác này sẽ áp dụng ngay vào dữ liệu.",
+      onConfirm: opts.onConfirm
+    };
+    const modal = document.getElementById("modal-step-double-confirm");
+    if (!modal) return;
+    document.getElementById("step-dc-title").textContent = pendingDoubleConfirm.title;
+    document.getElementById("step-dc-step-badge").textContent = "Xác nhận lần 1 / 2";
+    document.getElementById("step-dc-message").textContent = pendingDoubleConfirm.msg1;
+    const btnNext = document.getElementById("btn-step-dc-next");
+    btnNext.textContent = "Tiếp tục tới Bước 2 →";
+    modal.classList.add("show");
+  }
+
+  function closeDoubleConfirm() {
+    pendingDoubleConfirm = null;
+    const modal = document.getElementById("modal-step-double-confirm");
+    if (modal) modal.classList.remove("show");
+  }
+
+  function renderDashboard() {
+    const db = getDb();
+    StepCore.ensureStepSchema(db);
     const step = db.step;
-    const lang = C.getLang();
-    const today = C.todayISO();
-    const unitHours = SC.getSlotHours(step);
+    const metrics = StepCore.computeStepMetrics(step);
 
-    if (!initializedWeek) {
-      currentWeekIdx = Math.max(0, SC.getWeekIndex(step.startDate, today));
-      initializedWeek = true;
+    const elTotal = document.getElementById("step-kpi-total-hours");
+    const elDays = document.getElementById("step-kpi-study-days");
+    const el200 = document.getElementById("step-kpi-next-200h");
+    const elActiveLesson = document.getElementById("step-kpi-active-lesson");
+    const elActiveSub = document.getElementById("step-kpi-active-lesson-sub");
+
+    if (elTotal) elTotal.textContent = metrics.totalHours.toFixed(1) + " giờ";
+    if (elDays) elDays.textContent = metrics.studyDays + " ngày";
+    if (el200) el200.textContent = metrics.currentInBlock.toFixed(1) + " / 200h";
+
+    const ref = step.activeLessonRef || {};
+    if (elActiveLesson) {
+      elActiveLesson.textContent = ref.lessonName ? ref.lessonName : "Chưa có bài";
+    }
+    if (elActiveSub) {
+      if (ref.lessonName) {
+        const flat = StepCore.getFlatPrograms(step);
+        const child = flat.find((p) => p.id === ref.childId);
+        const label = [child ? child.parentName : "", child ? child.name : ""].filter(Boolean).join(" / ");
+        elActiveSub.textContent = label || "Đang triển khai ở Tab 4";
+      } else {
+        elActiveSub.textContent = "Chọn bài học ở Tab 4 để bắt đầu";
+      }
     }
 
-    renderTopKPIs(step);
+    const chartEl = document.getElementById("step-dashboard-chart");
+    if (!chartEl) return;
 
-    const weekMonISO = SC.getWeekMondayByIndex(step.startDate, currentWeekIdx);
-    const weekSunISO = C.addDaysISO(weekMonISO, 6);
+    const flatProgs = StepCore.getFlatPrograms(step);
+    const slotMins = Number(step.config.slotMinutes) || 25;
+    const rows = flatProgs.map((p) => {
+      const m = metrics.byProgramId[p.id];
+      const hrs = m ? (m.goodSlots * slotMins) / 60 : 0;
+      return { id: p.id, name: p.parentName + " – " + p.name, color: p.color, hours: hrs };
+    });
+    const maxHrs = Math.max(1, ...rows.map((r) => r.hours));
 
-    const tagEl = document.getElementById('step-week-tag');
-    const rangeEl = document.getElementById('step-week-range-title');
-    if (tagEl) {
-      tagEl.textContent = currentWeekIdx >= 0
-        ? (lang === 'en' ? `Week ${currentWeekIdx + 1}` : `Tuần ${currentWeekIdx + 1}`)
-        : (lang === 'en' ? `Pre-Week ${Math.abs(currentWeekIdx)}` : `Tuần đệm -${Math.abs(currentWeekIdx)}`);
-    }
-    if (rangeEl) {
-      rangeEl.textContent = `${C.formatVNDate(weekMonISO)} – ${C.formatVNDate(weekSunISO)}`;
-    }
-
-    const activeSlots = (step.slots || []).filter(sl => sl.active !== false);
-    renderWhereJumpBar(activeSlots);
-
-    const thead = document.getElementById('step-sheet-thead');
-    const tbody = document.getElementById('step-sheet-tbody');
-    if (!thead || !tbody) return;
-
-    if (!activeSlots.length) {
-      thead.innerHTML = '';
-      tbody.innerHTML = `<tr><td style="padding:18px;text-align:center;color:var(--text-muted);">
-        ${lang === 'en' ? 'No active slots. Enable or add slots in Tab 4.' : 'Chưa có Slot nào được bật. Hãy vào Tab 4 (Cấu Hình Slot) để bật hoặc thêm Slot mới.'}
-      </td></tr>`;
+    if (!rows.length) {
+      chartEl.innerHTML = '<div style="color:var(--text-muted);font-size:0.86rem;">Chưa có dữ liệu giáo trình.</div>';
       return;
     }
 
-    // Order columns: either original order ('full') or grouped by Where cluster ('grouped')
-    let orderedSlots = activeSlots.slice();
-    const clusters = buildWhereClusters(activeSlots);
-    if (viewMode === 'grouped') {
-      orderedSlots = [];
-      clusters.forEach(cl => cl.slots.forEach(s => orderedSlots.push(s)));
+    chartEl.innerHTML = rows
+      .map((r) => {
+        const pct = Math.min(100, (r.hours / maxHrs) * 100);
+        return (
+          '<div class="step-chart-row">' +
+          '<div style="font-weight:700;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' +
+          Core.escapeHtml(r.name) +
+          '">' +
+          Core.escapeHtml(r.name) +
+          "</div>" +
+          '<div class="step-chart-track"><div class="step-chart-fill" style="width:' +
+          pct.toFixed(1) +
+          "%;background:" +
+          Core.escapeHtml(r.color) +
+          ';"></div></div>' +
+          '<div style="text-align:right;font-weight:700;color:#1A1A1A;">' +
+          r.hours.toFixed(1) +
+          " giờ</div>" +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function renderWeeklyTimesheet() {
+    const db = getDb();
+    StepCore.ensureStepSchema(db);
+    const step = db.step;
+
+    const dates = StepCore.getWeekDates(step.config.startDate, currentWeekIndex);
+    const startStr = Core.formatDateVN(dates[0]);
+    const endStr = Core.formatDateVN(dates[6]);
+
+    const tagEl = document.getElementById("step-week-tag");
+    const titleEl = document.getElementById("step-week-range-title");
+    if (tagEl) tagEl.textContent = "Tuần " + (currentWeekIndex + 1);
+    if (titleEl) titleEl.textContent = startStr + " – " + endStr;
+
+    const enabledSlots = (step.slots || []).filter((s) => s.enabled !== false);
+    const flatProgs = StepCore.getFlatPrograms(step);
+    const slotMins = Number(step.config.slotMinutes) || 25;
+    const targetHours = Number(step.config.weeklyTargetHours) || 15;
+
+    // Where jump bar
+    const whereList = Array.from(new Set(enabledSlots.map((s) => s.where || "Other")));
+    const jumpBar = document.getElementById("step-where-jump-bar");
+    if (jumpBar) {
+      let html = '<span style="font-size:0.78rem;font-weight:700;color:var(--navy);">Nhảy nhanh:</span>';
+      html +=
+        '<button type="button" class="where-pill-btn ' +
+        (activeWhereFilter === "ALL" ? "active" : "") +
+        '" data-where-filter="ALL">Tất cả (' +
+        enabledSlots.length +
+        ")</button>";
+      whereList.forEach((w) => {
+        const cnt = enabledSlots.filter((s) => (s.where || "Other") === w).length;
+        html +=
+          '<button type="button" class="where-pill-btn ' +
+          (activeWhereFilter === w ? "active" : "") +
+          '" data-where-filter="' +
+          Core.escapeHtml(w) +
+          '">' +
+          Core.escapeHtml(w) +
+          " (" +
+          cnt +
+          ")</button>";
+      });
+      jumpBar.innerHTML = html;
     }
 
-    const progOptionsHTML = (selectedProgId) => (step.programs || []).map(p => {
-      const parent = (step.programParents || []).find(g => g.id === p.parentId);
-      const label = parent ? `${parent.name} › ${p.name}` : p.name;
-      return `<option value="${p.id}" ${p.id === selectedProgId ? 'selected' : ''}>${escapeHTML(label)}</option>`;
-    }).join('');
+    const visibleSlots =
+      activeWhereFilter === "ALL"
+        ? enabledSlots
+        : enabledSlots.filter((s) => (s.where || "Other") === activeWhereFilter);
 
-    let row1 = `<th rowspan="3" class="step-sticky-col" style="min-width:110px;max-width:125px;padding:6px 4px;font-size:0.82rem;">${lang === 'en' ? 'Day / Date' : 'Thứ / Ngày'}</th>`;
-    let row2 = '';
-    let row3 = '';
-
-    if (viewMode === 'grouped') {
-      clusters.forEach(cl => {
-        const bg = cl.slots[0].color || '#3F7D6A';
-        row1 += `<th colspan="${cl.slots.length}" style="background:${bg};color:#fff;padding:5px 4px;font-size:0.8rem;border-right:2px solid rgba(255,255,255,0.45);">📍 ${escapeHTML(cl.where)} (${cl.slots.length})</th>`;
+    // Week stats
+    let weekGoodSlots = 0;
+    const weekDaysSet = new Set();
+    dates.forEach((d) => {
+      const ds = Core.formatDateVN(d);
+      enabledSlots.forEach((s) => {
+        const rec = step.records[StepCore.getRecordKey(ds, s.id)];
+        if (rec && rec.status === "Good") {
+          weekGoodSlots += 1;
+          weekDaysSet.add(ds);
+        }
       });
-    } else {
-      orderedSlots.forEach(sl => {
-        const bg = sl.color || '#3F7D6A';
-        row1 += `<th style="background:${bg};color:#fff;padding:4px 3px;font-size:0.76rem;min-width:84px;">${escapeHTML(sl.where || 'Study')}</th>`;
-      });
-    }
-
-    orderedSlots.forEach(sl => {
-      const bg = sl.color || '#3F7D6A';
-      const effProgId = SC.getEffectiveWeekProgram(step, weekMonISO, sl.id);
-      const effProg = (step.programs || []).find(p => p.id === effProgId);
-      const progTint = effProg && effProg.color ? effProg.color : '#355C8C';
-
-      row2 += `<th data-th-slot="${sl.id}" style="background:${bg};opacity:0.93;color:#fff;padding:4px 3px;font-size:0.82rem;min-width:84px;">${escapeHTML(sl.name)}</th>`;
-      row3 += `<th style="background:#F0F4F9;padding:3px 2px;">
-        <select class="step-prog-compact" data-week-prog-slot="${sl.id}" style="border-left:4px solid ${progTint};" title="Giáo trình áp dụng cho ${escapeHTML(sl.name)}">
-          ${progOptionsHTML(effProgId)}
-        </select>
-      </th>`;
     });
-
-    row1 += `<th rowspan="3" class="step-sticky-right" style="min-width:68px;padding:6px 4px;font-size:0.8rem;">${lang === 'en' ? 'Hours' : 'Giờ'}</th>`;
-    thead.innerHTML = `<tr>${row1}</tr><tr>${row2}</tr><tr>${row3}</tr>`;
-
-    thead.querySelectorAll('[data-week-prog-slot]').forEach(sel => {
-      sel.onchange = () => {
-        const slotId = sel.getAttribute('data-week-prog-slot');
-        const cur = SC.ensureStepState();
-        SC.setWeekProgramForward(cur.step, weekMonISO, slotId, sel.value);
-        C.saveMasterDB(cur);
-        renderWeeklySheet();
-        window.dispatchEvent(new Event('ep-step-stats-changed'));
-        C.showToast(lang === 'en'
-          ? 'Updated curriculum for this week & forward!'
-          : 'Đã cập nhật giáo trình cho tuần này và kế thừa sang các tuần sau!');
-      };
-    });
-
-    let weekHours = 0;
-    let weekStudyDays = 0;
-    let bodyHTML = '';
-
-    for (let d = 0; d < 7; d++) {
-      const dateISO = C.addDaysISO(weekMonISO, d);
-      const isToday = dateISO === today;
-      const dayLabel = lang === 'en' ? DAY_NAMES_EN[d] : DAY_NAMES_VI[d];
-      const dayLog = (step.logs && step.logs[dateISO]) || {};
-
-      let dailyHours = 0;
-      let cellsHTML = '';
-
-      orderedSlots.forEach(sl => {
-        const status = dayLog[sl.id] || '';
-        if (status === 'good') dailyHours += unitHours;
-        else if (status === 'inprocess') dailyHours += unitHours * 0.5;
-
-        const cls = status ? `status-${status}` : '';
-        cellsHTML += `
-          <td style="padding:2px;">
-            <select class="step-cell-compact ${cls}" data-cell-date="${dateISO}" data-cell-slot="${sl.id}">
-              <option value="" ${status === '' ? 'selected' : ''}>—</option>
-              <option value="good" ${status === 'good' ? 'selected' : ''}>Good</option>
-              <option value="inprocess" ${status === 'inprocess' ? 'selected' : ''}>Inprocess</option>
-              <option value="bad" ${status === 'bad' ? 'selected' : ''}>Bad</option>
-              <option value="ignore" ${status === 'ignore' ? 'selected' : ''}>Ignore</option>
-            </select>
-          </td>`;
-      });
-
-      if (dailyHours > 0) {
-        weekHours += dailyHours;
-        weekStudyDays += 1;
-      }
-
-      const rowStyle = isToday ? 'background:#EFF6FF;' : '';
-      const stickyDayBg = isToday ? 'background:#DBEAFE;' : 'background:#fff;';
-
-      bodyHTML += `
-        <tr style="${rowStyle}">
-          <td class="step-sticky-col" style="${stickyDayBg}padding:4px 6px;text-align:left;">
-            <div style="font-weight:700;font-size:0.82rem;color:${isToday ? '#1D4ED8' : 'var(--navy)'};white-space:nowrap;">
-              ${dayLabel} ${isToday ? '📍' : ''}
-            </div>
-            <div style="font-size:0.74rem;color:var(--text-muted);">${C.formatVNDate(dateISO)}</div>
-          </td>
-          ${cellsHTML}
-          <td class="step-sticky-right" style="font-weight:800;font-size:0.84rem;color:${dailyHours > 0 ? 'var(--good)' : 'var(--text-muted)'};padding:4px;">
-            ${dailyHours.toFixed(1)}h
-          </td>
-        </tr>`;
-    }
-
-    tbody.innerHTML = bodyHTML;
-
-    const target = Number(step.weeklyTargetHours || 15);
-    const pct = Math.min(100, Math.round((weekHours / target) * 100));
-    const statsLine = document.getElementById('step-week-stats-line');
-    const progBar = document.getElementById('step-week-progress-bar');
-
+    const weekHours = (weekGoodSlots * slotMins) / 60;
+    const statsLine = document.getElementById("step-week-stats-line");
+    const progBar = document.getElementById("step-week-progress-bar");
     if (statsLine) {
-      statsLine.textContent = lang === 'en'
-        ? `This week: ${weekHours.toFixed(1)} / ${target} hrs (${pct}%) • ${weekStudyDays} study days (${step.slotMinutes || 25} mins/slot)`
-        : `Tuần này: ${weekHours.toFixed(1)} / ${target} giờ (${pct}%) • ${weekStudyDays} ngày thực học (${step.slotMinutes || 25} phút/slot)`;
+      statsLine.textContent =
+        "Tuần này: " +
+        weekHours.toFixed(1) +
+        " / " +
+        targetHours.toFixed(1) +
+        " giờ • " +
+        weekDaysSet.size +
+        " ngày học";
     }
     if (progBar) {
-      progBar.style.width = `${pct}%`;
+      const pct = Math.min(100, (weekHours / Math.max(0.1, targetHours)) * 100);
+      progBar.style.width = pct.toFixed(1) + "%";
     }
 
-    tbody.querySelectorAll('.step-cell-compact').forEach(sel => {
-      sel.onchange = () => {
-        const dKey = sel.getAttribute('data-cell-date');
-        const sId = sel.getAttribute('data-cell-slot');
-        updateCellStatus(dKey, sId, sel.value);
-      };
-      sel.onkeydown = (e) => {
-        const map = { '1': 'good', '2': 'inprocess', '3': 'bad', '4': 'ignore', '0': '' };
-        if (Object.prototype.hasOwnProperty.call(map, e.key)) {
-          e.preventDefault();
-          const dKey = sel.getAttribute('data-cell-date');
-          const sId = sel.getAttribute('data-cell-slot');
-          updateCellStatus(dKey, sId, map[e.key]);
+    const thead = document.getElementById("step-sheet-thead");
+    const tbody = document.getElementById("step-sheet-tbody");
+    if (!thead || !tbody) return;
+
+    const dayNames = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật"];
+
+    if (viewMode === "grouped") {
+      const groups = [];
+      const map = new Map();
+      visibleSlots.forEach((s) => {
+        const w = s.where || "Other";
+        if (!map.has(w)) {
+          const arr = [];
+          map.set(w, arr);
+          groups.push({ where: w, slots: arr });
         }
-      };
+        map.get(w).push(s);
+      });
+
+      thead.innerHTML =
+        '<tr><th class="step-sticky-col" style="min-width:130px;padding:8px;">Thứ / Ngày</th>' +
+        groups
+          .map(
+            (g) =>
+              '<th style="padding:8px;min-width:190px;">' +
+              Core.escapeHtml(g.where) +
+              ' <span style="opacity:0.8;font-weight:500;">(' +
+              g.slots.length +
+              " slot)</span></th>"
+          )
+          .join("") +
+        '<th class="step-sticky-right" style="min-width:95px;padding:8px;">Giờ Tuần</th></tr>';
+
+      tbody.innerHTML = dates
+        .map((d, di) => {
+          const ds = Core.formatDateVN(d);
+          let dayGood = 0;
+          const cells = groups
+            .map((g) => {
+              const items = g.slots
+                .map((s) => {
+                  const key = StepCore.getRecordKey(ds, s.id);
+                  const rec = step.records[key] || { status: "", programId: "" };
+                  if (rec.status === "Good") dayGood += 1;
+                  return (
+                    '<div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;text-align:left;">' +
+                    '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' +
+                    Core.escapeHtml(s.color || "#3B82F6") +
+                    ';flex-shrink:0;"></span>' +
+                    '<span style="font-size:0.74rem;font-weight:700;min-width:56px;">' +
+                    Core.escapeHtml(s.name) +
+                    "</span>" +
+                    '<button type="button" class="step-cell-compact ' +
+                    getStatusClass(rec.status) +
+                    '" data-rec-key="' +
+                    Core.escapeHtml(key) +
+                    '" data-date="' +
+                    ds +
+                    '" data-slot="' +
+                    s.id +
+                    '" style="flex:1;min-width:54px;">' +
+                    (STATUS_SHORT[rec.status] || "—") +
+                    "</button>" +
+                    "</div>"
+                  );
+                })
+                .join("");
+              return '<td style="padding:6px;vertical-align:top;">' + items + "</td>";
+            })
+            .join("");
+
+          const dayHrs = (dayGood * slotMins) / 60;
+          return (
+            "<tr>" +
+            '<td class="step-sticky-col" style="padding:7px;font-weight:700;">' +
+            dayNames[di] +
+            '<div style="font-size:0.74rem;color:var(--text-muted);">' +
+            ds +
+            "</div></td>" +
+            cells +
+            '<td class="step-sticky-right" style="padding:7px;font-weight:700;color:var(--navy);">' +
+            dayHrs.toFixed(1) +
+            "h</td>" +
+            "</tr>"
+          );
+        })
+        .join("");
+      return;
+    }
+
+    // Full table mode
+    thead.innerHTML =
+      '<tr><th class="step-sticky-col" style="min-width:128px;padding:8px;">Thứ / Ngày</th>' +
+      visibleSlots
+        .map(
+          (s) =>
+            '<th style="padding:6px;min-width:108px;border-top:4px solid ' +
+            Core.escapeHtml(s.color || "#3B82F6") +
+            ';">' +
+            '<div style="font-size:0.7rem;opacity:0.85;">' +
+            Core.escapeHtml(s.where || "") +
+            "</div>" +
+            '<div style="font-size:0.8rem;">' +
+            Core.escapeHtml(s.name) +
+            "</div></th>"
+        )
+        .join("") +
+      '<th class="step-sticky-right" style="min-width:95px;padding:8px;">Giờ Ngày</th></tr>';
+
+    tbody.innerHTML = dates
+      .map((d, di) => {
+        const ds = Core.formatDateVN(d);
+        let dayGood = 0;
+        const cells = visibleSlots
+          .map((s) => {
+            const key = StepCore.getRecordKey(ds, s.id);
+            const rec = step.records[key] || { status: "", programId: "" };
+            if (rec.status === "Good") dayGood += 1;
+            const isSel = selectedCell && selectedCell.dateStr === ds && selectedCell.slotId === s.id;
+            const progOpts =
+              '<option value="">—</option>' +
+              flatProgs
+                .map(
+                  (p) =>
+                    '<option value="' +
+                    p.id +
+                    '" ' +
+                    (rec.programId === p.id ? "selected" : "") +
+                    ">" +
+                    Core.escapeHtml(p.name) +
+                    "</option>"
+                )
+                .join("");
+
+            return (
+              '<td style="padding:4px;' +
+              (isSel ? "outline:2px solid var(--navy);outline-offset:-2px;" : "") +
+              '">' +
+              '<button type="button" class="step-cell-compact ' +
+              getStatusClass(rec.status) +
+              '" data-rec-key="' +
+              Core.escapeHtml(key) +
+              '" data-date="' +
+              ds +
+              '" data-slot="' +
+              s.id +
+              '">' +
+              (STATUS_SHORT[rec.status] || "—") +
+              "</button>" +
+              '<select class="step-prog-compact" style="margin-top:3px;" data-prog-key="' +
+              Core.escapeHtml(key) +
+              '">' +
+              progOpts +
+              "</select>" +
+              "</td>"
+            );
+          })
+          .join("");
+
+        const dayHrs = (dayGood * slotMins) / 60;
+        return (
+          "<tr>" +
+          '<td class="step-sticky-col" style="padding:7px;font-weight:700;">' +
+          dayNames[di] +
+          '<div style="font-size:0.74rem;color:var(--text-muted);">' +
+          ds +
+          "</div></td>" +
+          cells +
+          '<td class="step-sticky-right" style="padding:7px;font-weight:700;color:var(--navy);">' +
+          dayHrs.toFixed(1) +
+          "h</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+  }
+
+  function applyStatusToKey(key, nextStatus) {
+    const db = getDb();
+    StepCore.ensureStepSchema(db);
+    if (!db.step.records[key]) db.step.records[key] = { status: "", programId: "" };
+    db.step.records[key].status = nextStatus;
+    saveDb("step_status_change");
+    renderDashboard();
+    renderWeeklyTimesheet();
+    if (window.EP_StepExtra && typeof window.EP_StepExtra.renderCurriculumStats === "function") {
+      window.EP_StepExtra.renderCurriculumStats();
+    }
+  }
+
+  function bindEvents() {
+    document.querySelectorAll("[data-step-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setActiveTab(btn.dataset.stepTab));
+    });
+
+    document.getElementById("btn-step-prev-week")?.addEventListener("click", () => {
+      currentWeekIndex = Math.max(0, currentWeekIndex - 1);
+      renderWeeklyTimesheet();
+    });
+    document.getElementById("btn-step-next-week")?.addEventListener("click", () => {
+      currentWeekIndex += 1;
+      renderWeeklyTimesheet();
+    });
+    document.getElementById("btn-step-curr-week")?.addEventListener("click", () => {
+      const db = getDb();
+      currentWeekIndex = StepCore.getCurrentWeekIndex(db.step?.config?.startDate);
+      renderWeeklyTimesheet();
+    });
+
+    document.getElementById("btn-step-scroll-start")?.addEventListener("click", () => {
+      const box = document.getElementById("step-sheet-scroll-box");
+      if (box) box.scrollLeft = 0;
+    });
+    document.getElementById("btn-step-scroll-end")?.addEventListener("click", () => {
+      const box = document.getElementById("step-sheet-scroll-box");
+      if (box) box.scrollLeft = box.scrollWidth;
+    });
+
+    document.getElementById("btn-step-toggle-view-mode")?.addEventListener("click", (e) => {
+      viewMode = viewMode === "full" ? "grouped" : "full";
+      e.currentTarget.dataset.mode = viewMode;
+      e.currentTarget.textContent =
+        viewMode === "full" ? "🧩 Chế độ: Bảng đầy đủ" : "🗂 Chế độ: Gom theo Where";
+      renderWeeklyTimesheet();
+    });
+
+    document.getElementById("btn-step-toggle-wide")?.addEventListener("click", () => {
+      isWide = !isWide;
+      const container = document.getElementById("step-main-container");
+      if (container) container.classList.toggle("step-full-bleed-wrap", isWide);
+    });
+
+    document.getElementById("step-where-jump-bar")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-where-filter]");
+      if (!btn) return;
+      activeWhereFilter = btn.dataset.whereFilter || "ALL";
+      renderWeeklyTimesheet();
+    });
+
+    const tbody = document.getElementById("step-sheet-tbody");
+    tbody?.addEventListener("click", (e) => {
+      const cellBtn = e.target.closest(".step-cell-compact");
+      if (!cellBtn) return;
+      const key = cellBtn.dataset.recKey;
+      selectedCell = { dateStr: cellBtn.dataset.date, slotId: cellBtn.dataset.slot };
+      const db = getDb();
+      const cur = (db.step.records[key] && db.step.records[key].status) || "";
+      const idx = STATUS_CYCLE.indexOf(cur);
+      const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
+      applyStatusToKey(key, next);
+    });
+
+    tbody?.addEventListener("change", (e) => {
+      const sel = e.target.closest(".step-prog-compact");
+      if (!sel) return;
+      const key = sel.dataset.progKey;
+      const db = getDb();
+      if (!db.step.records[key]) db.step.records[key] = { status: "", programId: "" };
+      db.step.records[key].programId = sel.value;
+      saveDb("step_program_change");
+      renderDashboard();
+      if (window.EP_StepExtra && typeof window.EP_StepExtra.renderCurriculumStats === "function") {
+        window.EP_StepExtra.renderCurriculumStats();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (activeTab !== "weekly" || !selectedCell) return;
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+      const map = { "1": "Good", "2": "Inprocess", "3": "Bad", "4": "Ignore", "0": "" };
+      if (!Object.prototype.hasOwnProperty.call(map, e.key)) return;
+      const key = StepCore.getRecordKey(selectedCell.dateStr, selectedCell.slotId);
+      applyStatusToKey(key, map[e.key]);
+    });
+
+    // Guide modal
+    const guideModal = document.getElementById("modal-step-guide");
+    document.getElementById("btn-step-guide")?.addEventListener("click", () => guideModal?.classList.add("show"));
+    document.getElementById("btn-close-step-guide-x")?.addEventListener("click", () => guideModal?.classList.remove("show"));
+    document.getElementById("btn-close-step-guide-ok")?.addEventListener("click", () => guideModal?.classList.remove("show"));
+
+    // Double confirm modal
+    document.getElementById("btn-step-dc-close")?.addEventListener("click", closeDoubleConfirm);
+    document.getElementById("btn-step-dc-cancel")?.addEventListener("click", closeDoubleConfirm);
+    document.getElementById("btn-step-dc-next")?.addEventListener("click", () => {
+      if (!pendingDoubleConfirm) return;
+      if (pendingDoubleConfirm.step === 1) {
+        pendingDoubleConfirm.step = 2;
+        document.getElementById("step-dc-step-badge").textContent = "Xác nhận lần 2 / 2";
+        document.getElementById("step-dc-message").textContent = pendingDoubleConfirm.msg2;
+        document.getElementById("btn-step-dc-next").textContent = "Xác nhận thực hiện";
+      } else {
+        const fn = pendingDoubleConfirm.onConfirm;
+        closeDoubleConfirm();
+        if (typeof fn === "function") fn();
+      }
     });
   }
 
-  function updateCellStatus(dateISO, slotId, newStatus) {
-    const cur = SC.ensureStepState();
-    if (!cur.step.logs[dateISO]) cur.step.logs[dateISO] = {};
-    if (newStatus) {
-      cur.step.logs[dateISO][slotId] = newStatus;
-    } else {
-      delete cur.step.logs[dateISO][slotId];
+  function renderAll() {
+    renderDashboard();
+    renderWeeklyTimesheet();
+    if (window.EP_StepExtra && typeof window.EP_StepExtra.renderAll === "function") {
+      window.EP_StepExtra.renderAll();
     }
-    C.saveMasterDB(cur);
-    renderWeeklySheet();
-    window.dispatchEvent(new Event('ep-step-stats-changed'));
   }
 
-  function bindMainEvents() {
-    const prevBtn = document.getElementById('btn-step-prev-week');
-    const currBtn = document.getElementById('btn-step-curr-week');
-    const nextBtn = document.getElementById('btn-step-next-week');
+  window.EP_StepMain = {
+    renderAll,
+    renderDashboard,
+    renderWeeklyTimesheet,
+    openDoubleConfirm,
+    setActiveTab
+  };
 
-    if (prevBtn) prevBtn.onclick = () => { currentWeekIdx -= 1; renderWeeklySheet(); };
-    if (nextBtn) nextBtn.onclick = () => { currentWeekIdx += 1; renderWeeklySheet(); };
-    if (currBtn) {
-      currBtn.onclick = () => {
-        const db = SC.ensureStepState();
-        currentWeekIdx = Math.max(0, SC.getWeekIndex(db.step.startDate, C.todayISO()));
-        renderWeeklySheet();
-      };
-    }
-
-    const scrollStartBtn = document.getElementById('btn-step-scroll-start');
-    const scrollEndBtn = document.getElementById('btn-step-scroll-end');
-    if (scrollStartBtn) {
-      scrollStartBtn.onclick = () => {
-        const box = document.getElementById('step-sheet-scroll-box');
-        if (box) box.scrollTo({ left: 0, behavior: 'smooth' });
-      };
-    }
-    if (scrollEndBtn) {
-      scrollEndBtn.onclick = () => {
-        const box = document.getElementById('step-sheet-scroll-box');
-        if (box) box.scrollTo({ left: box.scrollWidth, behavior: 'smooth' });
-      };
-    }
-
-    const viewModeBtn = document.getElementById('btn-step-toggle-view-mode');
-    if (viewModeBtn) {
-      viewModeBtn.onclick = () => {
-        viewMode = viewMode === 'full' ? 'grouped' : 'full';
-        viewModeBtn.textContent = viewMode === 'full'
-          ? '🧩 Chế độ: Bảng đầy đủ'
-          : '📍 Chế độ: Gom theo Where';
-        renderWeeklySheet();
-      };
-    }
-
-    const wideBtn = document.getElementById('btn-step-toggle-wide');
-    if (wideBtn) {
-      wideBtn.onclick = () => {
-        isWideMode = !isWideMode;
-        const container = document.getElementById('step-main-container');
-        if (container) {
-          container.style.maxWidth = isWideMode ? '98vw' : '';
-        }
-        wideBtn.textContent = isWideMode ? '↔ Thu gọn khung chuẩn' : '↔ Mở rộng khung';
-      };
-    }
-
-    window.addEventListener('ep-db-updated', renderWeeklySheet);
-    window.addEventListener('ep-lang-changed', renderWeeklySheet);
-    window.addEventListener('ep-step-refresh', renderWeeklySheet);
-  }
-
-  window.EP_StepMain = { renderWeeklySheet };
-  bindMainEvents();
-  renderWeeklySheet();
+  window.addEventListener("DOMContentLoaded", () => {
+    const db = getDb();
+    StepCore.ensureStepSchema(db);
+    currentWeekIndex = StepCore.getCurrentWeekIndex(db.step?.config?.startDate);
+    bindEvents();
+    renderAll();
+  });
 })();
