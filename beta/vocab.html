@@ -3,51 +3,139 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Phân Tích Từ Vựng 95/5 [BETA Mirror] — English Program</title>
-  <link rel="stylesheet" href="./style.css?v=6.1b" />
+  <title>95/5 Vocab Tracker V5 – Đồng Bộ V6 [BETA Mirror]</title>
+  <link rel="stylesheet" href="style.css?v=6" />
+  <style>
+    .badge-gold { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; }
+    .btn-good { background: var(--good); border-color: var(--good); color: #fff; }
+    .btn-good:hover { opacity: 0.92; }
+    .crud-actions { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .crud-btn {
+      background: #F1F5F9; border: 1px solid var(--border); color: #1E293B;
+      padding: 3px 8px; border-radius: 5px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .crud-btn:hover:not(:disabled) { background: #E2E8F0; }
+    .crud-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .crud-btn.del { background: #FFE4E6; border-color: #FDA4AF; color: var(--danger); }
+    .crud-btn.del:hover { background: #FECDD3; }
+    .bank-pill {
+      padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border);
+      background: #fff; color: var(--navy); font-weight: 700; font-size: 0.86rem; cursor: pointer;
+    }
+    .bank-pill.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  </style>
 </head>
 <body>
-  <header class="ep-topbar">
-    <div class="ep-topbar-left">
-      <a class="ep-logo" href="./index.html">📖 Phân Tích Từ Vựng 95/5</a>
-      <span class="badge-beta">BETA MIRROR</span>
-      <span class="badge-sync" id="ep-sync-pill">Drive: Đã đồng bộ</span>
-    </div>
-    <div class="ep-topbar-right">
-      <a class="nav-btn" href="./index.html">🏠 Trang chủ</a>
-      <button class="nav-btn" onclick="EP.showGuide('Vocab 95/5')">📖 Hướng dẫn sử dụng</button>
-      <button class="nav-btn" onclick="EP.showUpgrade('Vocab 95/5')">💡 Yêu cầu nâng cấp</button>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-title-group">
+        <h1 class="header-title">
+          📖 95/5 Vocab Tracker V5
+          <span class="version-badge">V6.0 Sync</span>
+        </h1>
+        <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-header btn-sm" id="btn-voc-undo" disabled>↩️ Hoàn tác (0)</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-voc-reset">🗑️ Làm trắng dữ liệu</button>
+      </div>
     </div>
   </header>
 
-  <main class="wrap">
-    <div class="card">
-      <strong style="color:#002D62;">Dán văn bản tiếng Anh để đo độ phủ hiểu 95/5</strong>
-      <textarea id="v-text" rows="5" style="width:100%;margin:10px 0;" placeholder="Paste English text here..."></textarea>
-      <button class="btn btn-navy" onclick="VocabMirror.run()">📊 Phân tích ngay</button>
-      <div id="v-out" style="margin-top:14px;"></div>
+  <main class="container">
+    <!-- TOP KPI PULSE BAR (EXACT V5) -->
+    <div class="pulse-bar">
+      <div class="pulse-item" style="border-left-color: var(--good);">
+        <div class="pulse-label">Kho 1 · Từ Đã Nắm (Known)</div>
+        <div class="pulse-value" id="stat-voc-known" style="color: var(--good);">0 từ</div>
+      </div>
+      <div class="pulse-item" style="border-left-color: #475569;">
+        <div class="pulse-label">Kho 2 · Từ Bỏ Qua (Ignored)</div>
+        <div class="pulse-value" id="stat-voc-ignored" style="color: #475569;">0 từ</div>
+      </div>
+      <div class="pulse-item" style="border-left-color: #D97706;">
+        <div class="pulse-label">Từ Điển Chuẩn Oxford 3000 Core</div>
+        <div class="pulse-value" id="stat-voc-core" style="color: #B45309;">0 từ cốt lõi</div>
+      </div>
+      <div class="pulse-item" style="border-left-color: var(--navy);">
+        <div class="pulse-label">Đánh Giá Tài Liệu Hiện Tại</div>
+        <div class="pulse-value" id="stat-voc-readiness" style="font-size: 1.02rem;">Chưa phân tích</div>
+      </div>
     </div>
+
+    <!-- KHỐI 1: PHÂN TÍCH TÀI LIỆU ĐỌC & NGHE THEO QUY TẮC 95/5 -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title-wrap">
+          <span class="block-tag">Khối 1</span>
+          <h2 class="card-title">Phân Tích Tài Liệu Đọc &amp; Nghe Theo Quy Tắc 95/5</h2>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input type="file" id="inp-voc-file" accept=".txt,.pdf,.docx" style="display:none;" />
+          <label for="inp-voc-file" class="btn btn-outline btn-sm" style="cursor:pointer;">📂 Nạp tệp (.txt / .pdf / .docx)</label>
+          <button type="button" class="btn btn-subtle btn-sm" id="btn-voc-clear-text">🧹 Xóa khung văn bản</button>
+        </div>
+      </div>
+
+      <textarea id="txt-voc-input" class="form-textarea" rows="6" style="width:100%;font-family:monospace;" placeholder="Dán văn bản tiếng Anh hoặc bấm 'Nạp tệp (.txt / .pdf / .docx)' để phân tích độ phủ hiểu 95/5..."></textarea>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:700;color:var(--navy);cursor:pointer;">
+          <input type="checkbox" id="chk-voc-lemma" checked />
+          <span>Tự động đưa từ về dạng gốc (Lemmatization: walked → walk, isn't → be/not)</span>
+        </label>
+        <button type="button" class="btn" id="btn-voc-analyze">🔍 Phân Tích Chuẩn 95/5</button>
+      </div>
+
+      <!-- KẾT QUẢ PHÂN TÍCH -->
+      <div id="voc-analysis-result" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-light);">
+        <div id="voc-verdict-banner"></div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <strong style="color:var(--navy);font-size:0.95rem;">Danh sách từ chưa biết (<span id="voc-unknown-count">0</span> từ):</strong>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.85rem;font-weight:700;color:#92400E;cursor:pointer;">
+              <input type="checkbox" id="chk-voc-core-first" checked />
+              <span>⭐ Ưu tiên từ Oxford 3000 cốt lõi lên đầu (Option 5A)</span>
+            </label>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-voc-copy-unknown">📋 Sao chép danh sách từ mới</button>
+            <button type="button" class="btn btn-good btn-sm" id="btn-voc-mark-all-known">✓ Đánh dấu tất cả là Đã nắm</button>
+          </div>
+        </div>
+
+        <div id="voc-unknown-table-wrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- KHỐI 2: QUẢN LÝ KHO TỪ VỰNG (THÊM / SỬA / DI CHUYỂN / XÓA) -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title-wrap">
+          <span class="block-tag">Khối 2</span>
+          <h2 class="card-title">Quản Lý Kho Từ Vựng (Thêm / Sửa / Di Chuyển / Xóa)</h2>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="bank-pill active" id="tab-bank-known">✅ Kho 1: Đã nắm</button>
+          <button type="button" class="bank-pill" id="tab-bank-ignored">⊘ Kho 2: Bỏ qua</button>
+          <button type="button" class="bank-pill" id="tab-bank-core">⭐ Danh mục Oxford 3000 Core</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+        <input type="text" id="inp-voc-add-word" class="form-input" style="flex:1;min-width:220px;" placeholder="Thêm nhanh từ vựng (cách nhau bằng dấu phẩy hoặc xuống dòng)..." />
+        <button type="button" class="btn btn-sm" id="btn-voc-add-word">➕ Thêm vào kho đang xem</button>
+        <input type="file" id="inp-voc-core-txt" accept=".txt" style="display:none;" />
+        <label for="inp-voc-core-txt" class="btn btn-outline btn-sm" style="cursor:pointer;">📥 Nạp tệp Oxford 3000 (.txt)</label>
+        <input type="text" id="inp-voc-search" class="form-input" style="min-width:200px;" placeholder="🔎 Tìm từ trong kho..." />
+      </div>
+
+      <div id="voc-bank-table-wrap" class="table-wrap"></div>
+    </section>
   </main>
 
-  <script src="./drive-sync.js?v=6.1b"></script>
-  <script>
-    window.VocabMirror = {
-      run() {
-        const txt = (document.getElementById("v-text").value || "").toLowerCase();
-        const words = (txt.match(/[a-z']+/g) || []).filter(w => w.length > 2);
-        const map = {};
-        words.forEach(w => map[w] = (map[w]||0)+1);
-        const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0, 30);
-        document.getElementById("v-out").innerHTML = `<p>Tổng từ: <b>${words.length}</b> • Top 30 từ:</p>` +
-          sorted.map(([w,c]) => `<button class="btn btn-sm" style="margin:3px" onclick="VocabMirror.pushSM2('${w}')">${w} (${c}) +SM2</button>`).join("");
-      },
-      pushSM2(w) {
-        const db = EP.loadDB();
-        db.reviews.push({ id: "r-"+Date.now(), word: w, meaning: "(Chưa nhập nghĩa)", due: EP.todayVN(), reps: 0, interval: 1, ease: 2.5 });
-        EP.saveDB(db);
-        alert("Đã gửi '" + w + "' sang Trợ Lý Ôn Tập SM-2!");
-      }
-    };
-  </script>
+  <!-- Load drive-sync V6 (automatically loads vocab-core.js?v=6 & vocab-ui.js?v=6 after EP_Core is ready) -->
+  <script src="drive-sync.js?v=6" data-module="vocab"></script>
 </body>
 </html>
