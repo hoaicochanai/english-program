@@ -17,7 +17,9 @@ jobs:
         run: |
           mkdir -p /tmp/gem_txt_code
           for file in *.html *.js *.css *.md; do
-            [ -f "$file" ] && cp "$file" "/tmp/gem_txt_code/${file}.txt"
+            if [ -f "$file" ]; then
+              cp "$file" "/tmp/gem_txt_code/${file}.txt"
+            fi
           done
 
       - name: Setup Rclone
@@ -27,8 +29,10 @@ jobs:
 
       - name: Sync Production Code to Google Drive
         run: |
+          rclone mkdir gdrive:Du_An_English_Program/01_Current_Production
           rclone sync . gdrive:Du_An_English_Program/01_Current_Production --exclude ".git/**" --exclude ".github/**" --exclude "beta/**"
 
       - name: Sync .txt Code Mirror for Gem
         run: |
+          rclone mkdir gdrive:Du_An_English_Program/02_Code_Cho_Gem
           rclone sync /tmp/gem_txt_code gdrive:Du_An_English_Program/02_Code_Cho_Gem
