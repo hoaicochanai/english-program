@@ -41,7 +41,7 @@
   }
  }
 
- // V6.2: Render Tab 1 Dashboard (Active Lessons + Hours Distribution Chart)
+ // V6.2: Render Tab 1 Dashboard (Keep Active Lessons intact, upgrade Chart cards)
  function renderDashboard(step) {
   if (!step) {
    const db = SC.ensureStepState();
@@ -50,7 +50,7 @@
   const lang = C.getLang();
   renderTopKPIs(step);
 
-  // 1. Active Lessons card
+  // 1. Active Lessons card (unchanged layout & logic)
   const activeContainer = document.getElementById('step-dash-active-lessons');
   if (activeContainer) {
    const activeList = SC.getActiveLessons(step);
@@ -94,7 +94,7 @@
    }
   }
 
-  // 2. Hours Distribution Chart by Curriculum
+  // 2. Hours Distribution Chart by Curriculum (clean card bars, no extra secondary stats)
   const chartContainer = document.getElementById('step-dash-hours-chart');
   if (chartContainer) {
    const breakdown = SC.computeCurriculumBreakdown(step);
@@ -105,8 +105,7 @@
      id: p.id,
      label: parent ? `${parent.name} › ${p.name}` : p.name,
      color: p.color || '#3F7D6A',
-     hours: Number((st.hours || 0).toFixed(1)),
-     days: st.days ? st.days.size : 0
+     hours: Number((st.hours || 0).toFixed(1))
     };
    }).filter(x => x.hours > 0);
 
@@ -125,12 +124,14 @@
      const widthPct = Math.max(4, Math.round((it.hours / maxHours) * 100));
      const sharePct = totalHours > 0 ? Math.round((it.hours / totalHours) * 100) : 0;
      return `
-      <div class="dash-prog-bar-row" title="${escapeHTML(it.label)}: ${it.hours.toFixed(1)}h (${sharePct}%) • ${it.days} ngày">
-       <div class="dash-prog-bar-label">${escapeHTML(it.label)}</div>
+      <div class="dash-chart-item" style="border-left:4px solid ${it.color};">
+       <div class="dash-chart-top">
+        <span>${escapeHTML(it.label)}</span>
+        <span>${it.hours.toFixed(1)}h (${sharePct}%)</span>
+       </div>
        <div class="dash-prog-bar-track">
         <div class="dash-prog-bar-fill" style="width:${widthPct}%;background:${it.color};"></div>
        </div>
-       <div class="dash-prog-bar-val">${it.hours.toFixed(1)}h (${sharePct}%)</div>
       </div>`;
     }).join('');
    }
@@ -223,7 +224,6 @@
    return;
   }
 
-  // Order columns: either original order ('full') or grouped by Where cluster ('grouped')
   let orderedSlots = activeSlots.slice();
   const clusters = buildWhereClusters(activeSlots);
   if (viewMode === 'grouped') {

@@ -12,7 +12,19 @@
  let selectedParentId = null;
  const stageCollapseState = {};
 
- // V6.3 State for Tab 4 (Activity Details)
+ // Universal section accordion state across all 5 tabs (default open)
+ const secAccState = {
+  'dash-kpi': true,
+  'dash-active': true,
+  'dash-chart': true,
+  'weekly-grid': true,
+  'curr-stats': true,
+  'curr-roadmap': true,
+  'act-main': true,
+  'templates-card': true
+ };
+
+ // Tab 4 State (Activity Details)
  let actParentId = null;
  let actProgramId = null;
  let actLessonId = null;
@@ -20,7 +32,7 @@
  // Tab 5 Tier 1 & Tier 2 Accordion State
  let cfgTier1Section = 'system'; // 'system' | 'templates'
  const cfgAccState = { general: true, slots: true, curricula: true };
- const tplCollapseState = {};
+ let selectedTemplateId = null;
 
  function escapeHTML(str) {
   return String(str || '')
@@ -86,6 +98,18 @@
   };
  }
 
+ function applySectionAccordions() {
+  Object.keys(secAccState).forEach(key => {
+   const isOpen = secAccState[key] !== false;
+   const card = document.querySelector(`[data-sec-acc="${key}"]`);
+   const header = document.querySelector(`[data-sec-acc-toggle="${key}"]`);
+   const chev = document.querySelector(`[data-sec-chevron="${key}"]`);
+   if (card) card.classList.toggle('is-collapsed', !isOpen);
+   if (header) header.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+   if (chev) chev.textContent = isOpen ? '▾' : '▸';
+  });
+ }
+
  function switchTab(tabName) {
   document.querySelectorAll('[data-step-tab]').forEach(btn => {
    btn.classList.toggle('active', btn.getAttribute('data-step-tab') === tabName);
@@ -102,6 +126,7 @@
   if (tabName === 'curriculum') renderTab2();
   if (tabName === 'activity') renderActivityTab();
   if (tabName === 'settings') renderSettings();
+  applySectionAccordions();
  }
 
  function getProgramFullName(step, progId) {
@@ -122,7 +147,7 @@
  }
 
  // ==========================================
- // TAB 3: LỘ TRÌNH GIÁO TRÌNH (GIỮ NGUYÊN 100%)
+ // TAB 3: LỘ TRÌNH GIÁO TRÌNH
  // ==========================================
  function renderTab2() {
   const db = SC.ensureStepState();
@@ -452,7 +477,7 @@
  }
 
  // ==========================================
- // V6.3 TAB 4: CHI TIẾT HOẠT ĐỘNG BÀI HỌC
+ // TAB 4: CHI TIẾT HOẠT ĐỘNG BÀI HỌC
  // ==========================================
  function ensureSaveAsTemplateButton() {
   const addRowBtn = document.getElementById('btn-act-add-row');
@@ -502,12 +527,14 @@
     };
    });
 
-   cur.step.templates.push({
+   const newTpl = {
     id: SC.uid('tpl'),
     name: name.trim(),
     columns: newCols,
     defaultRows: newRows
-   });
+   };
+   cur.step.templates.push(newTpl);
+   selectedTemplateId = newTpl.id;
    C.saveMasterDB(cur);
    renderSettings();
    renderActivityTab();
@@ -529,10 +556,13 @@
   const progText = document.getElementById('step-act-progress-text');
   const progBar = document.getElementById('step-act-progress-bar');
   const syncBadge = document.getElementById('step-act-sync-badge');
+  const tplBadge = document.getElementById('step-act-active-tpl-badge');
+  const sumTotal = document.getElementById('step-act-sum-total');
+  const sumDone = document.getElementById('step-act-sum-done');
+  const sumLeft = document.getElementById('step-act-sum-left');
 
   if (!parentSel || !progSel || !lessonSel || !thead || !tbody) return;
 
-  // 1. Parent Curriculum Dropdown
   const parents = step.programParents || [];
   if (!actParentId || !parents.some(g => g.id === actParentId)) {
    actParentId = parents.length ? parents[0].id : null;
@@ -547,7 +577,6 @@
    renderActivityTab();
   };
 
-  // 2. Child Program Dropdown
   const childProgs = (step.programs || []).filter(p => p.parentId === actParentId);
   if (!actProgramId || !childProgs.some(p => p.id === actProgramId)) {
    actProgramId = childProgs.length ? childProgs[0].id : null;
@@ -561,7 +590,6 @@
    renderActivityTab();
   };
 
-  // 3. Lessons Dropdown (pulled automatically from Tab 3 stages)
   const progLessons = [];
   (step.stages || []).forEach(st => {
    if (st.programId === actProgramId) {
@@ -582,7 +610,6 @@
    renderActivityTab();
   };
 
-  // 4. Template Dropdown (V6.3: show columns + rows count)
   const templates = step.templates || [];
   if (tplSel) {
    tplSel.innerHTML = templates.map(t =>
@@ -590,10 +617,13 @@
    ).join('');
   }
 
-  // Handle empty lesson
   if (!actLessonId) {
    if (progText) progText.textContent = 'Tiến độ: 0 / 0 bước (0%)';
    if (progBar) progBar.style.width = '0%';
+   if (sumTotal) sumTotal.textContent = '0';
+   if (sumDone) sumDone.textContent = '0';
+   if (sumLeft) sumLeft.textContent = '0';
+   if (tplBadge) tplBadge.textContent = 'Template: —';
    if (syncBadge) {
     syncBadge.textContent = 'Chưa có bài học';
     syncBadge.className = 'badge badge-warn';
@@ -613,9 +643,17 @@
   }
 
   const act = step.lessonActivities && step.lessonActivities[actLessonId];
+  const tplObj = act && act.templateId ? templates.find(t => t.id === act.templateId) : null;
+  if (tplBadge) {
+   tplBadge.textContent = tplObj ? `Template: ${tplObj.name}` : (act ? 'Template: Tùy chỉnh' : 'Template: Chưa áp');
+  }
+
   if (!act || !Array.isArray(act.rows) || !act.rows.length) {
    if (progText) progText.textContent = 'Tiến độ: 0 / 0 bước (0%)';
    if (progBar) progBar.style.width = '0%';
+   if (sumTotal) sumTotal.textContent = '0';
+   if (sumDone) sumDone.textContent = '0';
+   if (sumLeft) sumLeft.textContent = '0';
    thead.innerHTML = '';
    tbody.innerHTML = `<tr><td style="padding:18px;text-align:center;color:var(--text-muted);">
     Bài <b>${escapeHTML(meta ? meta.lesson.title : '')}</b> chưa có bảng hoạt động chi tiết.<br/>
@@ -627,40 +665,43 @@
   const cols = act.columns || [];
   const rows = act.rows || [];
   const doneCount = rows.filter(r => r.done).length;
+  const leftCount = rows.length - doneCount;
   const pct = rows.length ? Math.round((doneCount / rows.length) * 100) : 0;
 
+  if (sumTotal) sumTotal.textContent = String(rows.length);
+  if (sumDone) sumDone.textContent = String(doneCount);
+  if (sumLeft) sumLeft.textContent = String(leftCount);
   if (progText) progText.textContent = `Tiến độ: ${doneCount} / ${rows.length} bước (${pct}%)`;
   if (progBar) progBar.style.width = `${pct}%`;
 
-  // Render Dynamic Header
   thead.innerHTML = `<tr>
-   <th style="width:46px;">Xong</th>
-   <th style="min-width:110px;">Ngày / Bước</th>
+   <th class="act-sticky-1">Xong</th>
+   <th class="act-sticky-2">Ngày / Bước</th>
    ${cols.map(c => `<th>${escapeHTML(c.name)}</th>`).join('')}
    <th style="width:54px;">Xóa</th>
   </tr>`;
 
-  // Render Dynamic Body
-  tbody.innerHTML = rows.map((r, rIdx) => `
-   <tr class="${r.done ? 'act-row-done' : ''}">
-    <td style="text-align:center;">
-     <input type="checkbox" data-act-row-done="${rIdx}" ${r.done ? 'checked' : ''} style="cursor:pointer;width:16px;height:16px;" />
-    </td>
-    <td>
-     <input type="text" value="${escapeHTML(r.label || '')}" data-act-row-label="${rIdx}" placeholder="Ngày ${rIdx + 1}" style="font-weight:700;color:var(--navy);" />
-    </td>
-    ${cols.map(c => `
-     <td>
-      <input type="text" value="${escapeHTML((r.values && r.values[c.id]) || '')}" data-act-cell-r="${rIdx}" data-act-cell-c="${c.id}" placeholder="..." />
+  tbody.innerHTML = rows.map((r, rIdx) => {
+   const rowCls = r.done ? 'act-row-done' : 'act-row-draft';
+   return `
+    <tr class="${rowCls}">
+     <td class="act-sticky-1">
+      <input type="checkbox" data-act-row-done="${rIdx}" ${r.done ? 'checked' : ''} style="cursor:pointer;width:16px;height:16px;" />
      </td>
-    `).join('')}
-    <td style="text-align:center;">
-     <button type="button" class="btn btn-xs btn-danger" data-act-del-row="${rIdx}" title="Xóa dòng">✖</button>
-    </td>
-   </tr>
-  `).join('');
+     <td class="act-sticky-2">
+      <input type="text" value="${escapeHTML(r.label || '')}" data-act-row-label="${rIdx}" placeholder="Ngày ${rIdx + 1}" style="font-weight:700;color:var(--navy);" />
+     </td>
+     ${cols.map(c => `
+      <td>
+       <input type="text" value="${escapeHTML((r.values && r.values[c.id]) || '')}" data-act-cell-r="${rIdx}" data-act-cell-c="${c.id}" placeholder="..." />
+      </td>
+     `).join('')}
+     <td style="text-align:center;">
+      <button type="button" class="btn btn-xs btn-danger" data-act-del-row="${rIdx}" title="Xóa dòng">✖</button>
+     </td>
+    </tr>`;
+  }).join('');
 
-  // Bind row checkbox
   tbody.querySelectorAll('[data-act-row-done]').forEach(chk => {
    chk.onchange = () => {
     const rIdx = Number(chk.getAttribute('data-act-row-done'));
@@ -681,7 +722,6 @@
    };
   });
 
-  // Bind row label edit
   tbody.querySelectorAll('[data-act-row-label]').forEach(inp => {
    inp.onchange = () => {
     const rIdx = Number(inp.getAttribute('data-act-row-label'));
@@ -694,7 +734,6 @@
    };
   });
 
-  // Bind dynamic cell edit
   tbody.querySelectorAll('[data-act-cell-r]').forEach(inp => {
    inp.onchange = () => {
     const rIdx = Number(inp.getAttribute('data-act-cell-r'));
@@ -709,7 +748,6 @@
    };
   });
 
-  // Bind delete row
   tbody.querySelectorAll('[data-act-del-row]').forEach(btn => {
    btn.onclick = () => {
     const rIdx = Number(btn.getAttribute('data-act-del-row'));
@@ -725,7 +763,7 @@
  }
 
  // ==========================================
- // V6.3 TAB 5: CẤU HÌNH SLOT, GIÁO TRÌNH & MASTER TEMPLATE (FULL DEFAULT ROWS + DUPLICATE)
+ // TAB 5: CẤU HÌNH & MASTER TEMPLATE (2-COLUMN SPLIT)
  // ==========================================
  function applyCfgTier1AndAccordions() {
   const sysBtn = document.getElementById('btn-cfg-tier1-system');
@@ -766,149 +804,156 @@
    return;
   }
 
-  container.innerHTML = templates.map((tpl, tIdx) => {
-   const cols = tpl.columns || [];
-   const dRows = tpl.defaultRows || [];
-   const tplKey = tpl.id || `tpl_${tIdx}`;
-   if (typeof tplCollapseState[tplKey] === 'undefined') {
-    tplCollapseState[tplKey] = false;
-   }
-   const isCollapsed = Boolean(tplCollapseState[tplKey]);
+  if (!selectedTemplateId || !templates.some(t => t.id === selectedTemplateId)) {
+   selectedTemplateId = templates[0].id;
+  }
 
-   const colsHtml = cols.map((col, cIdx) => `
-    <div class="tpl-col-chip">
-     <input type="text" class="form-control" style="padding:2px 6px;height:26px;width:130px;font-size:0.82rem;font-weight:600;" value="${escapeHTML(col.name)}" data-tpl-col-name="${tIdx}" data-tpl-col-idx="${cIdx}" />
-     ${cols.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" style="padding:1px 5px;" data-tpl-del-col="${tIdx}" data-tpl-del-cidx="${cIdx}" title="Xóa cột">×</button>` : ''}
-    </div>
-   `).join('');
+  const tIdx = templates.findIndex(t => t.id === selectedTemplateId);
+  const activeTpl = templates[tIdx >= 0 ? tIdx : 0];
+  const cols = activeTpl.columns || [];
+  const dRows = activeTpl.defaultRows || [];
 
-   const rowsTableHtml = dRows.length ? `
-    <div style="overflow-x:auto;margin-top:8px;border:1px solid var(--border-light);border-radius:6px;background:#fff;">
-     <table class="table-compact" style="width:100%;font-size:0.8rem;margin:0;">
-      <thead>
-       <tr>
-        <th style="width:44px;">#</th>
-        <th style="min-width:110px;">Nhãn dòng (VD: Ngày 1)</th>
-        ${cols.map(c => `<th style="min-width:120px;">${escapeHTML(c.name)}</th>`).join('')}
-        <th style="width:94px;">Sắp xếp / Xóa</th>
-       </tr>
-      </thead>
-      <tbody>
-       ${dRows.map((r, rIdx) => `
-        <tr>
-         <td style="text-align:center;color:var(--text-muted);font-weight:700;">${rIdx + 1}</td>
-         <td>
-          <input type="text" class="form-control" style="padding:2px 6px;height:26px;font-size:0.8rem;font-weight:700;color:var(--navy);" value="${escapeHTML(r.label || '')}" data-tpl-row-label="${tIdx}" data-tpl-ridx="${rIdx}" placeholder="Ngày ${rIdx + 1}" />
-         </td>
-         ${cols.map(c => `
-          <td>
-           <input type="text" class="form-control" style="padding:2px 6px;height:26px;font-size:0.8rem;" value="${escapeHTML((r.values && r.values[c.id]) || '')}" data-tpl-row-cell="${tIdx}" data-tpl-ridx="${rIdx}" data-tpl-cid="${c.id}" placeholder="Gợi ý sẵn..." />
-          </td>
-         `).join('')}
-         <td style="text-align:center;white-space:nowrap;">
-          <button type="button" class="btn btn-xs btn-subtle" data-tpl-move-row="up" data-tpl-mt="${tIdx}" data-tpl-mr="${rIdx}" ${rIdx === 0 ? 'disabled' : ''} title="Đẩy lên">↑</button>
-          <button type="button" class="btn btn-xs btn-subtle" data-tpl-move-row="down" data-tpl-mt="${tIdx}" data-tpl-mr="${rIdx}" ${rIdx === dRows.length - 1 ? 'disabled' : ''} title="Đẩy xuống">↓</button>
-          <button type="button" class="btn btn-xs btn-danger" style="padding:1px 5px;" data-tpl-del-row="${tIdx}" data-tpl-dridx="${rIdx}" title="Xóa dòng mẫu">×</button>
-         </td>
-        </tr>
-       `).join('')}
-      </tbody>
-     </table>
-    </div>
-   ` : `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">Chưa có dòng mẫu nào. Bấm <b>"➕ Thêm dòng mẫu"</b> để tạo sẵn các ngày/bước.</div>`;
-
+  const listHtml = templates.map((tpl, idx) => {
+   const isAct = tpl.id === activeTpl.id;
+   const cLen = (tpl.columns || []).length;
+   const rLen = (tpl.defaultRows || []).length;
    return `
-    <div class="tpl-accordion-card ${isCollapsed ? 'is-collapsed' : ''}" data-tpl-acc-key="${escapeHTML(tplKey)}">
-     <div class="tpl-accordion-header" data-tpl-header-toggle="${escapeHTML(tplKey)}">
-      <div class="tpl-title-trigger">
-       <span class="cfg-accordion-chevron">${isCollapsed ? '▸' : '▾'}</span>
-       <span class="badge badge-navy">#${tIdx + 1}</span>
-       <input type="text" class="form-control" style="font-weight:700;color:var(--navy);max-width:280px;" value="${escapeHTML(tpl.name)}" data-tpl-name="${tIdx}" />
-       <span style="font-size:0.78rem;color:var(--text-muted);">(${cols.length} cột • ${dRows.length} dòng mẫu)</span>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;" data-tpl-actions-stop="1">
-       <button type="button" class="btn btn-xs btn-outline" data-tpl-add-col="${tIdx}">➕ Thêm cột</button>
-       <button type="button" class="btn btn-xs btn-outline" data-tpl-add-row="${tIdx}">➕ Thêm dòng mẫu</button>
-       <button type="button" class="btn btn-xs btn-outline" data-tpl-dup="${tIdx}" title="Nhân bản template này để chỉnh sửa nhanh">📋 Nhân bản</button>
-       ${templates.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-tpl-del="${tIdx}">✖ Xóa Template</button>` : ''}
-      </div>
+    <div class="tpl-list-item ${isAct ? 'active' : ''}" data-select-tpl="${tpl.id}">
+     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+      <strong style="color:var(--navy);font-size:0.9rem;">#${idx + 1} ${escapeHTML(tpl.name)}</strong>
+      ${isAct ? '<span class="badge badge-navy">Đang sửa</span>' : ''}
      </div>
-     <div class="tpl-accordion-body">
-      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-       <span style="font-size:0.8rem;font-weight:700;color:var(--text-muted);">Các cột hoạt động:</span>
-       ${colsHtml}
-      </div>
-      ${rowsTableHtml}
-     </div>
-    </div>
-   `;
+     <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">${cLen} cột • ${rLen} dòng mẫu</div>
+    </div>`;
   }).join('');
 
-  // Toggle accordion by clicking template header (excluding input rename & action buttons)
-  container.querySelectorAll('[data-tpl-header-toggle]').forEach(hdr => {
-   hdr.onclick = (e) => {
-    if (e.target.closest('input, button, [data-tpl-actions-stop]')) return;
-    const key = hdr.getAttribute('data-tpl-header-toggle');
-    tplCollapseState[key] = !tplCollapseState[key];
+  const colsHtml = cols.map((col, cIdx) => `
+   <div class="tpl-col-chip">
+    <input type="text" class="form-control" style="padding:2px 6px;height:26px;width:130px;font-size:0.82rem;font-weight:600;" value="${escapeHTML(col.name)}" data-tpl-col-name="${tIdx}" data-tpl-col-idx="${cIdx}" />
+    ${cols.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" style="padding:1px 5px;" data-tpl-del-col="${tIdx}" data-tpl-del-cidx="${cIdx}" title="Xóa cột">×</button>` : ''}
+   </div>
+  `).join('');
+
+  const rowsTableHtml = dRows.length ? `
+   <div style="overflow-x:auto;margin-top:10px;border:1px solid var(--border-light);border-radius:6px;background:#fff;">
+    <table class="table-compact" style="width:100%;font-size:0.8rem;margin:0;">
+     <thead>
+      <tr>
+       <th style="width:44px;">#</th>
+       <th style="min-width:110px;">Nhãn dòng (VD: Ngày 1)</th>
+       ${cols.map(c => `<th style="min-width:120px;">${escapeHTML(c.name)}</th>`).join('')}
+       <th style="width:94px;">Sắp xếp / Xóa</th>
+      </tr>
+     </thead>
+     <tbody>
+      ${dRows.map((r, rIdx) => `
+       <tr>
+        <td style="text-align:center;color:var(--text-muted);font-weight:700;">${rIdx + 1}</td>
+        <td>
+         <input type="text" class="form-control" style="padding:2px 6px;height:26px;font-size:0.8rem;font-weight:700;color:var(--navy);" value="${escapeHTML(r.label || '')}" data-tpl-row-label="${tIdx}" data-tpl-ridx="${rIdx}" placeholder="Ngày ${rIdx + 1}" />
+        </td>
+        ${cols.map(c => `
+         <td>
+          <input type="text" class="form-control" style="padding:2px 6px;height:26px;font-size:0.8rem;" value="${escapeHTML((r.values && r.values[c.id]) || '')}" data-tpl-row-cell="${tIdx}" data-tpl-ridx="${rIdx}" data-tpl-cid="${c.id}" placeholder="Gợi ý sẵn..." />
+         </td>
+        `).join('')}
+        <td style="text-align:center;white-space:nowrap;">
+         <button type="button" class="btn btn-xs btn-subtle" data-tpl-move-row="up" data-tpl-mt="${tIdx}" data-tpl-mr="${rIdx}" ${rIdx === 0 ? 'disabled' : ''} title="Đẩy lên">↑</button>
+         <button type="button" class="btn btn-xs btn-subtle" data-tpl-move-row="down" data-tpl-mt="${tIdx}" data-tpl-mr="${rIdx}" ${rIdx === dRows.length - 1 ? 'disabled' : ''} title="Đẩy xuống">↓</button>
+         <button type="button" class="btn btn-xs btn-danger" style="padding:1px 5px;" data-tpl-del-row="${tIdx}" data-tpl-dridx="${rIdx}" title="Xóa dòng mẫu">×</button>
+        </td>
+       </tr>
+      `).join('')}
+     </tbody>
+    </table>
+   </div>
+  ` : `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:10px;">Chưa có dòng mẫu nào. Bấm <b>"➕ Thêm dòng mẫu"</b> để tạo sẵn các ngày/bước.</div>`;
+
+  container.innerHTML = `
+   <div class="tpl-list-pane">
+    <div style="font-size:0.8rem;font-weight:800;color:var(--navy);padding:2px 4px;">Danh sách Template (${templates.length})</div>
+    ${listHtml}
+   </div>
+   <div class="tpl-editor-pane">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border-light);">
+     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;">
+      <span class="badge badge-navy">#${tIdx + 1}</span>
+      <input type="text" class="form-control" style="font-weight:700;color:var(--navy);max-width:280px;" value="${escapeHTML(activeTpl.name)}" data-tpl-name="${tIdx}" />
+     </div>
+     <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-xs btn-outline" data-tpl-add-col="${tIdx}">➕ Thêm cột</button>
+      <button type="button" class="btn btn-xs btn-outline" data-tpl-add-row="${tIdx}">➕ Thêm dòng mẫu</button>
+      <button type="button" class="btn btn-xs btn-outline" data-tpl-dup="${tIdx}">📋 Nhân bản</button>
+      ${templates.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-tpl-del="${tIdx}">✖ Xóa Template</button>` : ''}
+     </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;">
+     <span style="font-size:0.8rem;font-weight:700;color:var(--text-muted);">Các cột hoạt động:</span>
+     ${colsHtml}
+    </div>
+    ${rowsTableHtml}
+   </div>
+  `;
+
+  container.querySelectorAll('[data-select-tpl]').forEach(el => {
+   el.onclick = () => {
+    selectedTemplateId = el.getAttribute('data-select-tpl');
     const cur = SC.ensureStepState();
     renderTemplatesConfig(cur.step);
    };
   });
 
-  // Rename template
   container.querySelectorAll('[data-tpl-name]').forEach(inp => {
    inp.onchange = () => {
-    const tIdx = Number(inp.getAttribute('data-tpl-name'));
+    const idx = Number(inp.getAttribute('data-tpl-name'));
     const cur = SC.ensureStepState();
-    if (cur.step.templates[tIdx] && inp.value.trim()) {
-     cur.step.templates[tIdx].name = inp.value.trim();
+    if (cur.step.templates[idx] && inp.value.trim()) {
+     cur.step.templates[idx].name = inp.value.trim();
      C.saveMasterDB(cur);
+     renderTemplatesConfig(cur.step);
      renderActivityTab();
     }
    };
   });
 
-  // Rename column
   container.querySelectorAll('[data-tpl-col-name]').forEach(inp => {
    inp.onchange = () => {
-    const tIdx = Number(inp.getAttribute('data-tpl-col-name'));
+    const idx = Number(inp.getAttribute('data-tpl-col-name'));
     const cIdx = Number(inp.getAttribute('data-tpl-col-idx'));
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (tpl && tpl.columns[cIdx] && inp.value.trim()) {
      tpl.columns[cIdx].name = inp.value.trim();
      C.saveMasterDB(cur);
-     renderSettings();
+     renderTemplatesConfig(cur.step);
      renderActivityTab();
     }
    };
   });
 
-  // Add column
   container.querySelectorAll('[data-tpl-add-col]').forEach(btn => {
    btn.onclick = () => {
-    const tIdx = Number(btn.getAttribute('data-tpl-add-col'));
+    const idx = Number(btn.getAttribute('data-tpl-add-col'));
     const colName = window.prompt('Nhập tên cột hoạt động mới (VD: Shadowing, Vocab, Grammar...):');
     if (!colName || !colName.trim()) return;
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (tpl) {
      tpl.columns.push({ id: SC.uid('col'), name: colName.trim() });
      C.saveMasterDB(cur);
-     renderSettings();
+     renderTemplatesConfig(cur.step);
      renderActivityTab();
      C.showToast(`Đã thêm cột "${colName.trim()}" vào template "${tpl.name}"!`);
     }
    };
   });
 
-  // Delete column
   container.querySelectorAll('[data-tpl-del-col]').forEach(btn => {
    btn.onclick = () => {
-    const tIdx = Number(btn.getAttribute('data-tpl-del-col'));
+    const idx = Number(btn.getAttribute('data-tpl-del-col'));
     const cIdx = Number(btn.getAttribute('data-tpl-del-cidx'));
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (!tpl || tpl.columns.length <= 1) return;
     const col = tpl.columns[cIdx];
     openDoubleConfirm(
@@ -917,10 +962,10 @@
      `Xác nhận lần 2: Xóa vĩnh viễn cột <b>${escapeHTML(col.name)}</b>.`,
      () => {
       const latest = SC.ensureStepState();
-      if (latest.step.templates[tIdx] && latest.step.templates[tIdx].columns.length > 1) {
-       latest.step.templates[tIdx].columns.splice(cIdx, 1);
+      if (latest.step.templates[idx] && latest.step.templates[idx].columns.length > 1) {
+       latest.step.templates[idx].columns.splice(cIdx, 1);
        C.saveMasterDB(latest);
-       renderSettings();
+       renderTemplatesConfig(latest.step);
        renderActivityTab();
       }
      }
@@ -928,12 +973,11 @@
    };
   });
 
-  // Add defaultRow
   container.querySelectorAll('[data-tpl-add-row]').forEach(btn => {
    btn.onclick = () => {
-    const tIdx = Number(btn.getAttribute('data-tpl-add-row'));
+    const idx = Number(btn.getAttribute('data-tpl-add-row'));
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (!tpl) return;
     if (!Array.isArray(tpl.defaultRows)) tpl.defaultRows = [];
     const vals = {};
@@ -944,18 +988,17 @@
      values: vals
     });
     C.saveMasterDB(cur);
-    renderSettings();
+    renderTemplatesConfig(cur.step);
     renderActivityTab();
    };
   });
 
-  // Edit defaultRow label
   container.querySelectorAll('[data-tpl-row-label]').forEach(inp => {
    inp.onchange = () => {
-    const tIdx = Number(inp.getAttribute('data-tpl-row-label'));
+    const idx = Number(inp.getAttribute('data-tpl-row-label'));
     const rIdx = Number(inp.getAttribute('data-tpl-ridx'));
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (tpl && tpl.defaultRows && tpl.defaultRows[rIdx]) {
      tpl.defaultRows[rIdx].label = inp.value;
      C.saveMasterDB(cur);
@@ -963,14 +1006,13 @@
    };
   });
 
-  // Edit defaultRow cell
   container.querySelectorAll('[data-tpl-row-cell]').forEach(inp => {
    inp.onchange = () => {
-    const tIdx = Number(inp.getAttribute('data-tpl-row-cell'));
+    const idx = Number(inp.getAttribute('data-tpl-row-cell'));
     const rIdx = Number(inp.getAttribute('data-tpl-ridx'));
     const cId = inp.getAttribute('data-tpl-cid');
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (tpl && tpl.defaultRows && tpl.defaultRows[rIdx]) {
      if (!tpl.defaultRows[rIdx].values) tpl.defaultRows[rIdx].values = {};
      tpl.defaultRows[rIdx].values[cId] = inp.value;
@@ -979,14 +1021,13 @@
    };
   });
 
-  // Move defaultRow up/down
   container.querySelectorAll('[data-tpl-move-row]').forEach(btn => {
    btn.onclick = () => {
     const dir = btn.getAttribute('data-tpl-move-row');
-    const tIdx = Number(btn.getAttribute('data-tpl-mt'));
+    const idx = Number(btn.getAttribute('data-tpl-mt'));
     const rIdx = Number(btn.getAttribute('data-tpl-mr'));
     const cur = SC.ensureStepState();
-    const list = cur.step.templates[tIdx] && cur.step.templates[tIdx].defaultRows;
+    const list = cur.step.templates[idx] && cur.step.templates[idx].defaultRows;
     if (!list) return;
     const swapIdx = dir === 'up' ? rIdx - 1 : rIdx + 1;
     if (swapIdx < 0 || swapIdx >= list.length) return;
@@ -994,31 +1035,29 @@
     list[rIdx] = list[swapIdx];
     list[swapIdx] = tmp;
     C.saveMasterDB(cur);
-    renderSettings();
+    renderTemplatesConfig(cur.step);
    };
   });
 
-  // Delete defaultRow
   container.querySelectorAll('[data-tpl-del-row]').forEach(btn => {
    btn.onclick = () => {
-    const tIdx = Number(btn.getAttribute('data-tpl-del-row'));
+    const idx = Number(btn.getAttribute('data-tpl-del-row'));
     const rIdx = Number(btn.getAttribute('data-tpl-dridx'));
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (!tpl || !tpl.defaultRows) return;
     tpl.defaultRows.splice(rIdx, 1);
     C.saveMasterDB(cur);
-    renderSettings();
+    renderTemplatesConfig(cur.step);
     renderActivityTab();
    };
   });
 
-  // Duplicate template
   container.querySelectorAll('[data-tpl-dup]').forEach(btn => {
    btn.onclick = () => {
-    const tIdx = Number(btn.getAttribute('data-tpl-dup'));
+    const idx = Number(btn.getAttribute('data-tpl-dup'));
     const cur = SC.ensureStepState();
-    const src = cur.step.templates[tIdx];
+    const src = cur.step.templates[idx];
     if (!src) return;
     const newName = window.prompt('Nhập tên bản sao Template:', `${src.name} (Bản sao)`);
     if (!newName || !newName.trim()) return;
@@ -1037,25 +1076,26 @@
      return { id: SC.uid('r'), label: r.label, values: vals };
     });
 
-    cur.step.templates.push({
+    const copyTpl = {
      id: SC.uid('tpl'),
      name: newName.trim(),
      columns: newCols,
      defaultRows: newRows
-    });
+    };
+    cur.step.templates.push(copyTpl);
+    selectedTemplateId = copyTpl.id;
     C.saveMasterDB(cur);
-    renderSettings();
+    renderTemplatesConfig(cur.step);
     renderActivityTab();
     C.showToast(`📋 Đã nhân bản thành Template "${newName.trim()}"!`);
    };
   });
 
-  // Delete template
   container.querySelectorAll('[data-tpl-del]').forEach(btn => {
    btn.onclick = () => {
-    const tIdx = Number(btn.getAttribute('data-tpl-del'));
+    const idx = Number(btn.getAttribute('data-tpl-del'));
     const cur = SC.ensureStepState();
-    const tpl = cur.step.templates[tIdx];
+    const tpl = cur.step.templates[idx];
     if (!tpl || cur.step.templates.length <= 1) return;
     openDoubleConfirm(
      '🗑️ Xác Nhận Xóa Master Template',
@@ -1064,9 +1104,10 @@
      () => {
       const latest = SC.ensureStepState();
       if (latest.step.templates.length > 1) {
-       latest.step.templates.splice(tIdx, 1);
+       latest.step.templates.splice(idx, 1);
+       selectedTemplateId = latest.step.templates[0].id;
        C.saveMasterDB(latest);
-       renderSettings();
+       renderTemplatesConfig(latest.step);
        renderActivityTab();
       }
      }
@@ -1385,7 +1426,6 @@
    });
   }
 
-  // V6.3: Render Master Templates section & sync Tier 1 / Tier 2 states
   renderTemplatesConfig(step);
   applyCfgTier1AndAccordions();
  }
@@ -1395,13 +1435,29 @@
    btn.onclick = () => switchTab(btn.getAttribute('data-step-tab'));
   });
 
-  // Dashboard shortcut button -> Tab 4 Activity
+  // Universal section accordion toggles across all 5 tabs
+  document.querySelectorAll('[data-sec-acc-toggle]').forEach(hdr => {
+   const toggle = (e) => {
+    if (e && e.target && e.target.closest('button, input, select, [data-stop-acc]')) return;
+    const key = hdr.getAttribute('data-sec-acc-toggle');
+    if (!key) return;
+    secAccState[key] = secAccState[key] === false ? true : false;
+    applySectionAccordions();
+   };
+   hdr.onclick = toggle;
+   hdr.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+     e.preventDefault();
+     toggle(e);
+    }
+   };
+  });
+
   const dashGotoActBtn = document.getElementById('btn-dash-goto-activity');
   if (dashGotoActBtn) {
    dashGotoActBtn.onclick = () => switchTab('activity');
   }
 
-  // Open specific lesson from Dashboard
   window.addEventListener('ep-step-open-lesson', (e) => {
    const lessonId = e.detail && e.detail.lessonId;
    if (!lessonId) return;
@@ -1415,7 +1471,6 @@
    switchTab('activity');
   });
 
-  // Tab 4 Activity buttons
   const applyTplBtn = document.getElementById('btn-act-apply-template');
   if (applyTplBtn) {
    applyTplBtn.onclick = () => {
@@ -1535,7 +1590,6 @@
    };
   }
 
-  // Tab 5: Add new Master Template (V6.3: ask rows count too)
   const addTplBtn = document.getElementById('btn-tpl-add-new');
   if (addTplBtn) {
    addTplBtn.onclick = () => {
@@ -1555,7 +1609,7 @@
       values: { [col1]: '', [col2]: '' }
      });
     }
-    cur.step.templates.push({
+    const newTpl = {
      id: SC.uid('tpl'),
      name: name.trim(),
      columns: [
@@ -1563,7 +1617,9 @@
       { id: col2, name: 'Ghi chú / Mục tiêu' }
      ],
      defaultRows
-    });
+    };
+    cur.step.templates.push(newTpl);
+    selectedTemplateId = newTpl.id;
     C.saveMasterDB(cur);
     renderSettings();
     renderActivityTab();
@@ -1571,7 +1627,6 @@
    };
   }
 
-  // Tab 3 stage controls
   const collapseAllBtn = document.getElementById('btn-step-collapse-all-stages');
   if (collapseAllBtn) {
    collapseAllBtn.onclick = () => {
@@ -1594,7 +1649,6 @@
    };
   }
 
-  // Guide Modal
   const guideModal = document.getElementById('modal-step-guide');
   const openG = document.getElementById('btn-step-guide');
   if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
@@ -1603,7 +1657,6 @@
   if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
   if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
 
-  // Feedback Modal
   const fbModal = document.getElementById('modal-step-feedback');
   const openFb = document.getElementById('btn-step-feedback');
   if (openFb && fbModal) openFb.onclick = () => fbModal.classList.add('open');
@@ -1626,7 +1679,6 @@
    };
   }
 
-  // Add Stage Modal
   const stageModal = document.getElementById('modal-step-add-stage');
   const openStageBtn = document.getElementById('btn-step-open-add-stage');
   if (openStageBtn && stageModal) {
@@ -1697,7 +1749,6 @@
    };
   }
 
-  // Settings buttons
   const saveGenBtn = document.getElementById('btn-step-save-general');
   if (saveGenBtn) {
    saveGenBtn.onclick = () => {
@@ -1800,15 +1851,16 @@
    renderTab2();
    renderActivityTab();
    renderSettings();
+   applySectionAccordions();
   });
   window.addEventListener('ep-step-stats-changed', renderTab2);
   window.addEventListener('ep-lang-changed', () => {
    renderTab2();
    renderActivityTab();
    renderSettings();
+   applySectionAccordions();
   });
 
-  // Tab 5 Tier 1 switch buttons
   document.querySelectorAll('[data-cfg-section]').forEach(btn => {
    btn.onclick = () => {
     cfgTier1Section = btn.getAttribute('data-cfg-section') || 'system';
@@ -1816,9 +1868,9 @@
    };
   });
 
-  // Tab 5 Tier 2 independent accordion headers
   document.querySelectorAll('[data-cfg-acc-toggle]').forEach(hdr => {
-   const toggle = () => {
+   const toggle = (e) => {
+    if (e && e.target && e.target.closest('button, input, select, [data-stop-acc]')) return;
     const key = hdr.getAttribute('data-cfg-acc-toggle');
     if (!key) return;
     cfgAccState[key] = cfgAccState[key] === false ? true : false;
@@ -1828,30 +1880,23 @@
    hdr.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
      e.preventDefault();
-     toggle();
+     toggle(e);
     }
    };
   });
 
-  // Master Template collapse/expand all buttons
   const tplCollapseAllBtn = document.getElementById('btn-tpl-collapse-all');
   if (tplCollapseAllBtn) {
    tplCollapseAllBtn.onclick = () => {
-    const cur = SC.ensureStepState();
-    (cur.step.templates || []).forEach((tpl, idx) => {
-     tplCollapseState[tpl.id || `tpl_${idx}`] = true;
-    });
-    renderTemplatesConfig(cur.step);
+    secAccState['templates-card'] = true;
+    applySectionAccordions();
    };
   }
   const tplExpandAllBtn = document.getElementById('btn-tpl-expand-all');
   if (tplExpandAllBtn) {
    tplExpandAllBtn.onclick = () => {
-    const cur = SC.ensureStepState();
-    (cur.step.templates || []).forEach((tpl, idx) => {
-     tplCollapseState[tpl.id || `tpl_${idx}`] = false;
-    });
-    renderTemplatesConfig(cur.step);
+    secAccState['templates-card'] = false;
+    applySectionAccordions();
    };
   }
  }
@@ -1860,4 +1905,5 @@
  renderTab2();
  renderActivityTab();
  renderSettings();
+ applySectionAccordions();
 })();
