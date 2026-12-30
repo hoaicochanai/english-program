@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ <title>English Program — Step Tracker</title>
+ <link rel="stylesheet" href="theme.css" />
+ <style>
+  .step-tabs-bar {
+   display:flex;
+   flex-wrap:wrap;
+   gap:6px;
+   margin-bottom:14px;
+   padding-bottom:8px;
+   border-bottom:2px solid var(--border);
+  }
+  .step-tab-btn {
+   padding:8px 14px;
+   border-radius:7px 7px 0 0;
+   border:1.5px solid var(--border);
+   border-bottom:none;
+   background:#F0F4F9;
+   color:var(--navy);
+   font-weight:700;
+   font-size:0.86rem;
+   cursor:pointer;
+   transition:all 0.15s ease;
+  }
+  .step-tab-btn.active {
+   background:var(--navy);
+   color:#fff;
+   border-color:var(--navy);
+  }
+  .tab-pane { display:none; }
+  .tab-pane.active { display:block; }
+
+  .step-sheet-scroll {
+   overflow-x:auto;
+   border:1.5px solid var(--border);
+   border-radius:8px;
+   background:#fff;
+   max-width:100%;
+  }
+  .step-sheet-table {
+   width:max-content;
+   min-width:100%;
+   border-collapse:collapse;
+   font-size:0.82rem;
+  }
+  .step-sheet-table th,
+  .step-sheet-table td {
+   border:1px solid var(--border-light);
+   text-align:center;
+   vertical-align:middle;
+  }
+  .step-sticky-col {
+   position:sticky;
+   left:0;
+   z-index:4;
+   background:#fff;
+   box-shadow:2px 0 4px rgba(0,0,0,0.06);
+  }
+  .step-sticky-right {
+   position:sticky;
+   right:0;
+   z-index:4;
+   background:#F8FAFC;
+   box-shadow:-2px 0 4px rgba(0,0,0,0.06);
+  }
+  .step-prog-compact {
+   width:100%;
+   min-width:76px;
+   max-width:118px;
+   font-size:0.74rem;
+   font-weight:700;
+   color:var(--navy);
+   border:1px solid var(--border);
+   border-radius:4px;
+   padding:2px 3px;
+   background:#fff;
+   cursor:pointer;
+  }
+  .step-cell-compact {
+   width:100%;
+   min-width:76px;
+   height:30px;
+   font-size:0.76rem;
+   font-weight:700;
+   border:1px solid #CBD5E1;
+   border-radius:4px;
+   padding:0 2px;
+   text-align:center;
+   cursor:pointer;
+   background:#fff;
+   color:#334155;
+  }
+  .step-cell-compact.status-good { background:#DCFCE7; color:#166534; border-color:#86EFAC; }
+  .step-cell-compact.status-inprocess { background:#FEF9C3; color:#854D0E; border-color:#FDE047; }
+  .step-cell-compact.status-bad { background:#FEE2E2; color:#991B1B; border-color:#FCA5A5; }
+  .step-cell-compact.status-ignore { background:#F1F5F9; color:#64748B; border-color:#CBD5E1; }
+
+  .where-pill-btn {
+   padding:3px 9px;
+   border-radius:999px;
+   border:1px solid var(--border);
+   background:#F8FAFC;
+   color:var(--navy);
+   font-size:0.76rem;
+   font-weight:700;
+   cursor:pointer;
+  }
+  .where-pill-btn:hover { background:#E2E8F0; }
+
+  .dash-kpi-grid {
+   display:grid;
+   grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+   gap:10px;
+  }
+  .dash-kpi-card {
+   border:1.5px solid var(--border);
+   border-radius:8px;
+   padding:12px 14px;
+   background:#F8FAFC;
+  }
+  .dash-kpi-label { font-size:0.78rem; font-weight:700; color:var(--text-muted); }
+  .dash-kpi-val { font-size:1.45rem; font-weight:800; color:var(--navy); margin-top:4px; }
+
+  .dash-active-lesson-card {
+   border:1.5px solid var(--border);
+   border-left:5px solid #3F7D6A;
+   border-radius:7px;
+   padding:10px 12px;
+   background:#fff;
+   display:flex;
+   flex-direction:column;
+   gap:6px;
+  }
+  .dash-chart-item {
+   border:1px solid var(--border-light);
+   border-radius:7px;
+   padding:8px 10px;
+   background:#FAFCFF;
+  }
+  .dash-chart-top {
+   display:flex;
+   justify-content:space-between;
+   font-size:0.82rem;
+   font-weight:700;
+   color:var(--navy);
+   margin-bottom:5px;
+  }
+  .dash-prog-bar-track {
+   width:100%;
+   height:8px;
+   background:#E2E8F0;
+   border-radius:999px;
+   overflow:hidden;
+  }
+  .dash-prog-bar-fill {
+   height:100%;
+   border-radius:999px;
+   transition:width 0.25s ease;
+  }
+
+  .parent-tab-btn {
+   padding:6px 12px;
+   border-radius:6px;
+   border:1.5px solid var(--border);
+   background:#F8FAFC;
+   color:var(--navy);
+   font-weight:700;
+   font-size:0.82rem;
+   cursor:pointer;
+   display:inline-flex;
+   align-items:center;
+   gap:6px;
+  }
+  .parent-tab-btn.active {
+   background:var(--navy);
+   color:#fff;
+   border-color:var(--navy);
+  }
+  .ptab-count {
+   font-size:0.72rem;
+   padding:1px 6px;
+   border-radius:999px;
+   background:rgba(0,0,0,0.08);
+  }
+  .stage-locked-box { opacity:0.9; }
+
+  .act-summary-strip {
+   display:grid;
+   grid-template-columns:repeat(3,minmax(120px,1fr));
+   gap:8px;
+   margin-bottom:10px;
+  }
+  .act-sum-box {
+   border:1px solid var(--border);
+   border-radius:6px;
+   padding:8px 10px;
+   background:#F8FAFC;
+   text-align:center;
+  }
+  .act-sum-num { font-size:1.15rem; font-weight:800; color:var(--navy); }
+  .act-sum-lbl { font-size:0.74rem; color:var(--text-muted); font-weight:700; }
+
+  .act-table-wrap {
+   overflow-x:auto;
+   border:1.5px solid var(--border);
+   border-radius:8px;
+   background:#fff;
+  }
+  .act-table {
+   width:max-content;
+   min-width:100%;
+   border-collapse:collapse;
+   font-size:0.82rem;
+  }
+  .act-table th,
+  .act-table td {
+   border:1px solid var(--border-light);
+   padding:5px 6px;
+  }
+  .act-table th {
+   background:#EFF6FF;
+   color:var(--navy);
+   font-weight:800;
+   text-align:center;
+  }
+  .act-table input[type="text"] {
+   width:100%;
+   min-width:110px;
+   border:1px solid #CBD5E1;
+   border-radius:4px;
+   padding:3px 6px;
+   font-size:0.8rem;
+  }
+  .act-sticky-1 { position:sticky; left:0; z-index:3; background:#fff; text-align:center; width:48px; }
+  .act-sticky-2 { position:sticky; left:48px; z-index:3; background:#fff; min-width:120px; }
+  .act-row-done { background:#ECFDF5; }
+  .act-row-done .act-sticky-1,
+  .act-row-done .act-sticky-2 { background:#ECFDF5; }
+
+  .cfg-tier1-bar {
+   display:flex;
+   gap:8px;
+   flex-wrap:wrap;
+   margin-bottom:12px;
+  }
+  .cfg-tier1-btn {
+   padding:8px 16px;
+   border-radius:7px;
+   border:1.5px solid var(--border);
+   background:#F8FAFC;
+   color:var(--navy);
+   font-weight:800;
+   font-size:0.86rem;
+   cursor:pointer;
+  }
+  .cfg-tier1-btn.active {
+   background:var(--navy);
+   color:#fff;
+   border-color:var(--navy);
+  }
+
+  .sec-acc-header,
+  .cfg-acc-header {
+   display:flex;
+   justify-content:space-between;
+   align-items:center;
+   gap:8px;
+   flex-wrap:wrap;
+   cursor:pointer;
+   user-select:none;
+  }
+  .card.is-collapsed > .sec-acc-body,
+  .card.is-collapsed > .cfg-acc-body {
+   display:none;
+  }
+
+  .swatch-row { display:inline-flex; gap:3px; flex-wrap:wrap; align-items:center; }
+  .swatch-btn {
+   width:16px;
+   height:16px;
+   border-radius:50%;
+   border:1.5px solid rgba(0,0,0,0.2);
+   cursor:pointer;
+   padding:0;
+  }
+  .swatch-btn.active {
+   outline:2px solid var(--navy);
+   outline-offset:1px;
+  }
+
+  .tpl-split-layout {
+   display:grid;
+   grid-template-columns:250px 1fr;
+   gap:12px;
+   align-items:start;
+  }
+  @media (max-width:820px) {
+   .tpl-split-layout { grid-template-columns:1fr; }
+  }
+  .tpl-list-pane {
+   border:1.5px solid var(--border);
+   border-radius:7px;
+   padding:8px;
+   background:#F8FAFC;
+   display:flex;
+   flex-direction:column;
+   gap:6px;
+  }
+  .tpl-list-item {
+   border:1px solid var(--border-light);
+   border-radius:6px;
+   padding:8px 10px;
+   background:#fff;
+   cursor:pointer;
+  }
+  .tpl-list-item.active {
+   border-color:var(--navy);
+   background:#EFF6FF;
+  }
+  .tpl-editor-pane {
+   border:1.5px solid var(--border);
+   border-radius:7px;
+   padding:12px;
+   background:#FAFCFF;
+  }
+  .tpl-col-chip {
+   display:inline-flex;
+   align-items:center;
+   gap:4px;
+   background:#fff;
+   border:1px solid var(--border);
+   border-radius:6px;
+   padding:3px 6px;
+  }
+ </style>
+</head>
+<body>
+ <div id="ep-header-mount"></div>
+
+ <main class="container" id="step-main-container">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+   <div>
+    <h1 style="margin:0;font-size:1.35rem;color:var(--navy);">⏱️ Step Tracker — Chấm Công & Lộ Trình</h1>
+    <div style="font-size:0.84rem;color:var(--text-muted);">Quản lý Slot tuần, lộ trình giáo trình, chi tiết hoạt động và Master Template.</div>
+   </div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;">
+    <button type="button" class="btn btn-xs btn-outline" id="btn-step-toggle-wide">↔ Mở rộng khung</button>
+    <button type="button" class="btn btn-xs btn-outline" id="btn-step-guide">📖 Hướng dẫn</button>
+    <button type="button" class="btn btn-xs btn-outline" id="btn-step-feedback">💡 Đề xuất</button>
+   </div>
+  </div>
+
+  <div class="step-tabs-bar" role="tablist">
+   <button type="button" class="step-tab-btn active" data-step-tab="dashboard">📊 Dashboard</button>
+   <button type="button" class="step-tab-btn" data-step-tab="weekly">🗓️ Bảng Tuần</button>
+   <button type="button" class="step-tab-btn" data-step-tab="curriculum">📚 Lộ Trình Giáo Trình</button>
+   <button type="button" class="step-tab-btn" data-step-tab="activity">📝 Chi Tiết Hoạt Động</button>
+   <button type="button" class="step-tab-btn" data-step-tab="settings">⚙️ Cấu Hình & Template</button>
+  </div>
+
+  <!-- TAB 1: DASHBOARD -->
+  <section class="tab-pane active" id="step-pane-dashboard">
+   <div class="card" data-sec-acc="dash-kpi" style="margin-bottom:12px;">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="dash-kpi" role="button" tabindex="0" aria-expanded="true">
+     <h2 style="margin:0;font-size:1rem;">📈 Tổng Quan Giờ Học</h2>
+     <span data-sec-chevron="dash-kpi">▾</span>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div class="dash-kpi-grid">
+      <div class="dash-kpi-card">
+       <div class="dash-kpi-label">Tổng giờ thực học</div>
+       <div class="dash-kpi-val" id="step-kpi-total-hours">0.0 giờ</div>
+      </div>
+      <div class="dash-kpi-card">
+       <div class="dash-kpi-label">Số ngày đã học</div>
+       <div class="dash-kpi-val" id="step-kpi-study-days">0 ngày</div>
+      </div>
+      <div class="dash-kpi-card">
+       <div class="dash-kpi-label">Mốc 200 giờ tiếp theo</div>
+       <div class="dash-kpi-val" id="step-kpi-next-200h">0.0 / 200h</div>
+      </div>
+     </div>
+    </div>
+   </div>
+
+   <div class="card" data-sec-acc="dash-active" style="margin-bottom:12px;">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="dash-active" role="button" tabindex="0" aria-expanded="true">
+     <div style="display:flex;align-items:center;gap:8px;">
+      <h2 style="margin:0;font-size:1rem;">▶ Bài Học Đang Triển Khai</h2>
+      <span data-sec-chevron="dash-active">▾</span>
+     </div>
+     <button type="button" class="btn btn-xs btn-outline" id="btn-dash-goto-activity" data-stop-acc="1">Mở Tab Chi Tiết →</button>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div id="step-dash-active-lessons" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;"></div>
+    </div>
+   </div>
+
+   <div class="card" data-sec-acc="dash-chart">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="dash-chart" role="button" tabindex="0" aria-expanded="true">
+     <h2 style="margin:0;font-size:1rem;">📊 Phân Bổ Giờ Theo Giáo Trình</h2>
+     <span data-sec-chevron="dash-chart">▾</span>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div id="step-dash-hours-chart" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 2: WEEKLY SHEET -->
+  <section class="tab-pane" id="step-pane-weekly">
+   <div class="card" data-sec-acc="weekly-grid">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="weekly-grid" role="button" tabindex="0" aria-expanded="true">
+     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span class="badge badge-navy" id="step-week-tag">Tuần 1</span>
+      <h2 style="margin:0;font-size:1rem;" id="step-week-range-title">–</h2>
+      <span data-sec-chevron="weekly-grid">▾</span>
+     </div>
+     <div style="display:flex;gap:5px;flex-wrap:wrap;" data-stop-acc="1">
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-prev-week">← Tuần trước</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-curr-week">Hôm nay</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-next-week">Tuần sau →</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-scroll-start">⇤ Đầu</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-scroll-end">Cuối ⇥</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-toggle-view-mode">🧩 Chế độ: Bảng đầy đủ</button>
+     </div>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div id="step-where-jump-bar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+
+     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:0.84rem;font-weight:700;color:var(--navy);">
+      <span id="step-week-stats-line">Tuần này: 0.0 / 15 giờ (0%)</span>
+      <span style="font-size:0.76rem;color:var(--text-muted);">Phím tắt: 1=Good • 2=Inprocess • 3=Bad • 4=Ignore • 0=Xóa</span>
+     </div>
+     <div class="dash-prog-bar-track" style="margin-bottom:10px;">
+      <div class="dash-prog-bar-fill" id="step-week-progress-bar" style="width:0%;background:var(--good);"></div>
+     </div>
+
+     <div class="step-sheet-scroll" id="step-sheet-scroll-box">
+      <table class="step-sheet-table">
+       <thead id="step-sheet-thead"></thead>
+       <tbody id="step-sheet-tbody"></tbody>
+      </table>
+     </div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 3: CURRICULUM ROADMAP -->
+  <section class="tab-pane" id="step-pane-curriculum">
+   <div class="card" data-sec-acc="curr-stats" style="margin-bottom:12px;">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="curr-stats" role="button" tabindex="0" aria-expanded="true">
+     <h2 style="margin:0;font-size:1rem;">📊 Thống Kê Giờ Học Theo Giáo Trình</h2>
+     <span data-sec-chevron="curr-stats">▾</span>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div style="overflow-x:auto;">
+      <table class="table-compact" style="width:100%;">
+       <thead>
+        <tr>
+         <th>Bộ Lớn</th>
+         <th>Giáo Trình Con</th>
+         <th>Tổng Giờ</th>
+         <th>Số Ngày</th>
+         <th>Good Slots</th>
+        </tr>
+       </thead>
+       <tbody id="step-curriculum-stats-tbody"></tbody>
+      </table>
+     </div>
+    </div>
+   </div>
+
+   <div class="card" data-sec-acc="curr-roadmap">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="curr-roadmap" role="button" tabindex="0" aria-expanded="true">
+     <div style="display:flex;align-items:center;gap:8px;">
+      <h2 style="margin:0;font-size:1rem;">📚 Lộ Trình Giai Đoạn & Danh Sách Bài Học</h2>
+      <span data-sec-chevron="curr-roadmap">▾</span>
+     </div>
+     <div style="display:flex;gap:5px;flex-wrap:wrap;" data-stop-acc="1">
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-collapse-all-stages">Thu gọn tất cả</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-step-expand-all-stages">Mở tất cả</button>
+      <button type="button" class="btn btn-xs btn-primary" id="btn-step-open-add-stage">➕ Thêm giai đoạn</button>
+     </div>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div id="step-parent-tabs-bar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"></div>
+     <div id="step-stages-container"></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 4: ACTIVITY DETAILS -->
+  <section class="tab-pane" id="step-pane-activity">
+   <div class="card" data-sec-acc="act-main">
+    <div class="card-header sec-acc-header" data-sec-acc-toggle="act-main" role="button" tabindex="0" aria-expanded="true">
+     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <h2 style="margin:0;font-size:1rem;">📝 Chi Tiết Hoạt Động Bài Học</h2>
+      <span class="badge badge-navy" id="step-act-sync-badge">Đang học</span>
+      <span class="badge badge-outline" id="step-act-active-tpl-badge">Template: —</span>
+      <span data-sec-chevron="act-main">▾</span>
+     </div>
+     <div style="display:flex;gap:5px;flex-wrap:wrap;" data-stop-acc="1">
+      <button type="button" class="btn btn-xs btn-primary" id="btn-act-add-row">➕ Thêm dòng mới</button>
+      <button type="button" class="btn btn-xs btn-outline" id="btn-act-quick-complete">⚡ Hoàn thành nhanh</button>
+      <button type="button" class="btn btn-xs btn-danger" id="btn-act-reset-lesson">↺ Xóa bảng bài này</button>
+     </div>
+    </div>
+    <div class="card-body sec-acc-body">
+     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:10px;">
+      <div>
+       <label style="font-size:0.78rem;font-weight:700;color:var(--navy);">1. Bộ Giáo Trình Lớn</label>
+       <select class="form-control" id="step-act-parent-sel"></select>
+      </div>
+      <div>
+       <label style="font-size:0.78rem;font-weight:700;color:var(--navy);">2. Giáo Trình Con</label>
+       <select class="form-control" id="step-act-program-sel"></select>
+      </div>
+      <div>
+       <label style="font-size:0.78rem;font-weight:700;color:var(--navy);">3. Bài Học</label>
+       <select class="form-control" id="step-act-lesson-sel"></select>
+      </div>
+      <div>
+       <label style="font-size:0.78rem;font-weight:700;color:var(--navy);">4. Áp dụng Master Template</label>
+       <div style="display:flex;gap:4px;">
+        <select class="form-control" id="step-act-template-sel"></select>
+        <button type="button" class="btn btn-xs btn-outline" id="btn-act-apply-template">📥 Áp dụng</button>
+       </div>
+      </div>
+     </div>
+
+     <div class="act-summary-strip">
+      <div class="act-sum-box">
+       <div class="act-sum-num" id="step-act-sum-total">0</div>
+       <div class="act-sum-lbl">Tổng bước</div>
+      </div>
+      <div class="act-sum-box">
+       <div class="act-sum-num" id="step-act-sum-done" style="color:var(--good);">0</div>
+       <div class="act-sum-lbl">Đã xong</div>
+      </div>
+      <div class="act-sum-box">
+       <div class="act-sum-num" id="step-act-sum-left">0</div>
+       <div class="act-sum-lbl">Còn lại</div>
+      </div>
+     </div>
+
+     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:0.84rem;font-weight:700;color:var(--navy);">
+      <span id="step-act-progress-text">Tiến độ: 0 / 0 bước (0%)</span>
+     </div>
+     <div class="dash-prog-bar-track" style="margin-bottom:10px;">
+      <div class="dash-prog-bar-fill" id="step-act-progress-bar" style="width:0%;background:var(--good);"></div>
+     </div>
+
+     <div class="act-table-wrap">
+      <table class="act-table">
+       <thead id="step-act-thead"></thead>
+       <tbody id="step-act-tbody"></tbody>
+      </table>
+     </div>
+    </div>
+   </div>
+  </section>
+
+  <!-- TAB 5: SETTINGS & TEMPLATES -->
+  <section class="tab-pane" id="step-pane-settings">
+   <div class="cfg-tier1-bar" role="tablist">
+    <button type="button" class="cfg-tier1-btn active" id="btn-cfg-tier1-system" data-cfg-section="system" role="tab" aria-selected="true">⚙️ Cấu Hình Hệ Thống</button>
+    <button type="button" class="cfg-tier1-btn" id="btn-cfg-tier1-templates" data-cfg-section="templates" role="tab" aria-selected="false">🧩 Master Templates</button>
+   </div>
+
+   <div id="step-cfg-section-system">
+    <div class="card" data-cfg-acc="general" style="margin-bottom:12px;">
+     <div class="card-header cfg-acc-header" data-cfg-acc-toggle="general" role="button" tabindex="0" aria-expanded="true">
+      <h2 style="margin:0;font-size:1rem;">🗓️ Tham Số Chung</h2>
+      <span data-cfg-chevron="general">▾</span>
+     </div>
+     <div class="card-body cfg-acc-body">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;">
+       <div>
+        <label style="font-size:0.8rem;font-weight:700;color:var(--navy);">Ngày bắt đầu (DD/MM/YYYY)</label>
+        <input type="text" class="form-control" id="step-cfg-start-date" />
+       </div>
+       <div>
+        <label style="font-size:0.8rem;font-weight:700;color:var(--navy);">Phút / Slot</label>
+        <input type="number" class="form-control" id="step-cfg-slot-mins" min="5" max="180" />
+       </div>
+       <div>
+        <label style="font-size:0.8rem;font-weight:700;color:var(--navy);">Mục tiêu giờ / tuần</label>
+        <input type="number" class="form-control" id="step-cfg-weekly-target" min="1" max="100" />
+       </div>
+       <div>
+        <button type="button" class="btn btn-primary" id="btn-step-save-general">💾 Lưu tham số</button>
+       </div>
+      </div>
+     </div>
+    </div>
+
+    <div class="card" data-cfg-acc="slots" style="margin-bottom:12px;">
+     <div class="card-header cfg-acc-header" data-cfg-acc-toggle="slots" role="button" tabindex="0" aria-expanded="true">
+      <div style="display:flex;align-items:center;gap:8px;">
+       <h2 style="margin:0;font-size:1rem;">📍 Quản Lý Slots</h2>
+       <span data-cfg-chevron="slots">▾</span>
+      </div>
+      <div style="display:flex;gap:5px;" data-stop-acc="1">
+       <button type="button" class="btn btn-xs btn-outline" id="btn-step-reset-slot-colors">🎨 Reset màu Slot</button>
+       <button type="button" class="btn btn-xs btn-primary" id="btn-step-add-slot">➕ Thêm Slot</button>
+      </div>
+     </div>
+     <div class="card-body cfg-acc-body">
+      <div style="overflow-x:auto;">
+       <table class="table-compact" style="width:100%;">
+        <thead>
+         <tr>
+          <th style="width:44px;">#</th>
+          <th>Where (Cụm)</th>
+          <th>Tên Slot</th>
+          <th>Màu tiêu đề</th>
+          <th>Trạng thái</th>
+          <th style="width:54px;">Xóa</th>
+         </tr>
+        </thead>
+        <tbody id="step-slots-tbody"></tbody>
+       </table>
+      </div>
+     </div>
+    </div>
+
+    <div class="card" data-cfg-acc="curricula">
+     <div class="card-header cfg-acc-header" data-cfg-acc-toggle="curricula" role="button" tabindex="0" aria-expanded="true">
+      <h2 style="margin:0;font-size:1rem;">📁 Bộ Giáo Trình Lớn & Giáo Trình Con</h2>
+      <span data-cfg-chevron="curricula">▾</span>
+     </div>
+     <div class="card-body cfg-acc-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+       <input type="text" class="form-control" id="step-new-pgroup-name" placeholder="Tên Bộ Giáo Trình Lớn mới..." style="max-width:260px;" />
+       <button type="button" class="btn btn-sm btn-outline" id="btn-step-add-pgroup">➕ Thêm Bộ Lớn</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+       <select class="form-control" id="step-child-pgroup-select" style="max-width:220px;"></select>
+       <input type="text" class="form-control" id="step-new-pchild-name" placeholder="Tên Giáo Trình Con mới..." style="max-width:220px;" />
+       <input type="color" id="step-new-pchild-color" value="#3F7D6A" style="width:36px;height:32px;border:1px solid var(--border);border-radius:4px;" />
+       <button type="button" class="btn btn-sm btn-primary" id="btn-step-add-pchild">➕ Thêm Giáo Trình Con</button>
+      </div>
+      <div id="step-program-groups-tree"></div>
+     </div>
+    </div>
+   </div>
+
+   <div id="step-cfg-section-templates" style="display:none;">
+    <div class="card" data-sec-acc="templates-card">
+     <div class="card-header sec-acc-header" data-sec-acc-toggle="templates-card" role="button" tabindex="0" aria-expanded="true">
+      <div style="display:flex;align-items:center;gap:8px;">
+       <h2 style="margin:0;font-size:1rem;">🧩 Master Templates</h2>
+       <span data-sec-chevron="templates-card">▾</span>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;" data-stop-acc="1">
+       <button type="button" class="btn btn-xs btn-outline" id="btn-tpl-expand-all">Mở khung</button>
+       <button type="button" class="btn btn-xs btn-outline" id="btn-tpl-collapse-all">Thu khung</button>
+       <button type="button" class="btn btn-xs btn-primary" id="btn-tpl-add-new">➕ Tạo Template mới</button>
+      </div>
+     </div>
+     <div class="card-body sec-acc-body">
+      <div id="step-templates-container" class="tpl-split-layout"></div>
+     </div>
+    </div>
+   </div>
+  </section>
+ </main>
+
+ <!-- Double Confirm Modal -->
+ <div class="modal-backdrop" id="modal-step-double-confirm">
+  <div class="modal-box" style="max-width:460px;">
+   <div class="modal-header">
+    <h3 id="step-dc-title" style="margin:0;">Xác nhận thao tác</h3>
+    <button type="button" class="btn btn-xs btn-subtle" id="btn-step-dc-close">✕</button>
+   </div>
+   <div class="modal-body">
+    <div style="margin-bottom:8px;"><span class="badge badge-warn" id="step-dc-step-badge">Xác nhận lần 1 / 2</span></div>
+    <div id="step-dc-message" style="font-size:0.9rem;line-height:1.5;"></div>
+   </div>
+   <div class="modal-footer">
+    <button type="button" class="btn btn-subtle" id="btn-step-dc-cancel">Hủy</button>
+    <button type="button" class="btn btn-outline" id="btn-step-dc-next">Tiếp tục tới Bước 2 →</button>
+   </div>
+  </div>
+ </div>
+
+ <!-- Add Stage Modal -->
+ <div class="modal-backdrop" id="modal-step-add-stage">
+  <div class="modal-box" style="max-width:520px;">
+   <div class="modal-header">
+    <h3 style="margin:0;">➕ Thêm Giai Đoạn Giáo Trình</h3>
+    <button type="button" class="btn btn-xs btn-subtle" id="btn-close-stage-x">✕</button>
+   </div>
+   <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;">
+    <div>
+     <label style="font-size:0.8rem;font-weight:700;">Giáo Trình Con</label>
+     <select class="form-control" id="step-stage-program"></select>
+    </div>
+    <div>
+     <label style="font-size:0.8rem;font-weight:700;">Tên giai đoạn</label>
+     <input type="text" class="form-control" id="step-stage-name" placeholder="VD: Giai đoạn 1 — Nền tảng" />
+    </div>
+    <div>
+     <label style="font-size:0.8rem;font-weight:700;">Mục tiêu giai đoạn</label>
+     <input type="text" class="form-control" id="step-stage-goal" placeholder="VD: Hoàn thành 10 bài đầu" />
+    </div>
+    <div>
+     <label style="font-size:0.8rem;font-weight:700;">Danh sách bài (mỗi dòng 1 bài, ưu tiên hơn số lượng)</label>
+     <textarea class="form-control" id="step-stage-custom-list" rows="4" placeholder="Baseball Pig&#10;Fat Man&#10;Green Tea Lessons"></textarea>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 100px;gap:8px;">
+     <div>
+      <label style="font-size:0.8rem;font-weight:700;">Tiền tố tự động</label>
+      <input type="text" class="form-control" id="step-stage-prefix" value="Lesson" />
+     </div>
+     <div>
+      <label style="font-size:0.8rem;font-weight:700;">Số bài</label>
+      <input type="number" class="form-control" id="step-stage-count" value="10" min="1" max="200" />
+     </div>
+    </div>
+   </div>
+   <div class="modal-footer">
+    <button type="button" class="btn btn-subtle" id="btn-close-stage-cancel">Hủy</button>
+    <button type="button" class="btn btn-primary" id="btn-save-new-stage">Tạo giai đoạn</button>
+   </div>
+  </div>
+ </div>
+
+ <!-- Guide Modal -->
+ <div class="modal-backdrop" id="modal-step-guide">
+  <div class="modal-box" style="max-width:500px;">
+   <div class="modal-header">
+    <h3 style="margin:0;">📖 Hướng Dẫn Step Tracker</h3>
+    <button type="button" class="btn btn-xs btn-subtle" id="btn-close-step-guide-x">✕</button>
+   </div>
+   <div class="modal-body" style="font-size:0.88rem;line-height:1.55;">
+    <ul style="margin:0;padding-left:18px;">
+     <li><b>Dashboard:</b> Theo dõi tổng giờ học, bài đang triển khai và phân bổ giờ theo giáo trình.</li>
+     <li><b>Bảng Tuần:</b> Chấm công nhanh bằng phím <code>1–4</code> (Good/Inprocess/Bad/Ignore), <code>0</code> để xóa.</li>
+     <li><b>Lộ Trình Giáo Trình:</b> Quản lý giai đoạn theo từng Bộ Lớn, mở khóa tuần tự kèm xác nhận 2 bước.</li>
+     <li><b>Chi Tiết Hoạt Động:</b> Theo dõi từng ngày/bước của bài học, áp dụng hoặc lưu Master Template.</li>
+    </ul>
+   </div>
+   <div class="modal-footer">
+    <button type="button" class="btn btn-primary" id="btn-close-step-guide-ok">Đã hiểu</button>
+   </div>
+  </div>
+ </div>
+
+ <!-- Feedback Modal -->
+ <div class="modal-backdrop" id="modal-step-feedback">
+  <div class="modal-box" style="max-width:460px;">
+   <div class="modal-header">
+    <h3 style="margin:0;">💡 Đề Xuất Nâng Cấp</h3>
+    <button type="button" class="btn btn-xs btn-subtle" id="btn-close-step-fb-x">✕</button>
+   </div>
+   <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;font-size:0.88rem;">
+    <label><input type="checkbox" value="Export CSV" /> Xuất báo cáo giờ học CSV</label>
+    <label><input type="checkbox" value="Streak reminder" /> Nhắc chuỗi ngày học</label>
+    <label><input type="checkbox" value="Shortcut map" /> Tùy chỉnh phím tắt</label>
+    <textarea class="form-control" id="step-fb-note" rows="3" placeholder="Ghi chú thêm..."></textarea>
+   </div>
+   <div class="modal-footer">
+    <button type="button" class="btn btn-subtle" id="btn-close-step-fb-cancel">Đóng</button>
+    <button type="button" class="btn btn-primary" id="btn-send-step-fb">Copy đề xuất</button>
+   </div>
+  </div>
+ </div>
+
+ <script src="ep-core.js"></script>
+ <script src="step-core.js"></script>
+ <script src="step-main.js"></script>
+ <script src="step-extra.js"></script>
+ <script src="ep-header.js"></script>
+</body>
+</html>

@@ -20,3 +20,5 @@
 
 #### 3. Lịch Sử Chốt Bản Chính Thức Tự Động
 * **[29/12/2026]** Hoàn thiện kiến trúc tự động hóa GitHub Actions (`sync-to-drive.yml` + `promote-beta.yml`) và Step Tracker V6.1.
+
+* **[30/12/2026 15:20]** Chốt lên Chính Thức: Chốt bản nâng cấp từ /beta
