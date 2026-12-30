@@ -17,6 +17,11 @@
  let actProgramId = null;
  let actLessonId = null;
 
+ // Tab 5 Tier 1 & Tier 2 Accordion State
+ let cfgTier1Section = 'system'; // 'system' | 'templates'
+ const cfgAccState = { general: true, slots: true, curricula: true };
+ const tplCollapseState = {};
+
  function escapeHTML(str) {
   return String(str || '')
    .replace(/&/g, '&amp;')
@@ -722,6 +727,35 @@
  // ==========================================
  // V6.3 TAB 5: CẤU HÌNH SLOT, GIÁO TRÌNH & MASTER TEMPLATE (FULL DEFAULT ROWS + DUPLICATE)
  // ==========================================
+ function applyCfgTier1AndAccordions() {
+  const sysBtn = document.getElementById('btn-cfg-tier1-system');
+  const tplBtn = document.getElementById('btn-cfg-tier1-templates');
+  const sysSec = document.getElementById('step-cfg-section-system');
+  const tplSec = document.getElementById('step-cfg-section-templates');
+
+  const isSys = cfgTier1Section !== 'templates';
+  if (sysBtn) {
+   sysBtn.classList.toggle('active', isSys);
+   sysBtn.setAttribute('aria-selected', isSys ? 'true' : 'false');
+  }
+  if (tplBtn) {
+   tplBtn.classList.toggle('active', !isSys);
+   tplBtn.setAttribute('aria-selected', !isSys ? 'true' : 'false');
+  }
+  if (sysSec) sysSec.style.display = isSys ? '' : 'none';
+  if (tplSec) tplSec.style.display = !isSys ? '' : 'none';
+
+  Object.keys(cfgAccState).forEach(key => {
+   const isOpen = cfgAccState[key] !== false;
+   const card = document.querySelector(`[data-cfg-acc="${key}"]`);
+   const header = document.querySelector(`[data-cfg-acc-toggle="${key}"]`);
+   const chev = document.querySelector(`[data-cfg-chevron="${key}"]`);
+   if (card) card.classList.toggle('is-collapsed', !isOpen);
+   if (header) header.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+   if (chev) chev.textContent = isOpen ? '▾' : '▸';
+  });
+ }
+
  function renderTemplatesConfig(step) {
   const container = document.getElementById('step-templates-container');
   if (!container) return;
@@ -735,6 +769,11 @@
   container.innerHTML = templates.map((tpl, tIdx) => {
    const cols = tpl.columns || [];
    const dRows = tpl.defaultRows || [];
+   const tplKey = tpl.id || `tpl_${tIdx}`;
+   if (typeof tplCollapseState[tplKey] === 'undefined') {
+    tplCollapseState[tplKey] = false;
+   }
+   const isCollapsed = Boolean(tplCollapseState[tplKey]);
 
    const colsHtml = cols.map((col, cIdx) => `
     <div class="tpl-col-chip">
@@ -779,28 +818,42 @@
    ` : `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">Chưa có dòng mẫu nào. Bấm <b>"➕ Thêm dòng mẫu"</b> để tạo sẵn các ngày/bước.</div>`;
 
    return `
-    <div class="tpl-card" style="margin-bottom:12px;">
-     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-      <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px;">
+    <div class="tpl-accordion-card ${isCollapsed ? 'is-collapsed' : ''}" data-tpl-acc-key="${escapeHTML(tplKey)}">
+     <div class="tpl-accordion-header" data-tpl-header-toggle="${escapeHTML(tplKey)}">
+      <div class="tpl-title-trigger">
+       <span class="cfg-accordion-chevron">${isCollapsed ? '▸' : '▾'}</span>
        <span class="badge badge-navy">#${tIdx + 1}</span>
        <input type="text" class="form-control" style="font-weight:700;color:var(--navy);max-width:280px;" value="${escapeHTML(tpl.name)}" data-tpl-name="${tIdx}" />
        <span style="font-size:0.78rem;color:var(--text-muted);">(${cols.length} cột • ${dRows.length} dòng mẫu)</span>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;" data-tpl-actions-stop="1">
        <button type="button" class="btn btn-xs btn-outline" data-tpl-add-col="${tIdx}">➕ Thêm cột</button>
        <button type="button" class="btn btn-xs btn-outline" data-tpl-add-row="${tIdx}">➕ Thêm dòng mẫu</button>
        <button type="button" class="btn btn-xs btn-outline" data-tpl-dup="${tIdx}" title="Nhân bản template này để chỉnh sửa nhanh">📋 Nhân bản</button>
        ${templates.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-tpl-del="${tIdx}">✖ Xóa Template</button>` : ''}
       </div>
      </div>
-     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-      <span style="font-size:0.8rem;font-weight:700;color:var(--text-muted);">Các cột hoạt động:</span>
-      ${colsHtml}
+     <div class="tpl-accordion-body">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+       <span style="font-size:0.8rem;font-weight:700;color:var(--text-muted);">Các cột hoạt động:</span>
+       ${colsHtml}
+      </div>
+      ${rowsTableHtml}
      </div>
-     ${rowsTableHtml}
     </div>
    `;
   }).join('');
+
+  // Toggle accordion by clicking template header (excluding input rename & action buttons)
+  container.querySelectorAll('[data-tpl-header-toggle]').forEach(hdr => {
+   hdr.onclick = (e) => {
+    if (e.target.closest('input, button, [data-tpl-actions-stop]')) return;
+    const key = hdr.getAttribute('data-tpl-header-toggle');
+    tplCollapseState[key] = !tplCollapseState[key];
+    const cur = SC.ensureStepState();
+    renderTemplatesConfig(cur.step);
+   };
+  });
 
   // Rename template
   container.querySelectorAll('[data-tpl-name]').forEach(inp => {
@@ -1332,8 +1385,9 @@
    });
   }
 
-  // V6.3: Render Master Templates section
+  // V6.3: Render Master Templates section & sync Tier 1 / Tier 2 states
   renderTemplatesConfig(step);
+  applyCfgTier1AndAccordions();
  }
 
  function bindExtraEvents() {
@@ -1753,6 +1807,53 @@
    renderActivityTab();
    renderSettings();
   });
+
+  // Tab 5 Tier 1 switch buttons
+  document.querySelectorAll('[data-cfg-section]').forEach(btn => {
+   btn.onclick = () => {
+    cfgTier1Section = btn.getAttribute('data-cfg-section') || 'system';
+    applyCfgTier1AndAccordions();
+   };
+  });
+
+  // Tab 5 Tier 2 independent accordion headers
+  document.querySelectorAll('[data-cfg-acc-toggle]').forEach(hdr => {
+   const toggle = () => {
+    const key = hdr.getAttribute('data-cfg-acc-toggle');
+    if (!key) return;
+    cfgAccState[key] = cfgAccState[key] === false ? true : false;
+    applyCfgTier1AndAccordions();
+   };
+   hdr.onclick = toggle;
+   hdr.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+     e.preventDefault();
+     toggle();
+    }
+   };
+  });
+
+  // Master Template collapse/expand all buttons
+  const tplCollapseAllBtn = document.getElementById('btn-tpl-collapse-all');
+  if (tplCollapseAllBtn) {
+   tplCollapseAllBtn.onclick = () => {
+    const cur = SC.ensureStepState();
+    (cur.step.templates || []).forEach((tpl, idx) => {
+     tplCollapseState[tpl.id || `tpl_${idx}`] = true;
+    });
+    renderTemplatesConfig(cur.step);
+   };
+  }
+  const tplExpandAllBtn = document.getElementById('btn-tpl-expand-all');
+  if (tplExpandAllBtn) {
+   tplExpandAllBtn.onclick = () => {
+    const cur = SC.ensureStepState();
+    (cur.step.templates || []).forEach((tpl, idx) => {
+     tplCollapseState[tpl.id || `tpl_${idx}`] = false;
+    });
+    renderTemplatesConfig(cur.step);
+   };
+  }
  }
 
  bindExtraEvents();

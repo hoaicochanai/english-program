@@ -290,6 +290,127 @@
   margin-bottom: 12px;
   background: #FAFCFF;
  }
+ /* Tab 5 - Tier 1 Switch & Tier 2 Independent Accordions */
+ .cfg-tier1-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+ }
+ .cfg-tier1-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: #F8FAFC;
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+ }
+ .cfg-tier1-btn:hover {
+  background: #EEF4FB;
+  border-color: var(--navy);
+ }
+ .cfg-tier1-btn.active {
+  background: var(--navy);
+  color: #fff;
+  border-color: var(--navy);
+  box-shadow: 0 2px 6px rgba(0, 45, 98, 0.18);
+ }
+ .cfg-accordion-card {
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  margin-bottom: 12px;
+  overflow: hidden;
+ }
+ .cfg-accordion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #F8FAFC;
+  border-bottom: 1px solid var(--border-light);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease;
+ }
+ .cfg-accordion-header:hover {
+  background: #EEF4FB;
+ }
+ .cfg-accordion-card.is-collapsed .cfg-accordion-header {
+  border-bottom: none;
+ }
+ .cfg-accordion-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+ }
+ .cfg-accordion-chevron {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--navy);
+  width: 16px;
+  text-align: center;
+ }
+ .cfg-accordion-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--navy);
+ }
+ .cfg-accordion-body {
+  padding: 14px 16px;
+ }
+ .cfg-accordion-card.is-collapsed .cfg-accordion-body {
+  display: none;
+ }
+ .tpl-accordion-card {
+  border: 1.5px solid var(--border);
+  border-left: 5px solid var(--navy);
+  border-radius: 8px;
+  background: #FAFCFF;
+  margin-bottom: 12px;
+  overflow: hidden;
+ }
+ .tpl-accordion-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: #F1F5F9;
+  border-bottom: 1px solid var(--border-light);
+  cursor: pointer;
+  user-select: none;
+ }
+ .tpl-accordion-header:hover {
+  background: #E6EEF8;
+ }
+ .tpl-accordion-card.is-collapsed .tpl-accordion-header {
+  border-bottom: none;
+ }
+ .tpl-accordion-body {
+  padding: 12px 14px;
+ }
+ .tpl-accordion-card.is-collapsed .tpl-accordion-body {
+  display: none;
+ }
+ .tpl-title-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 220px;
+ }
  </style>
 </head>
 <body>
@@ -364,7 +485,7 @@
    </div>
   </section>
 
-  <!-- TAB 2: LỊCH CHẤM CÔNG TUẦN (GIỮ NGUYÊN 100% LOGIC & UI GỐC) -->
+  <!-- TAB 2: LỊCH CHẤM CÔNG TUẦN -->
   <section id="step-pane-weekly" class="tab-pane">
    <div class="card">
     <div class="card-header">
@@ -408,7 +529,7 @@
    </div>
   </section>
 
-  <!-- TAB 3: LỘ TRÌNH GIÁO TRÌNH (GIỮ NGUYÊN 100% LOGIC & UI GỐC) -->
+  <!-- TAB 3: LỘ TRÌNH GIÁO TRÌNH -->
   <section id="step-pane-curriculum" class="tab-pane">
    <div class="card">
     <div class="card-header">
@@ -453,7 +574,7 @@
    </div>
   </section>
 
-  <!-- TAB 4: CHI TIẾT HOẠT ĐỘNG BÀI HỌC (PHÂN CẤP THÔNG MINH) -->
+  <!-- TAB 4: CHI TIẾT HOẠT ĐỘNG BÀI HỌC -->
   <section id="step-pane-activity" class="tab-pane">
    <div class="card">
     <div class="card-header">
@@ -510,100 +631,131 @@
    </div>
   </section>
 
-  <!-- TAB 5: CẤU HÌNH SLOT, GIÁO TRÌNH & MASTER TEMPLATE -->
+  <!-- TAB 5: CẤU HÌNH SLOT, GIÁO TRÌNH & MASTER TEMPLATE (TẦNG 1 + TẦNG 2 ACCORDION) -->
   <section id="step-pane-settings" class="tab-pane">
-   <div class="card">
-    <div class="card-header">
-     <div class="card-title-wrap">
-      <span class="card-tag" data-i18n="General">Tham số chung</span>
-      <h2 class="card-title" data-i18n="📅 Start Date, Minutes / Slot & Weekly Target">📅 Ngày Bắt Đầu, Phút Thực Học / Slot & Mục Tiêu Tuần</h2>
-     </div>
-    </div>
-    <div class="grid-3">
-     <div class="form-group">
-      <label class="form-label">Thứ Hai Tuần 1 (DD/MM/YYYY)</label>
-      <input type="text" id="step-cfg-start-date" class="form-control input-date-vn" placeholder="DD/MM/YYYY" />
-     </div>
-     <div class="form-group">
-      <label class="form-label">Phút thực học / 1 Slot</label>
-      <input type="number" id="step-cfg-slot-mins" class="form-control" min="5" max="180" value="25" />
-     </div>
-     <div class="form-group">
-      <label class="form-label">Mục tiêu giờ / tuần</label>
-      <input type="number" id="step-cfg-weekly-target" class="form-control" min="1" max="100" value="15" />
-     </div>
-    </div>
-    <button type="button" id="btn-step-save-general" class="btn">💾 Lưu tham số chung</button>
+   <!-- Tầng 1: 2 nút chuyển nhanh ngang hàng -->
+   <div class="cfg-tier1-bar" role="tablist" aria-label="Phân khu Cấu hình & Master Template">
+    <button type="button" id="btn-cfg-tier1-system" class="cfg-tier1-btn active" data-cfg-section="system" aria-selected="true">
+     ⚙️ 1. Cấu Hình Hệ Thống
+    </button>
+    <button type="button" id="btn-cfg-tier1-templates" class="cfg-tier1-btn" data-cfg-section="templates" aria-selected="false">
+     📋 2. Quản Lý Master Template
+    </button>
    </div>
 
-   <div class="card">
-    <div class="card-header">
-     <div class="card-title-wrap">
-      <span class="card-tag" data-i18n="Slot Grid">Lưới Slot</span>
-      <h2 class="card-title" data-i18n="🧩 Flexible Slots (Where + Slot Name + 10 Preset Colors + On/Off)">🧩 Danh Sách Slot Linh Hoạt (Where + Tên Slot + 10 Màu Khoa Học + Bật/Tắt)</h2>
+   <!-- Phân khu 1: Cấu Hình Hệ Thống (3 thẻ Accordion độc lập) -->
+   <div id="step-cfg-section-system">
+    <!-- Thẻ 1 -->
+    <div class="cfg-accordion-card" data-cfg-acc="general">
+     <div class="cfg-accordion-header" data-cfg-acc-toggle="general" role="button" tabindex="0" aria-expanded="true">
+      <div class="cfg-accordion-title-wrap">
+       <span class="cfg-accordion-chevron" data-cfg-chevron="general">▾</span>
+       <span class="card-tag" data-i18n="General">Tham số chung</span>
+       <h2 class="cfg-accordion-title" data-i18n="📅 Start Date, Minutes / Slot & Weekly Target">📅 Ngày Bắt Đầu, Phút Thực Học / Slot & Mục Tiêu Tuần</h2>
+      </div>
      </div>
-     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button type="button" id="btn-step-reset-slot-colors" class="btn btn-xs btn-subtle">🎨 Reset màu Slot mặc định</button>
-      <button type="button" id="btn-step-add-slot" class="btn btn-xs">➕ Thêm Slot mới</button>
+     <div class="cfg-accordion-body">
+      <div class="grid-3">
+       <div class="form-group">
+        <label class="form-label">Thứ Hai Tuần 1 (DD/MM/YYYY)</label>
+        <input type="text" id="step-cfg-start-date" class="form-control input-date-vn" placeholder="DD/MM/YYYY" />
+       </div>
+       <div class="form-group">
+        <label class="form-label">Phút thực học / 1 Slot</label>
+        <input type="number" id="step-cfg-slot-mins" class="form-control" min="5" max="180" value="25" />
+       </div>
+       <div class="form-group">
+        <label class="form-label">Mục tiêu giờ / tuần</label>
+        <input type="number" id="step-cfg-weekly-target" class="form-control" min="1" max="100" value="15" />
+       </div>
+      </div>
+      <button type="button" id="btn-step-save-general" class="btn">💾 Lưu tham số chung</button>
      </div>
     </div>
-    <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px 0;">
-     Chọn nhanh 1 trong <b>10 màu khoa học dịu mắt</b> (cho phép nhiều Slot dùng trùng cùng màu để gom nhóm ngữ cảnh) hoặc bấm ô màu bên cạnh để chỉnh tay.
-    </p>
-    <div class="table-wrap">
-     <table class="data-table">
-      <thead>
-       <tr>
-        <th style="width:36px;">#</th>
-        <th>Where (Bối cảnh / Địa điểm)</th>
-        <th>Tên Slot</th>
-        <th>10 Màu Gợi Ý & Chỉnh Tay</th>
-        <th style="width:80px;">Trạng thái</th>
-        <th style="width:52px;">Xóa</th>
-       </tr>
-      </thead>
-      <tbody id="step-slots-tbody"></tbody>
-     </table>
+
+    <!-- Thẻ 2 -->
+    <div class="cfg-accordion-card" data-cfg-acc="slots">
+     <div class="cfg-accordion-header" data-cfg-acc-toggle="slots" role="button" tabindex="0" aria-expanded="true">
+      <div class="cfg-accordion-title-wrap">
+       <span class="cfg-accordion-chevron" data-cfg-chevron="slots">▾</span>
+       <span class="card-tag" data-i18n="Slot Grid">Lưới Slot</span>
+       <h2 class="cfg-accordion-title" data-i18n="🧩 Flexible Slots (Where + Slot Name + 10 Preset Colors + On/Off)">🧩 Danh Sách Slot Linh Hoạt (Where + Tên Slot + 10 Màu Khoa Học + Bật/Tắt)</h2>
+      </div>
+     </div>
+     <div class="cfg-accordion-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+       <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">
+        Chọn nhanh 1 trong <b>10 màu khoa học dịu mắt</b> (cho phép nhiều Slot dùng trùng cùng màu để gom nhóm ngữ cảnh) hoặc bấm ô màu bên cạnh để chỉnh tay.
+       </p>
+       <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" id="btn-step-reset-slot-colors" class="btn btn-xs btn-subtle">🎨 Reset màu Slot mặc định</button>
+        <button type="button" id="btn-step-add-slot" class="btn btn-xs">➕ Thêm Slot mới</button>
+       </div>
+      </div>
+      <div class="table-wrap">
+       <table class="data-table">
+        <thead>
+         <tr>
+          <th style="width:36px;">#</th>
+          <th>Where (Bối cảnh / Địa điểm)</th>
+          <th>Tên Slot</th>
+          <th>10 Màu Gợi Ý & Chỉnh Tay</th>
+          <th style="width:80px;">Trạng thái</th>
+          <th style="width:52px;">Xóa</th>
+         </tr>
+        </thead>
+        <tbody id="step-slots-tbody"></tbody>
+       </table>
+      </div>
+     </div>
+    </div>
+
+    <!-- Thẻ 3 -->
+    <div class="cfg-accordion-card" data-cfg-acc="curricula">
+     <div class="cfg-accordion-header" data-cfg-acc-toggle="curricula" role="button" tabindex="0" aria-expanded="true">
+      <div class="cfg-accordion-title-wrap">
+       <span class="cfg-accordion-chevron" data-cfg-chevron="curricula">▾</span>
+       <span class="card-tag" data-i18n="Curricula">Giáo trình</span>
+       <h2 class="cfg-accordion-title" data-i18n="🎨 Manage Parent & Child Curricula (Tone Swatches & Direct Edit)">🎨 Quản Lý Bộ Giáo Trình Lớn & Các Giáo Trình Con</h2>
+      </div>
+     </div>
+     <div class="cfg-accordion-body">
+      <div class="grid-2" style="margin-bottom:12px;">
+       <div style="display:flex;gap:6px;">
+        <input type="text" id="step-new-pgroup-name" class="form-control" placeholder="Tên Bộ Giáo Trình Lớn mới (VD: Effortless English)" />
+        <button type="button" id="btn-step-add-pgroup" class="btn btn-outline" style="white-space:nowrap;">➕ Thêm Bộ Giáo Trình Lớn</button>
+       </div>
+       <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <select id="step-child-pgroup-select" class="form-control" style="flex:1;min-width:130px;"></select>
+        <input type="text" id="step-new-pchild-name" class="form-control" style="flex:1;min-width:140px;" placeholder="Tên Giáo Trình Con (VD: Original, Flow...)" />
+        <input type="color" id="step-new-pchild-color" value="#3F7D6A" style="width:38px;height:36px;border:1px solid var(--border);border-radius:5px;cursor:pointer;" />
+        <button type="button" id="btn-step-add-pchild" class="btn" style="white-space:nowrap;">➕ Thêm giáo trình</button>
+       </div>
+      </div>
+      <div id="step-program-groups-tree"></div>
+     </div>
     </div>
    </div>
 
-   <div class="card">
-    <div class="card-header">
-     <div class="card-title-wrap">
-      <span class="card-tag" data-i18n="Curricula">Giáo trình</span>
-      <h2 class="card-title" data-i18n="🎨 Manage Parent & Child Curricula (Tone Swatches & Direct Edit)">🎨 Quản Lý Bộ Giáo Trình Lớn & Các Giáo Trình Con (Chọn Màu Tự Do / Đồng Tông)</h2>
+   <!-- Phân khu 2: Quản Lý Master Template -->
+   <div id="step-cfg-section-templates" style="display:none;">
+    <div class="card">
+     <div class="card-header">
+      <div class="card-title-wrap">
+       <span class="card-tag">Master Template</span>
+       <h2 class="card-title">🗂️ Master Template Lộ Trình Bài Học (Cột Hoạt Động Động)</h2>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+       <button type="button" id="btn-tpl-collapse-all" class="btn btn-xs btn-subtle">▾ Thu gọn tất cả</button>
+       <button type="button" id="btn-tpl-expand-all" class="btn btn-xs btn-subtle">▸ Mở tất cả</button>
+       <button type="button" id="btn-tpl-add-new" class="btn btn-sm">➕ Tạo Template mới</button>
+      </div>
      </div>
+     <p style="font-size:0.83rem;color:var(--text-muted);margin:0 0 12px 0;">
+      Quản lý các mẫu lộ trình bài học dùng chung cho Tab 4 (<b>Chi Tiết Hoạt Động Bài Học</b>). Bấm trực tiếp vào thanh tiêu đề của từng mẫu để ẩn/hiện độc lập.
+     </p>
+     <div id="step-templates-container"></div>
     </div>
-    <div class="grid-2" style="margin-bottom:12px;">
-     <div style="display:flex;gap:6px;">
-      <input type="text" id="step-new-pgroup-name" class="form-control" placeholder="Tên Bộ Giáo Trình Lớn mới (VD: Effortless English)" />
-      <button type="button" id="btn-step-add-pgroup" class="btn btn-outline" style="white-space:nowrap;">➕ Thêm Bộ Giáo Trình Lớn</button>
-     </div>
-     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <select id="step-child-pgroup-select" class="form-control" style="flex:1;min-width:130px;"></select>
-      <input type="text" id="step-new-pchild-name" class="form-control" style="flex:1;min-width:140px;" placeholder="Tên Giáo Trình Con (VD: Original, Flow...)" />
-      <input type="color" id="step-new-pchild-color" value="#3F7D6A" style="width:38px;height:36px;border:1px solid var(--border);border-radius:5px;cursor:pointer;" />
-      <button type="button" id="btn-step-add-pchild" class="btn" style="white-space:nowrap;">➕ Thêm giáo trình</button>
-     </div>
-    </div>
-    <div id="step-program-groups-tree"></div>
-   </div>
-
-   <!-- V6.2: MASTER TEMPLATE LỘ TRÌNH BÀI HỌC (DYNAMIC COLUMNS) -->
-   <div class="card">
-    <div class="card-header">
-     <div class="card-title-wrap">
-      <span class="card-tag">Master Template</span>
-      <h2 class="card-title">🗂️ Master Template Lộ Trình Bài Học (Cột Hoạt Động Động)</h2>
-     </div>
-     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button type="button" id="btn-tpl-add-new" class="btn btn-sm">➕ Tạo Template mới</button>
-     </div>
-    </div>
-    <p style="font-size:0.83rem;color:var(--text-muted);margin:0 0 12px 0;">
-     Quản lý các mẫu lộ trình bài học dùng chung cho Tab 4 (<b>Chi Tiết Hoạt Động Bài Học</b>). Bạn có thể tự do <b>thêm cột mới</b>, <b>sửa tên cột</b>, <b>xóa cột</b> hoặc tạo nhiều Template khác nhau (mặc định có sẵn mẫu <b>Flow 15 ngày</b> gồm <i>Tốc độ, Main Audio, Mini-Story</i>).
-    </p>
-    <div id="step-templates-container"></div>
    </div>
   </section>
 
@@ -681,7 +833,7 @@
     <p><strong>2. Bảng chấm công tuần (Tab 2):</strong> Cột <b>Thứ / Ngày</b> được cố định bên trái. Hỗ trợ nhảy nhanh theo cụm <b>Where</b>, chế độ <b>Gom theo bối cảnh</b>, và phím tắt <b>1 / 2 / 3 / 4 / 0</b> tại ô đang chọn.</p>
     <p><strong>3. Lộ trình tuần tự theo Bộ Lớn (Tab 3):</strong> Trong cùng 1 Bộ Lớn, hoàn thành 100% Giai đoạn trước để tự động mở khóa Giai đoạn kế tiếp.</p>
     <p><strong>4. Chi Tiết Hoạt Động Bài Học (Tab 4):</strong> Chọn theo phân cấp <b>Bộ Giáo Trình Lớn → Giáo Trình Con → Tên Bài Học</b>, áp dụng Master Template, tick từng bước hoặc bấm <b>"⚡ Hoàn thành nhanh / Rút ngắn lộ trình"</b> để tự động đồng bộ <b>Done</b> sang Tab 3.</p>
-    <p><strong>5. Cấu Hình & Master Template (Tab 5):</strong> Chỉnh 10 màu khoa học cho Slot/Giáo trình và tự do thêm/sửa/xóa cột động cho từng Master Template (mặc định có sẵn <b>Flow 15 ngày</b>).</p>
+    <p><strong>5. Cấu Hình & Master Template (Tab 5):</strong> Chuyển nhanh giữa 2 phân khu ở Tầng 1, bấm tiêu đề thẻ Accordion ở Tầng 2 để thu gọn/mở rộng độc lập.</p>
    </div>
    <div class="modal-footer">
     <button type="button" id="btn-close-step-guide-ok" class="btn">Đã hiểu</button>
