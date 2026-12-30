@@ -790,7 +790,7 @@
             </div>
           </div>
         </div>`;
-    }).join('') || `<div style="grid-column:1/-1;padding:14px;text-align:center;color:var(--text-muted);">Không tìm thấy bài học phù hợp.</div>`;
+    }).join('') || `<div style="padding:14px;text-align:center;color:var(--text-muted);">Không tìm thấy bài học phù hợp.</div>`;
 
     container.querySelectorAll('[data-group-toggle]').forEach(head => {
       head.onclick = () => {

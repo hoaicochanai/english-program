@@ -7,7 +7,7 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css?v=6" />
   <style>
-    /* Bố cục ngang cho Ôn Tập Hôm Nay */
+    /* Bố cục ngang cho Ôn Tập Hôm Nay (giữ nguyên như bản đã ưng) */
     .rev-due-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -37,22 +37,16 @@
       gap: 6px;
     }
 
-    /* Bố cục ngang cho Kho Bài Học & Cấu Hình */
-    .rev-lib-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    /* Kho Bài Học & Cấu Hình: quay về hàng dọc như cũ */
+    .rev-lib-stack {
+      display: flex;
+      flex-direction: column;
       gap: 12px;
-      align-items: start;
     }
-    @media (max-width: 640px) {
-      .rev-lib-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    .rev-lib-grid .accordion-box {
+    .rev-lib-stack .accordion-box {
       margin: 0;
     }
-    .rev-lib-grid .table-wrap {
+    .rev-lib-stack .table-wrap {
       overflow-x: auto;
     }
 
@@ -289,12 +283,12 @@
         </div>
       </div>
 
-      <!-- LIBRARY GROUPS BY PARENT (HORIZONTAL GRID) -->
+      <!-- LIBRARY GROUPS BY PARENT (VERTICAL STACK) -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="card-tag">Kho bài</span>
-            <h2 class="card-title">🗂 Kho Bài Học Theo Bộ Lớn (Hàng Ngang)</h2>
+            <h2 class="card-title">🗂 Kho Bài Học Theo Bộ Lớn</h2>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <select id="rev-lib-filter-deck" class="form-control" style="width:auto;"></select>
@@ -308,7 +302,7 @@
             <button type="button" id="btn-rev-toggle-all-groups" class="btn btn-xs btn-outline">Mở / Đóng tất cả</button>
           </div>
         </div>
-        <div id="rev-lib-groups-container" class="rev-lib-grid" style="margin-top:8px;"></div>
+        <div id="rev-lib-groups-container" class="rev-lib-stack" style="margin-top:8px;"></div>
       </div>
     </section>
 
