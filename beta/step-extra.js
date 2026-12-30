@@ -12,7 +12,7 @@
  let selectedParentId = null;
  const stageCollapseState = {};
 
- // V6.2 State for Tab 4 (Activity Details)
+ // V6.3 State for Tab 4 (Activity Details)
  let actParentId = null;
  let actProgramId = null;
  let actLessonId = null;
@@ -447,9 +447,71 @@
  }
 
  // ==========================================
- // V6.2 TAB 4: CHI TIẾT HOẠT ĐỘNG BÀI HỌC
+ // V6.3 TAB 4: CHI TIẾT HOẠT ĐỘNG BÀI HỌC
  // ==========================================
+ function ensureSaveAsTemplateButton() {
+  const addRowBtn = document.getElementById('btn-act-add-row');
+  if (!addRowBtn || !addRowBtn.parentElement) return;
+  if (document.getElementById('btn-act-save-as-template')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'btn-act-save-as-template';
+  btn.className = 'btn btn-xs btn-outline';
+  btn.style.marginLeft = '4px';
+  btn.textContent = '💾 Lưu thành Template mới';
+  btn.title = 'Lưu toàn bộ cấu trúc cột và các dòng của bài hiện tại thành 1 Master Template để dùng nhanh cho bài khác';
+  addRowBtn.parentElement.insertBefore(btn, addRowBtn.nextSibling);
+
+  btn.onclick = () => {
+   if (!actLessonId) {
+    C.showToast('Hãy chọn một bài học có bảng hoạt động trước!');
+    return;
+   }
+   const cur = SC.ensureStepState();
+   const act = cur.step.lessonActivities && cur.step.lessonActivities[actLessonId];
+   if (!act || !Array.isArray(act.columns) || !act.columns.length) {
+    C.showToast('Bài hiện tại chưa có cột/dòng nào để lưu thành Template!');
+    return;
+   }
+   const meta = SC.findLessonMeta(cur.step, actLessonId);
+   const defaultName = meta && meta.lesson ? `Mẫu từ ${meta.lesson.title}` : 'Template tùy chỉnh';
+   const name = window.prompt('Nhập tên Master Template mới (sẽ lưu toàn bộ cột và dòng hiện tại để dùng nhanh):', defaultName);
+   if (!name || !name.trim()) return;
+
+   const colMap = {};
+   const newCols = act.columns.map(c => {
+    const newCid = SC.uid('col');
+    colMap[c.id] = newCid;
+    return { id: newCid, name: c.name };
+   });
+   const newRows = (act.rows || []).map((r, idx) => {
+    const vals = {};
+    newCols.forEach((nc, i) => {
+     const oldCid = act.columns[i].id;
+     vals[nc.id] = (r.values && r.values[oldCid]) || '';
+    });
+    return {
+     id: SC.uid('r'),
+     label: r.label || `Ngày ${idx + 1}`,
+     values: vals
+    };
+   });
+
+   cur.step.templates.push({
+    id: SC.uid('tpl'),
+    name: name.trim(),
+    columns: newCols,
+    defaultRows: newRows
+   });
+   C.saveMasterDB(cur);
+   renderSettings();
+   renderActivityTab();
+   C.showToast(`💾 Đã lưu Template "${name.trim()}" (${newCols.length} cột, ${newRows.length} dòng)!`);
+  };
+ }
+
  function renderActivityTab() {
+  ensureSaveAsTemplateButton();
   const db = SC.ensureStepState();
   const step = db.step;
 
@@ -515,10 +577,12 @@
    renderActivityTab();
   };
 
-  // 4. Template Dropdown
+  // 4. Template Dropdown (V6.3: show columns + rows count)
   const templates = step.templates || [];
   if (tplSel) {
-   tplSel.innerHTML = templates.map(t => `<option value="${t.id}">${escapeHTML(t.name)} (${(t.columns || []).length} cột)</option>`).join('');
+   tplSel.innerHTML = templates.map(t =>
+    `<option value="${t.id}">${escapeHTML(t.name)} (${(t.columns || []).length} cột • ${(t.defaultRows || []).length} dòng)</option>`
+   ).join('');
   }
 
   // Handle empty lesson
@@ -656,7 +720,7 @@
  }
 
  // ==========================================
- // TAB 5: CẤU HÌNH SLOT, GIÁO TRÌNH & MASTER TEMPLATE
+ // V6.3 TAB 5: CẤU HÌNH SLOT, GIÁO TRÌNH & MASTER TEMPLATE (FULL DEFAULT ROWS + DUPLICATE)
  // ==========================================
  function renderTemplatesConfig(step) {
   const container = document.getElementById('step-templates-container');
@@ -669,23 +733,63 @@
   }
 
   container.innerHTML = templates.map((tpl, tIdx) => {
-   const colsHtml = (tpl.columns || []).map((col, cIdx) => `
+   const cols = tpl.columns || [];
+   const dRows = tpl.defaultRows || [];
+
+   const colsHtml = cols.map((col, cIdx) => `
     <div class="tpl-col-chip">
      <input type="text" class="form-control" style="padding:2px 6px;height:26px;width:130px;font-size:0.82rem;font-weight:600;" value="${escapeHTML(col.name)}" data-tpl-col-name="${tIdx}" data-tpl-col-idx="${cIdx}" />
-     ${tpl.columns.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" style="padding:1px 5px;" data-tpl-del-col="${tIdx}" data-tpl-del-cidx="${cIdx}" title="Xóa cột">×</button>` : ''}
+     ${cols.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" style="padding:1px 5px;" data-tpl-del-col="${tIdx}" data-tpl-del-cidx="${cIdx}" title="Xóa cột">×</button>` : ''}
     </div>
    `).join('');
 
+   const rowsTableHtml = dRows.length ? `
+    <div style="overflow-x:auto;margin-top:8px;border:1px solid var(--border-light);border-radius:6px;background:#fff;">
+     <table class="table-compact" style="width:100%;font-size:0.8rem;margin:0;">
+      <thead>
+       <tr>
+        <th style="width:44px;">#</th>
+        <th style="min-width:110px;">Nhãn dòng (VD: Ngày 1)</th>
+        ${cols.map(c => `<th style="min-width:120px;">${escapeHTML(c.name)}</th>`).join('')}
+        <th style="width:94px;">Sắp xếp / Xóa</th>
+       </tr>
+      </thead>
+      <tbody>
+       ${dRows.map((r, rIdx) => `
+        <tr>
+         <td style="text-align:center;color:var(--text-muted);font-weight:700;">${rIdx + 1}</td>
+         <td>
+          <input type="text" class="form-control" style="padding:2px 6px;height:26px;font-size:0.8rem;font-weight:700;color:var(--navy);" value="${escapeHTML(r.label || '')}" data-tpl-row-label="${tIdx}" data-tpl-ridx="${rIdx}" placeholder="Ngày ${rIdx + 1}" />
+         </td>
+         ${cols.map(c => `
+          <td>
+           <input type="text" class="form-control" style="padding:2px 6px;height:26px;font-size:0.8rem;" value="${escapeHTML((r.values && r.values[c.id]) || '')}" data-tpl-row-cell="${tIdx}" data-tpl-ridx="${rIdx}" data-tpl-cid="${c.id}" placeholder="Gợi ý sẵn..." />
+          </td>
+         `).join('')}
+         <td style="text-align:center;white-space:nowrap;">
+          <button type="button" class="btn btn-xs btn-subtle" data-tpl-move-row="up" data-tpl-mt="${tIdx}" data-tpl-mr="${rIdx}" ${rIdx === 0 ? 'disabled' : ''} title="Đẩy lên">↑</button>
+          <button type="button" class="btn btn-xs btn-subtle" data-tpl-move-row="down" data-tpl-mt="${tIdx}" data-tpl-mr="${rIdx}" ${rIdx === dRows.length - 1 ? 'disabled' : ''} title="Đẩy xuống">↓</button>
+          <button type="button" class="btn btn-xs btn-danger" style="padding:1px 5px;" data-tpl-del-row="${tIdx}" data-tpl-dridx="${rIdx}" title="Xóa dòng mẫu">×</button>
+         </td>
+        </tr>
+       `).join('')}
+      </tbody>
+     </table>
+    </div>
+   ` : `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">Chưa có dòng mẫu nào. Bấm <b>"➕ Thêm dòng mẫu"</b> để tạo sẵn các ngày/bước.</div>`;
+
    return `
-    <div class="tpl-card">
+    <div class="tpl-card" style="margin-bottom:12px;">
      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px;">
        <span class="badge badge-navy">#${tIdx + 1}</span>
        <input type="text" class="form-control" style="font-weight:700;color:var(--navy);max-width:280px;" value="${escapeHTML(tpl.name)}" data-tpl-name="${tIdx}" />
-       <span style="font-size:0.78rem;color:var(--text-muted);">(${(tpl.defaultRows || []).length} dòng mặc định)</span>
+       <span style="font-size:0.78rem;color:var(--text-muted);">(${cols.length} cột • ${dRows.length} dòng mẫu)</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-       <button type="button" class="btn btn-xs btn-outline" data-tpl-add-col="${tIdx}">➕ Thêm cột mới</button>
+       <button type="button" class="btn btn-xs btn-outline" data-tpl-add-col="${tIdx}">➕ Thêm cột</button>
+       <button type="button" class="btn btn-xs btn-outline" data-tpl-add-row="${tIdx}">➕ Thêm dòng mẫu</button>
+       <button type="button" class="btn btn-xs btn-outline" data-tpl-dup="${tIdx}" title="Nhân bản template này để chỉnh sửa nhanh">📋 Nhân bản</button>
        ${templates.length > 1 ? `<button type="button" class="btn btn-xs btn-danger" data-tpl-del="${tIdx}">✖ Xóa Template</button>` : ''}
       </div>
      </div>
@@ -693,6 +797,7 @@
       <span style="font-size:0.8rem;font-weight:700;color:var(--text-muted);">Các cột hoạt động:</span>
       ${colsHtml}
      </div>
+     ${rowsTableHtml}
     </div>
    `;
   }).join('');
@@ -720,6 +825,7 @@
     if (tpl && tpl.columns[cIdx] && inp.value.trim()) {
      tpl.columns[cIdx].name = inp.value.trim();
      C.saveMasterDB(cur);
+     renderSettings();
      renderActivityTab();
     }
    };
@@ -766,6 +872,128 @@
       }
      }
     );
+   };
+  });
+
+  // Add defaultRow
+  container.querySelectorAll('[data-tpl-add-row]').forEach(btn => {
+   btn.onclick = () => {
+    const tIdx = Number(btn.getAttribute('data-tpl-add-row'));
+    const cur = SC.ensureStepState();
+    const tpl = cur.step.templates[tIdx];
+    if (!tpl) return;
+    if (!Array.isArray(tpl.defaultRows)) tpl.defaultRows = [];
+    const vals = {};
+    (tpl.columns || []).forEach(c => { vals[c.id] = ''; });
+    tpl.defaultRows.push({
+     id: SC.uid('r'),
+     label: `Ngày ${tpl.defaultRows.length + 1}`,
+     values: vals
+    });
+    C.saveMasterDB(cur);
+    renderSettings();
+    renderActivityTab();
+   };
+  });
+
+  // Edit defaultRow label
+  container.querySelectorAll('[data-tpl-row-label]').forEach(inp => {
+   inp.onchange = () => {
+    const tIdx = Number(inp.getAttribute('data-tpl-row-label'));
+    const rIdx = Number(inp.getAttribute('data-tpl-ridx'));
+    const cur = SC.ensureStepState();
+    const tpl = cur.step.templates[tIdx];
+    if (tpl && tpl.defaultRows && tpl.defaultRows[rIdx]) {
+     tpl.defaultRows[rIdx].label = inp.value;
+     C.saveMasterDB(cur);
+    }
+   };
+  });
+
+  // Edit defaultRow cell
+  container.querySelectorAll('[data-tpl-row-cell]').forEach(inp => {
+   inp.onchange = () => {
+    const tIdx = Number(inp.getAttribute('data-tpl-row-cell'));
+    const rIdx = Number(inp.getAttribute('data-tpl-ridx'));
+    const cId = inp.getAttribute('data-tpl-cid');
+    const cur = SC.ensureStepState();
+    const tpl = cur.step.templates[tIdx];
+    if (tpl && tpl.defaultRows && tpl.defaultRows[rIdx]) {
+     if (!tpl.defaultRows[rIdx].values) tpl.defaultRows[rIdx].values = {};
+     tpl.defaultRows[rIdx].values[cId] = inp.value;
+     C.saveMasterDB(cur);
+    }
+   };
+  });
+
+  // Move defaultRow up/down
+  container.querySelectorAll('[data-tpl-move-row]').forEach(btn => {
+   btn.onclick = () => {
+    const dir = btn.getAttribute('data-tpl-move-row');
+    const tIdx = Number(btn.getAttribute('data-tpl-mt'));
+    const rIdx = Number(btn.getAttribute('data-tpl-mr'));
+    const cur = SC.ensureStepState();
+    const list = cur.step.templates[tIdx] && cur.step.templates[tIdx].defaultRows;
+    if (!list) return;
+    const swapIdx = dir === 'up' ? rIdx - 1 : rIdx + 1;
+    if (swapIdx < 0 || swapIdx >= list.length) return;
+    const tmp = list[rIdx];
+    list[rIdx] = list[swapIdx];
+    list[swapIdx] = tmp;
+    C.saveMasterDB(cur);
+    renderSettings();
+   };
+  });
+
+  // Delete defaultRow
+  container.querySelectorAll('[data-tpl-del-row]').forEach(btn => {
+   btn.onclick = () => {
+    const tIdx = Number(btn.getAttribute('data-tpl-del-row'));
+    const rIdx = Number(btn.getAttribute('data-tpl-dridx'));
+    const cur = SC.ensureStepState();
+    const tpl = cur.step.templates[tIdx];
+    if (!tpl || !tpl.defaultRows) return;
+    tpl.defaultRows.splice(rIdx, 1);
+    C.saveMasterDB(cur);
+    renderSettings();
+    renderActivityTab();
+   };
+  });
+
+  // Duplicate template
+  container.querySelectorAll('[data-tpl-dup]').forEach(btn => {
+   btn.onclick = () => {
+    const tIdx = Number(btn.getAttribute('data-tpl-dup'));
+    const cur = SC.ensureStepState();
+    const src = cur.step.templates[tIdx];
+    if (!src) return;
+    const newName = window.prompt('Nhập tên bản sao Template:', `${src.name} (Bản sao)`);
+    if (!newName || !newName.trim()) return;
+
+    const colMap = {};
+    const newCols = (src.columns || []).map(c => {
+     const nid = SC.uid('col');
+     colMap[c.id] = nid;
+     return { id: nid, name: c.name };
+    });
+    const newRows = (src.defaultRows || []).map(r => {
+     const vals = {};
+     Object.keys(colMap).forEach(oldId => {
+      vals[colMap[oldId]] = (r.values && r.values[oldId]) || '';
+     });
+     return { id: SC.uid('r'), label: r.label, values: vals };
+    });
+
+    cur.step.templates.push({
+     id: SC.uid('tpl'),
+     name: newName.trim(),
+     columns: newCols,
+     defaultRows: newRows
+    });
+    C.saveMasterDB(cur);
+    renderSettings();
+    renderActivityTab();
+    C.showToast(`📋 Đã nhân bản thành Template "${newName.trim()}"!`);
    };
   });
 
@@ -1104,7 +1332,7 @@
    });
   }
 
-  // V6.2: Render Master Templates section
+  // V6.3: Render Master Templates section
   renderTemplatesConfig(step);
  }
 
@@ -1253,30 +1481,39 @@
    };
   }
 
-  // Tab 5: Add new Master Template
+  // Tab 5: Add new Master Template (V6.3: ask rows count too)
   const addTplBtn = document.getElementById('btn-tpl-add-new');
   if (addTplBtn) {
    addTplBtn.onclick = () => {
     const name = window.prompt('Nhập tên Master Template mới (VD: Power 7 ngày, Listening 10 ngày):');
     if (!name || !name.trim()) return;
+    const rawDays = window.prompt('Tạo sẵn bao nhiêu dòng mẫu? (VD: 5, 6, 7...)', '5');
+    const rowCount = Math.max(1, Math.min(30, parseInt(rawDays, 10) || 1));
+
     const cur = SC.ensureStepState();
     const col1 = SC.uid('col');
     const col2 = SC.uid('col');
+    const defaultRows = [];
+    for (let i = 1; i <= rowCount; i++) {
+     defaultRows.push({
+      id: SC.uid('r'),
+      label: `Ngày ${i}`,
+      values: { [col1]: '', [col2]: '' }
+     });
+    }
     cur.step.templates.push({
      id: SC.uid('tpl'),
      name: name.trim(),
      columns: [
-      { id: col1, name: 'Hoạt động 1' },
-      { id: col2, name: 'Ghi chú' }
+      { id: col1, name: 'Hoạt động chính' },
+      { id: col2, name: 'Ghi chú / Mục tiêu' }
      ],
-     defaultRows: [
-      { id: SC.uid('r'), label: 'Ngày 1', values: { [col1]: '', [col2]: '' } }
-     ]
+     defaultRows
     });
     C.saveMasterDB(cur);
     renderSettings();
     renderActivityTab();
-    C.showToast(`Đã tạo Master Template "${name.trim()}"!`);
+    C.showToast(`Đã tạo Master Template "${name.trim()}" gồm ${rowCount} dòng mẫu!`);
    };
   }
 
@@ -1325,7 +1562,7 @@
    sendFbBtn.onclick = () => {
     const checks = Array.from(fbModal.querySelectorAll('input[type="checkbox"]:checked')).map(x => x.value);
     const note = (document.getElementById('step-fb-note') || {}).value || '';
-    const text = `[Step Tracker V6.2 Feedback]\n- Tính năng: ${checks.join(', ') || 'Không tick'}\n- Ghi chú: ${note.trim() || '—'}`;
+    const text = `[Step Tracker V6.3 Feedback]\n- Tính năng: ${checks.join(', ') || 'Không tick'}\n- Ghi chú: ${note.trim() || '—'}`;
     if (navigator.clipboard && navigator.clipboard.writeText) {
      navigator.clipboard.writeText(text).then(() => C.showToast('📋 Đã copy đề xuất nâng cấp!'));
     } else {
