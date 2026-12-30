@@ -4,7 +4,67 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trợ Lý Ôn Tập Thông Minh (SM-2) – V6.0 Final [BETA MIRROR]</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css?v=6" />
+  <style>
+    /* Bố cục ngang cho Ôn Tập Hôm Nay */
+    .rev-due-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .rev-due-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--border-light, #dbe3ef);
+      border-radius: 10px;
+      background: #fff;
+    }
+    .rev-due-card.is-priority {
+      border-left: 4px solid #d97706;
+      background: #fffbeb;
+    }
+    .rev-due-card:not(.is-priority) {
+      border-left: 4px solid var(--navy, #1e3a8a);
+    }
+    .rev-star-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    /* Bố cục ngang cho Kho Bài Học & Cấu Hình */
+    .rev-lib-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 640px) {
+      .rev-lib-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .rev-lib-grid .accordion-box {
+      margin: 0;
+    }
+    .rev-lib-grid .table-wrap {
+      overflow-x: auto;
+    }
+
+    /* Accordion fallback */
+    .accordion-box .accordion-body {
+      display: none;
+      padding: 10px 12px;
+    }
+    .accordion-box.is-open .accordion-body {
+      display: block;
+    }
+  </style>
 </head>
 <body>
 
@@ -22,7 +82,7 @@
     </div>
   </header>
 
-  <main class="container">
+  <main class="container" id="rev-capture-root">
 
     <!-- HORIZONTAL WORKSPACE TABS -->
     <nav class="tab-bar" aria-label="Review Sections">
@@ -33,7 +93,6 @@
 
     <!-- TAB 1: TODAY'S REVIEW & WEEKLY PREVIEW -->
     <section id="rev-pane-today" class="tab-pane active">
-      <!-- KPI PULSE -->
       <div class="grid-3">
         <div class="kpi-card">
           <div class="kpi-label" data-i18n="🔔 Today's Session (1 Lesson / Parent / Day)">🔔 Nhiệm Vụ Hôm Nay (1 Bài / Bộ Lớn / Ngày)</div>
@@ -69,17 +128,17 @@
         </div>
       </div>
 
-      <!-- TODAY'S SINGLE-ITEM-PER-PARENT QUEUE (OPEN BY DEFAULT FOR CORE ACTION) -->
+      <!-- TODAY'S HORIZONTAL QUEUE -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="card-tag">SM-2 • 1–3⭐</span>
-            <h2 class="card-title" data-i18n="📋 Today's Review (1 Lesson / Parent • Done = Finished for Today)">📋 Bài Ôn Tập Hôm Nay (1 Bài / Bộ Lớn • Chấm 1–3 Sao Cộng Dồn)</h2>
+            <h2 class="card-title" data-i18n="📋 Today's Review (1 Lesson / Parent • Done = Finished for Today)">📋 Bài Ôn Tập Hôm Nay (Hàng Ngang • 1 Bài / Bộ Lớn)</h2>
           </div>
           <span id="rev-today-status-badge" class="badge badge-navy"></span>
         </div>
         <div id="rev-lock-banner" style="display:none;padding:10px 12px;border-radius:6px;background:var(--warn-bg);border:1px solid #FCD34D;color:var(--warn);font-size:0.86rem;font-weight:600;margin-bottom:10px;"></div>
-        <div id="rev-due-list-container" style="margin-top:8px;"></div>
+        <div id="rev-due-list-container" class="rev-due-grid"></div>
       </div>
 
       <!-- WEEKLY PREVIEW (DEFAULT COLLAPSED) -->
@@ -172,18 +231,17 @@
 
     <!-- TAB 3: LIBRARY & WEEKLY SCHEDULE OPTIONS -->
     <section id="rev-pane-library" class="tab-pane">
-      <!-- COLLAPSIBLE SETTINGS CARD (DEFAULT COLLAPSED) -->
       <div class="card">
-        <div class="card-header collapsible-header" data-collapse-target="rev-collapse-settings">
+        <div class="card-header collapsible-header is-open" data-collapse-target="rev-collapse-settings">
           <div class="card-title-wrap">
             <span class="card-tag" data-i18n="Settings">Cấu hình</span>
             <h2 class="card-title" data-i18n="⚙ 3 Weekly Schedule Options & SM-2 Cycles (Double Confirm)">⚙ 3 Option Lịch Ôn Theo Tuần &amp; Chu Kỳ SM-2 (Xác Nhận 2 Bước)</h2>
           </div>
-          <span class="collapse-chevron" data-chevron="rev-collapse-settings">▶ Mở</span>
+          <span class="collapse-chevron" data-chevron="rev-collapse-settings">▼ Thu gọn</span>
         </div>
-        <div id="rev-collapse-settings" style="display:none;">
+        <div id="rev-collapse-settings" style="display:block;">
           <div class="form-group">
-            <label class="form-label" data-i18n="Select Weekly Review Schedule Option (Global, preserves current cycles)">Chọn Option Lịch Ôn Cố Định Hằng Tuần (Áp dụng toàn hệ thống, không reset vòng hiện tại)</label>
+            <label class="form-label">Chọn Option Lịch Ôn Cố Định Hằng Tuần (Áp dụng toàn hệ thống, không reset vòng hiện tại)</label>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:6px;">
               <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
                 <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
@@ -202,7 +260,7 @@
                   <input type="radio" name="rev-week-opt" value="opt2" />
                   <span>Option 2: Cả Thứ 7 &amp; Chủ Nhật</span>
                 </span>
-                <span style="font-size:0.82rem;color:var(--text-muted);">Ôn vào cả 2 ngày cuối tuần (Thứ 7 và Chủ Nhật hằng tuần). Các ngày Thứ 2–Thứ 6 khóa cứng chỉ xem trước.</span>
+                <span style="font-size:0.82rem;color:var(--text-muted);">Ôn vào cả 2 ngày cuối tuần (Thứ 7 và Chủ Nhật hằng tuần).</span>
               </label>
 
               <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
@@ -217,26 +275,26 @@
 
           <div class="grid-3" style="margin-top:12px;">
             <div class="form-group">
-              <label class="form-label" data-i18n="Target Mastery Cycles">Số vòng ôn mặc định (khi thêm bài mới)</label>
+              <label class="form-label">Số vòng ôn mặc định (khi thêm bài mới)</label>
               <input type="number" id="rev-cfg-cycles" class="form-control" min="1" max="50" value="5" />
             </div>
             <div class="form-group">
-              <label class="form-label" data-i18n="First Interval (Days)">Số ngày lặp lại vòng 1</label>
+              <label class="form-label">Số ngày lặp lại vòng 1</label>
               <input type="number" id="rev-cfg-base-days" class="form-control" min="1" max="30" value="1" />
             </div>
             <div class="form-group" style="display:flex;align-items:flex-end;">
-              <button type="button" id="btn-rev-save-cfg" class="btn" style="width:100%;" data-i18n="💾 Save Settings (Double Confirm)">💾 Lưu Cấu Hình (Xác Nhận 2 Bước)</button>
+              <button type="button" id="btn-rev-save-cfg" class="btn" style="width:100%;">💾 Lưu Cấu Hình (Xác Nhận 2 Bước)</button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- LIBRARY ACCORDION GROUPS BY PARENT (DEFAULT COLLAPSED) -->
+      <!-- LIBRARY GROUPS BY PARENT (HORIZONTAL GRID) -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
-            <span class="card-tag" data-i18n="Library">Kho bài</span>
-            <h2 class="card-title" data-i18n="🗂 All Lessons Grouped by Parent (Click to Expand)">🗂 Kho Bài Học Theo Bộ Lớn (Mặc Định Ẩn • Bấm Tiêu Đề Để Xổ Ra)</h2>
+            <span class="card-tag">Kho bài</span>
+            <h2 class="card-title">🗂 Kho Bài Học Theo Bộ Lớn (Hàng Ngang)</h2>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <select id="rev-lib-filter-deck" class="form-control" style="width:auto;"></select>
@@ -250,7 +308,7 @@
             <button type="button" id="btn-rev-toggle-all-groups" class="btn btn-xs btn-outline">Mở / Đóng tất cả</button>
           </div>
         </div>
-        <div id="rev-lib-groups-container" style="margin-top:8px;"></div>
+        <div id="rev-lib-groups-container" class="rev-lib-grid" style="margin-top:8px;"></div>
       </div>
     </section>
 
@@ -264,10 +322,8 @@
         <button type="button" id="btn-close-rev-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
       <div class="modal-body" style="line-height:1.6;">
-        <p><strong>1. Kỷ luật 1 bài / Bộ Lớn / ngày &amp; 1–3 Sao cộng dồn:</strong> Mỗi lần ôn xong, bạn chấm <b>1⭐ (Dễ)</b>, <b>2⭐ (Vừa)</b> hoặc <b>3⭐ (Khó)</b>. Hệ thống <b>cộng dồn tổng số sao</b> qua mọi lần ôn để tính độ khó tích lũy &amp; ưu tiên tuần tiếp theo theo khoa học thần kinh.</p>
-        <p><strong>2. Toàn quyền Add / Edit / Delete + Số vòng riêng từng bài:</strong> Bạn tự quyết định số vòng ôn ngay từ lúc thêm bài và sửa bất kỳ lúc nào (Sửa tên, Ngày ôn, Số vòng, Tổng sao, Ghi chú) với <b>Xác nhận 2 bước</b> cho các thay đổi quan trọng.</p>
-        <p><strong>3. Mặc định Ẩn (Accordion):</strong> Các mục lớn và từng nhóm Bộ Lớn mặc định thu gọn để giảm nhiễu thị giác; bấm vào tiêu đề để mở/đóng.</p>
-        <p><strong>4. Chụp nhiều màn hình &amp; Gộp 1 file PDF:</strong> Bấm <b>📸 Chụp &amp; PDF</b> trên thanh header để chụp liên tiếp, vẽ khung/ghi chú và xuất 1 file PDF duy nhất.</p>
+        <p><strong>1. Kỷ luật 1 bài / Bộ Lớn / ngày &amp; 1–3 Sao cộng dồn:</strong> Chấm 1⭐/2⭐/3⭐ sẽ cộng dồn tổng sao và giãn/dày chu kỳ SM-2.</p>
+        <p><strong>2. Toàn quyền Add / Edit / Delete + Xác nhận 2 bước:</strong> Sửa tên, ngày ôn, số vòng, tổng sao an toàn.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-close-rev-guide-ok" class="btn">Đã hiểu</button>
@@ -275,7 +331,7 @@
     </div>
   </div>
 
-  <!-- EDIT LESSON MODAL (DOUBLE CONFIRM FOR CRITICAL CHANGES) -->
+  <!-- EDIT LESSON MODAL -->
   <div id="modal-rev-edit-item" class="modal-backdrop">
     <div class="modal-box" style="max-width:500px;">
       <div class="modal-header">
@@ -320,7 +376,7 @@
     </div>
   </div>
 
-  <!-- DOUBLE CONFIRM MODAL (ANTI DOUBLE-CLICK STACKING) -->
+  <!-- DOUBLE CONFIRM MODAL -->
   <div id="modal-rev-double-confirm" class="modal-backdrop">
     <div class="modal-box" style="max-width:460px;">
       <div class="modal-header">
@@ -339,5 +395,6 @@
   </div>
 
   <script src="./drive-sync.js?v=6" data-module="review"></script>
+  <script src="./review-app.js?v=6"></script>
 </body>
 </html>

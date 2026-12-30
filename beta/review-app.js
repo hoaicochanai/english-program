@@ -8,13 +8,24 @@
   let dcStep = 1;
   let dcCallback = null;
   let allGroupsExpanded = false;
+  let groupsInitialized = false;
 
   const COLLAPSE_STATE = {
     'rev-collapse-parents': false,
     'rev-collapse-week': false,
-    'rev-collapse-settings': false
+    'rev-collapse-settings': true
   };
   const GROUP_EXPANDED_STATE = Object.create(null);
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function valOf(id, fallback) {
+    const el = byId(id);
+    if (!el || typeof el.value === 'undefined') return fallback !== undefined ? fallback : '';
+    return el.value;
+  }
 
   function uid(prefix) {
     return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -229,7 +240,7 @@
   }
 
   function closeDoubleConfirm() {
-    const modal = document.getElementById('modal-rev-double-confirm');
+    const modal = byId('modal-rev-double-confirm');
     if (modal) modal.classList.remove('open');
     dcModalBusy = false;
     dcStep = 1;
@@ -238,7 +249,7 @@
 
   function openDoubleConfirm(title, step1Html, step2Html, onConfirmed) {
     if (dcModalBusy) return;
-    const modal = document.getElementById('modal-rev-double-confirm');
+    const modal = byId('modal-rev-double-confirm');
     if (!modal) {
       if (window.confirm(step1Html.replace(/<[^>]+>/g, '')) && window.confirm(step2Html.replace(/<[^>]+>/g, ''))) {
         onConfirmed();
@@ -250,30 +261,25 @@
     dcStep = 1;
     dcCallback = onConfirmed;
 
-    const titleEl = document.getElementById('rev-dc-title');
-    const badgeEl = document.getElementById('rev-dc-step-badge');
-    const msgEl = document.getElementById('rev-dc-message');
-    const nextBtn = document.getElementById('btn-rev-dc-next');
-    const cancelBtn = document.getElementById('btn-rev-dc-cancel');
-    const closeBtn = document.getElementById('btn-rev-dc-close');
-
-    titleEl.textContent = title;
+    byId('rev-dc-title').textContent = title;
+    const badgeEl = byId('rev-dc-step-badge');
     badgeEl.textContent = 'Xác nhận lần 1 / 2';
     badgeEl.className = 'badge badge-warn';
-    msgEl.innerHTML = step1Html;
+    byId('rev-dc-message').innerHTML = step1Html;
+    const nextBtn = byId('btn-rev-dc-next');
     nextBtn.textContent = 'Tiếp tục tới Bước 2 →';
     nextBtn.className = 'btn btn-outline';
 
     modal.classList.add('open');
 
-    cancelBtn.onclick = closeDoubleConfirm;
-    closeBtn.onclick = closeDoubleConfirm;
+    byId('btn-rev-dc-cancel').onclick = closeDoubleConfirm;
+    byId('btn-rev-dc-close').onclick = closeDoubleConfirm;
     nextBtn.onclick = () => {
       if (dcStep === 1) {
         dcStep = 2;
         badgeEl.textContent = 'Xác nhận lần 2 / 2 (Chốt thao tác)';
         badgeEl.className = 'badge badge-danger';
-        msgEl.innerHTML = step2Html;
+        byId('rev-dc-message').innerHTML = step2Html;
         nextBtn.textContent = '✅ Xác nhận thực hiện ngay';
         nextBtn.className = 'btn btn-danger';
       } else if (dcStep === 2) {
@@ -344,7 +350,7 @@
     const dk = deckMap.get(chosen.deckId);
     const stars = Number(chosen.totalStars || 0);
     const reason = stars > 0
-      ? `Tổng ${stars}⭐ tích lũy • SM-2 + Luân phiên (${dk ? dk.name : ''})`
+      ? `Tổng ${stars}⭐ • SM-2 + Luân phiên (${dk ? dk.name : ''})`
       : `SM-2 đến hạn • Luân phiên (${dk ? dk.name : ''})`;
 
     return { item: chosen, parentId: parent.id, parentName: parent.name, childName: dk ? dk.name : '—', reason };
@@ -421,7 +427,7 @@
 
   function applyCollapseStates() {
     Object.keys(COLLAPSE_STATE).forEach(id => {
-      const body = document.getElementById(id);
+      const body = byId(id);
       const header = document.querySelector(`[data-collapse-target="${id}"]`);
       const chev = document.querySelector(`[data-chevron="${id}"]`);
       const open = Boolean(COLLAPSE_STATE[id]);
@@ -447,34 +453,31 @@
     const todayISO = getTodayLocalISO();
     const isTodayAllowed = isDateAllowedByOption(todayISO, r.settings);
 
+    if (!groupsInitialized && r.parents.length) {
+      r.parents.forEach(p => { GROUP_EXPANDED_STATE[p.id] = true; });
+      groupsInitialized = true;
+    }
+
     const activeParentSet = new Set(r.activeParentIds);
     const { entries: todayEntries, doneParentsCount } = buildTodayQueue(r, todayISO);
     const masteredCount = r.items.filter(it => it.completed).length;
 
-    const kpiDue = document.getElementById('rev-kpi-due');
-    const kpiQuota = document.getElementById('rev-kpi-quota');
-    const kpiMastered = document.getElementById('rev-kpi-mastered');
+    const kpiDue = byId('rev-kpi-due');
+    const kpiQuota = byId('rev-kpi-quota');
+    const kpiMastered = byId('rev-kpi-mastered');
 
     if (kpiDue) {
-      if (doneParentsCount > 0 && todayEntries.length === 0) {
-        kpiDue.textContent = lang === 'en' ? `Done (${doneParentsCount})` : `Đã chốt (${doneParentsCount})`;
-      } else {
-        kpiDue.textContent = lang === 'en' ? `${todayEntries.length} lesson` : `${todayEntries.length} bài`;
-      }
+      kpiDue.textContent = (doneParentsCount > 0 && todayEntries.length === 0)
+        ? (lang === 'en' ? `Done (${doneParentsCount})` : `Đã chốt (${doneParentsCount})`)
+        : (lang === 'en' ? `${todayEntries.length} lesson` : `${todayEntries.length} bài`);
     }
-    if (kpiQuota) {
-      kpiQuota.textContent = `${getOptionSummaryText(r.settings, lang)} • ${r.settings.targetCycles}v`;
-    }
-    if (kpiMastered) {
-      kpiMastered.textContent = `${masteredCount} / ${r.items.length} bài`;
-    }
+    if (kpiQuota) kpiQuota.textContent = `${getOptionSummaryText(r.settings, lang)} • ${r.settings.targetCycles}v`;
+    if (kpiMastered) kpiMastered.textContent = `${masteredCount} / ${r.items.length} bài`;
 
-    const parentSumBadge = document.getElementById('rev-parents-summary-badge');
-    if (parentSumBadge) {
-      parentSumBadge.textContent = `Đang chọn ${activeParentSet.size}/${r.parents.length} Bộ Lớn`;
-    }
+    const parentSumBadge = byId('rev-parents-summary-badge');
+    if (parentSumBadge) parentSumBadge.textContent = `Đang chọn ${activeParentSet.size}/${r.parents.length} Bộ Lớn`;
 
-    const parentBar = document.getElementById('rev-active-parents-bar');
+    const parentBar = byId('rev-active-parents-bar');
     if (parentBar) {
       parentBar.innerHTML = r.parents.map(p => {
         const checked = activeParentSet.has(p.id);
@@ -510,16 +513,16 @@
       });
     }
 
-    const prioHintEl = document.getElementById('rev-priority-hint');
+    const prioHintEl = byId('rev-priority-hint');
     if (prioHintEl) {
       const activePrioCount = todayEntries.filter(x => x.item.isPriority).length;
-      if (activeParentSet.size === 0) prioHintEl.textContent = '⚠️ Chưa chọn Bộ Lớn nào.';
-      else if (activePrioCount > 0) prioHintEl.textContent = `⭐ Đang bật ${activePrioCount} bài Ưu tiên độc quyền.`;
-      else prioHintEl.textContent = '';
+      prioHintEl.textContent = activeParentSet.size === 0
+        ? '⚠️ Chưa chọn Bộ Lớn nào.'
+        : (activePrioCount > 0 ? `⭐ Đang bật ${activePrioCount} bài Ưu tiên độc quyền.` : '');
     }
 
-    const statusBadge = document.getElementById('rev-today-status-badge');
-    const lockBanner = document.getElementById('rev-lock-banner');
+    const statusBadge = byId('rev-today-status-badge');
+    const lockBanner = byId('rev-lock-banner');
     const todayDowLabel = getDayLabelVN(parseISOToLocalParts(todayISO).dow, lang);
 
     if (statusBadge) {
@@ -538,14 +541,14 @@
       }
     }
 
-    const queueContainer = document.getElementById('rev-due-list-container');
+    const queueContainer = byId('rev-due-list-container');
     if (queueContainer) {
       if (!activeParentSet.size) {
-        queueContainer.innerHTML = `<div style="padding:18px;text-align:center;color:var(--danger);font-weight:700;background:#FFF5F5;border-radius:8px;">⚠️ Chưa chọn Bộ Lớn. Mở mục "Chọn Bộ Lớn" ở trên để tick chọn.</div>`;
+        queueContainer.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--danger);font-weight:700;background:#FFF5F5;border-radius:8px;">⚠️ Chưa chọn Bộ Lớn. Mở mục "Chọn Bộ Lớn" ở trên để tick chọn.</div>`;
       } else if (!todayEntries.length && doneParentsCount > 0) {
-        queueContainer.innerHTML = `<div style="padding:18px;text-align:center;color:var(--good);font-weight:700;background:var(--good-bg);border:1px solid #6EE7B7;border-radius:8px;">✅ Đã hoàn thành bài ôn hôm nay cho toàn bộ Bộ Lớn đã chọn!</div>`;
+        queueContainer.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--good);font-weight:700;background:var(--good-bg);border:1px solid #6EE7B7;border-radius:8px;">✅ Đã hoàn thành bài ôn hôm nay cho toàn bộ Bộ Lớn đã chọn!</div>`;
       } else if (!todayEntries.length) {
-        queueContainer.innerHTML = `<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:600;">🎉 Không có bài đến hạn hôm nay.</div>`;
+        queueContainer.innerHTML = `<div style="grid-column:1/-1;padding:16px;text-align:center;color:var(--text-muted);font-weight:600;">🎉 Không có bài đến hạn hôm nay.</div>`;
       } else {
         queueContainer.innerHTML = todayEntries.map(entry => {
           const it = entry.item;
@@ -554,27 +557,25 @@
           const totalStars = Number(it.totalStars || 0);
           const lastStars = Number(it.lastStars || 0);
           const lockedAttr = isTodayAllowed ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"';
-          const borderStyle = it.isPriority ? 'border-left:4px solid #D97706;background:#FFFBEB;' : 'border-left:4px solid var(--navy);background:#fff;';
 
           return `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border-light);${borderStyle}border-radius:8px;margin-bottom:8px;">
-              <div style="flex:1;min-width:240px;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+            <div class="rev-due-card ${it.isPriority ? 'is-priority' : ''}">
+              <div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
                   ${it.isPriority ? '<span class="badge badge-warn">⭐ Ưu tiên</span>' : ''}
                   <span class="badge badge-navy">📘 ${escapeHTML(entry.childName)}</span>
-                  <span style="font-size:0.78rem;color:var(--text-muted);">(${escapeHTML(entry.parentName)})</span>
                   <span class="badge badge-subtle">Vòng ${cyc}/${target}</span>
-                  <span class="badge badge-warn">Tổng ${totalStars}⭐${lastStars ? ` (lần trước ${lastStars}⭐)` : ''}</span>
-                  <span style="font-size:0.78rem;color:var(--text-muted);">Hạn: ${C.formatVNDate(it.nextReview || todayISO)}</span>
+                  <span class="badge badge-warn">Tổng ${totalStars}⭐${lastStars ? ` (${lastStars}⭐)` : ''}</span>
                 </div>
                 <div style="font-weight:800;font-size:1rem;color:#1A1A1A;">${escapeHTML(it.title)}</div>
-                <div style="font-size:0.8rem;color:var(--navy);margin-top:2px;">💡 ${escapeHTML(entry.reason)}</div>
-                ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">📝 ${escapeHTML(it.note)}</div>` : ''}
+                <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${escapeHTML(entry.parentName)} • Hạn: ${C.formatVNDate(it.nextReview || todayISO)}</div>
+                <div style="font-size:0.79rem;color:var(--navy);margin-top:4px;">💡 ${escapeHTML(entry.reason)}</div>
+                ${it.note ? `<div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">📝 ${escapeHTML(it.note)}</div>` : ''}
               </div>
-              <div class="star-btn-group">
-                <button type="button" class="btn btn-sm btn-star-1" data-star-id="${it.id}" data-stars="1" ${lockedAttr} title="Dễ nhất — giãn khoảng cách">1⭐ Dễ</button>
-                <button type="button" class="btn btn-sm btn-star-2" data-star-id="${it.id}" data-stars="2" ${lockedAttr} title="Vừa — nhịp chuẩn SM-2">2⭐ Vừa</button>
-                <button type="button" class="btn btn-sm btn-star-3" data-star-id="${it.id}" data-stars="3" ${lockedAttr} title="Khó nhất — lặp sớm & dày hơn">3⭐ Khó</button>
+              <div class="rev-star-row">
+                <button type="button" class="btn btn-sm btn-star-1" data-star-id="${it.id}" data-stars="1" ${lockedAttr}>1⭐ Dễ</button>
+                <button type="button" class="btn btn-sm btn-star-2" data-star-id="${it.id}" data-stars="2" ${lockedAttr}>2⭐ Vừa</button>
+                <button type="button" class="btn btn-sm btn-star-3" data-star-id="${it.id}" data-stars="3" ${lockedAttr}>3⭐ Khó</button>
               </div>
             </div>`;
         }).join('');
@@ -589,7 +590,7 @@
 
     renderWeeklyPreview(r, todayISO, lang);
 
-    const addDeckSel = document.getElementById('rev-add-deck');
+    const addDeckSel = byId('rev-add-deck');
     if (addDeckSel) {
       addDeckSel.innerHTML = r.decks.map(d => {
         const info = getDeckInfo(r, d.id);
@@ -602,20 +603,18 @@
       };
     }
 
-    const addDateInp = document.getElementById('rev-add-date');
+    const addDateInp = byId('rev-add-date');
     if (addDateInp && !addDateInp.value) addDateInp.value = C.formatVNDate(todayISO);
 
-    const addTargetInp = document.getElementById('rev-add-target-cycles');
-    if (addTargetInp && !addTargetInp.placeholder.includes(String(r.settings.targetCycles))) {
-      addTargetInp.placeholder = `Mặc định ${r.settings.targetCycles} vòng`;
-    }
+    const addTargetInp = byId('rev-add-target-cycles');
+    if (addTargetInp) addTargetInp.placeholder = `Mặc định ${r.settings.targetCycles} vòng`;
 
-    const parentSel = document.getElementById('rev-child-parent-select');
+    const parentSel = byId('rev-child-parent-select');
     if (parentSel) {
       parentSel.innerHTML = r.parents.map(p => `<option value="${p.id}">${escapeHTML(p.name)}</option>`).join('');
     }
 
-    const treeEl = document.getElementById('rev-hierarchy-tree');
+    const treeEl = byId('rev-hierarchy-tree');
     if (treeEl) {
       treeEl.innerHTML = r.parents.map(p => {
         const children = r.decks.filter(d => d.parentId === p.id);
@@ -629,7 +628,7 @@
               ${children.map(c => `
                 <span class="tree-child-chip">
                   📘 ${escapeHTML(c.name)}
-                  ${r.decks.length > 1 ? `<button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:800;padding:0;" data-del-deck="${c.id}" title="Xóa giáo trình con">×</button>` : ''}
+                  ${r.decks.length > 1 ? `<button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:800;padding:0;" data-del-deck="${c.id}">×</button>` : ''}
                 </span>`).join('')}
             </div>
           </div>`;
@@ -646,20 +645,20 @@
     document.querySelectorAll('input[name="rev-week-opt"]').forEach(rad => {
       rad.checked = rad.value === r.settings.weekOption;
     });
-    const opt1Sel = document.getElementById('rev-opt1-day');
+    const opt1Sel = byId('rev-opt1-day');
     if (opt1Sel) opt1Sel.value = String(r.settings.opt1Day !== undefined ? r.settings.opt1Day : 0);
 
-    const cfgCycles = document.getElementById('rev-cfg-cycles');
-    const cfgBase = document.getElementById('rev-cfg-base-days');
+    const cfgCycles = byId('rev-cfg-cycles');
+    const cfgBase = byId('rev-cfg-base-days');
     if (cfgCycles) cfgCycles.value = r.settings.targetCycles || 5;
     if (cfgBase) cfgBase.value = r.settings.baseDays || 1;
 
-    const libDeckSel = document.getElementById('rev-lib-filter-deck');
+    const libDeckSel = byId('rev-lib-filter-deck');
     if (libDeckSel) {
       const prevVal = libDeckSel.value || 'all';
       libDeckSel.innerHTML = `<option value="all">${lang === 'en' ? 'All Curricula' : 'Tất cả giáo trình'}</option>` +
         r.decks.map(d => `<option value="${d.id}">${escapeHTML(getDeckInfo(r, d.id).fullLabel)}</option>`).join('');
-      libDeckSel.value = prevVal;
+      libDeckSel.value = r.decks.some(d => d.id === prevVal) ? prevVal : 'all';
     }
 
     renderLibraryGroups(r);
@@ -667,9 +666,9 @@
   }
 
   function renderWeeklyPreview(r, todayISO, lang) {
-    const wrap = document.getElementById('rev-weekly-preview-wrap');
-    const pills = document.getElementById('rev-week-compact-pills');
-    const rangeLabel = document.getElementById('rev-week-range-label');
+    const wrap = byId('rev-weekly-preview-wrap');
+    const pills = byId('rev-week-compact-pills');
+    const rangeLabel = byId('rev-week-range-label');
     if (!wrap) return;
 
     const planDays = buildWeeklySequentialPlan(r, todayISO);
@@ -722,12 +721,12 @@
   }
 
   function renderLibraryGroups(r) {
-    const container = document.getElementById('rev-lib-groups-container');
+    const container = byId('rev-lib-groups-container');
     if (!container) return;
     const lang = C.getLang();
-    const filterDeck = (document.getElementById('rev-lib-filter-deck') || {}).value || 'all';
-    const filterStar = (document.getElementById('rev-lib-filter-star') || {}).value || 'all';
-    const q = ((document.getElementById('rev-lib-search') || {}).value || '').trim().toLowerCase();
+    const filterDeck = valOf('rev-lib-filter-deck', 'all');
+    const filterStar = valOf('rev-lib-filter-star', 'all');
+    const q = String(valOf('rev-lib-search', '')).trim().toLowerCase();
 
     const filteredItems = r.items.filter(it => {
       if (filterDeck !== 'all' && it.deckId !== filterDeck) return false;
@@ -755,7 +754,7 @@
             <td>${done ? '—' : `<button type="button" class="btn btn-xs ${it.isPriority ? 'btn-warn' : 'btn-subtle'}" data-prio-item="${it.id}">${it.isPriority ? '⭐ Ưu tiên' : '☆ Ưu tiên'}</button>`}</td>
             <td>${cyc} / ${target}</td>
             <td><span class="badge badge-warn">${Number(it.totalStars || 0)}⭐</span></td>
-            <td>${done ? '—' : C.formatVNDate(it.nextReview)}</td>
+            <td>${done ? '✅ Xong' : C.formatVNDate(it.nextReview)}</td>
             <td>
               <div style="display:flex;gap:4px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-xs btn-outline" data-edit-item="${it.id}">✏️ Sửa</button>
@@ -791,7 +790,7 @@
             </div>
           </div>
         </div>`;
-    }).join('') || `<div style="padding:14px;text-align:center;color:var(--text-muted);">Không tìm thấy bài học phù hợp.</div>`;
+    }).join('') || `<div style="grid-column:1/-1;padding:14px;text-align:center;color:var(--text-muted);">Không tìm thấy bài học phù hợp.</div>`;
 
     container.querySelectorAll('[data-group-toggle]').forEach(head => {
       head.onclick = () => {
@@ -840,15 +839,15 @@
     const item = db.review.items.find(x => x.id === itemId);
     if (!item) return;
 
-    document.getElementById('rev-edit-id').value = item.id;
-    document.getElementById('rev-edit-title').value = item.title || '';
-    document.getElementById('rev-edit-next-date').value = C.formatVNDate(item.nextReview || getTodayLocalISO());
-    document.getElementById('rev-edit-target-cycles').value = getItemTargetCycles(item, db.review.settings);
-    document.getElementById('rev-edit-reps').value = Number(item.reps || 0);
-    document.getElementById('rev-edit-total-stars').value = Number(item.totalStars || 0);
-    document.getElementById('rev-edit-note').value = item.note || '';
+    byId('rev-edit-id').value = item.id;
+    byId('rev-edit-title').value = item.title || '';
+    byId('rev-edit-next-date').value = C.formatVNDate(item.nextReview || getTodayLocalISO());
+    byId('rev-edit-target-cycles').value = getItemTargetCycles(item, db.review.settings);
+    byId('rev-edit-reps').value = Number(item.reps || 0);
+    byId('rev-edit-total-stars').value = Number(item.totalStars || 0);
+    byId('rev-edit-note').value = item.note || '';
 
-    document.getElementById('modal-rev-edit-item').classList.add('open');
+    byId('modal-rev-edit-item').classList.add('open');
   }
 
   function togglePriorityWithDoubleConfirm(itemId) {
@@ -1009,32 +1008,29 @@
       btn.onclick = () => switchTab(btn.getAttribute('data-rev-tab'));
     });
 
-    const guideModal = document.getElementById('modal-review-guide');
-    const openG = document.getElementById('btn-review-guide');
+    const guideModal = byId('modal-review-guide');
+    const openG = byId('btn-review-guide');
     if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
-    const closeX = document.getElementById('btn-close-rev-guide-x');
-    const closeOk = document.getElementById('btn-close-rev-guide-ok');
-    if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
-    if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
+    const closeX = byId('btn-close-rev-guide-x');
+    const closeOk = byId('btn-close-rev-guide-ok');
+    if (closeX && guideModal) closeX.onclick = () => guideModal.classList.remove('open');
+    if (closeOk && guideModal) closeOk.onclick = () => guideModal.classList.remove('open');
 
-    const editModal = document.getElementById('modal-rev-edit-item');
+    const editModal = byId('modal-rev-edit-item');
     const closeEdit = () => editModal && editModal.classList.remove('open');
-    const editX = document.getElementById('btn-rev-edit-close');
-    const editCancel = document.getElementById('btn-rev-edit-cancel');
-    if (editX) editX.onclick = closeEdit;
-    if (editCancel) editCancel.onclick = closeEdit;
+    if (byId('btn-rev-edit-close')) byId('btn-rev-edit-close').onclick = closeEdit;
+    if (byId('btn-rev-edit-cancel')) byId('btn-rev-edit-cancel').onclick = closeEdit;
 
-    const editSave = document.getElementById('btn-rev-edit-save');
-    if (editSave) {
-      editSave.onclick = () => {
-        const id = document.getElementById('rev-edit-id').value;
-        const title = document.getElementById('rev-edit-title').value.trim();
-        const nextDateVN = document.getElementById('rev-edit-next-date').value.trim();
+    if (byId('btn-rev-edit-save')) {
+      byId('btn-rev-edit-save').onclick = () => {
+        const id = valOf('rev-edit-id');
+        const title = String(valOf('rev-edit-title')).trim();
+        const nextDateVN = String(valOf('rev-edit-next-date')).trim();
         const nextISO = C.parseVNDateToISO(nextDateVN);
-        const targetCycles = Math.max(1, Number(document.getElementById('rev-edit-target-cycles').value || 5));
-        const reps = Math.max(0, Number(document.getElementById('rev-edit-reps').value || 0));
-        const totalStars = Math.max(0, Number(document.getElementById('rev-edit-total-stars').value || 0));
-        const note = document.getElementById('rev-edit-note').value.trim();
+        const targetCycles = Math.max(1, Number(valOf('rev-edit-target-cycles', 5) || 5));
+        const reps = Math.max(0, Number(valOf('rev-edit-reps', 0) || 0));
+        const totalStars = Math.max(0, Number(valOf('rev-edit-total-stars', 0) || 0));
+        const note = String(valOf('rev-edit-note')).trim();
 
         if (!title) { C.showToast('Vui lòng nhập tên bài học!'); return; }
         if (!nextISO) { C.showToast('Ngày ôn tới không hợp lệ (DD/MM/YYYY)!'); return; }
@@ -1064,9 +1060,8 @@
       };
     }
 
-    const toggleAllGroupsBtn = document.getElementById('btn-rev-toggle-all-groups');
-    if (toggleAllGroupsBtn) {
-      toggleAllGroupsBtn.onclick = () => {
+    if (byId('btn-rev-toggle-all-groups')) {
+      byId('btn-rev-toggle-all-groups').onclick = () => {
         const db = ensureReviewState();
         allGroupsExpanded = !allGroupsExpanded;
         db.review.parents.forEach(p => { GROUP_EXPANDED_STATE[p.id] = allGroupsExpanded; });
@@ -1074,9 +1069,8 @@
       };
     }
 
-    const selAll = document.getElementById('btn-rev-select-all');
-    if (selAll) {
-      selAll.onclick = () => {
+    if (byId('btn-rev-select-all')) {
+      byId('btn-rev-select-all').onclick = () => {
         const db = ensureReviewState();
         db.review.activeParentIds = db.review.parents.map(p => p.id);
         C.saveMasterDB(db);
@@ -1084,9 +1078,8 @@
       };
     }
 
-    const clrAll = document.getElementById('btn-rev-clear-all');
-    if (clrAll) {
-      clrAll.onclick = () => {
+    if (byId('btn-rev-clear-all')) {
+      byId('btn-rev-clear-all').onclick = () => {
         const db = ensureReviewState();
         db.review.activeParentIds = [];
         C.saveMasterDB(db);
@@ -1094,29 +1087,31 @@
       };
     }
 
-    const btnAddItem = document.getElementById('btn-rev-add-item');
-    if (btnAddItem) {
-      btnAddItem.onclick = () => {
-        const deckId = document.getElementById('rev-add-deck').value;
-        const title = document.getElementById('rev-add-title').value.trim();
-        const dateVN = document.getElementById('rev-add-date').value.trim();
-        const note = document.getElementById('rev-add-note').value.trim();
-        const customTarget = Number(document.getElementById('rev-add-target-cycles').value || 0);
-        const initStars = Number(document.getElementById('rev-add-init-stars').value || 0);
+    if (byId('btn-rev-add-item')) {
+      byId('btn-rev-add-item').onclick = () => {
+        const db = ensureReviewState();
+        const fallbackDeckId = db.review.lastSelectedDeckId || (db.review.decks[0] && db.review.decks[0].id) || '';
+        const deckId = valOf('rev-add-deck', fallbackDeckId);
+        const title = String(valOf('rev-add-title')).trim();
+        const dateVN = String(valOf('rev-add-date', C.formatVNDate(getTodayLocalISO()))).trim();
+        const note = String(valOf('rev-add-note')).trim();
+        const customTarget = Number(valOf('rev-add-target-cycles', 0) || 0);
+        const initStars = Number(valOf('rev-add-init-stars', 0) || 0);
 
         if (!title) { C.showToast('Vui lòng nhập tên bài học!'); return; }
         const isoDate = C.parseVNDateToISO(dateVN);
         if (!isoDate) { C.showToast('Ngày bắt đầu ôn không hợp lệ (DD/MM/YYYY)!'); return; }
 
-        const db = ensureReviewState();
-        const dk = db.review.decks.find(d => d.id === deckId);
-        db.review.lastSelectedDeckId = deckId;
-        if (dk && !db.review.activeParentIds.includes(dk.parentId)) db.review.activeParentIds.push(dk.parentId);
+        const dk = db.review.decks.find(d => d.id === deckId) || db.review.decks[0];
+        if (!dk) { C.showToast('Chưa có Giáo Trình Con!'); return; }
+
+        db.review.lastSelectedDeckId = dk.id;
+        if (!db.review.activeParentIds.includes(dk.parentId)) db.review.activeParentIds.push(dk.parentId);
 
         const targetCycles = customTarget >= 1 ? customTarget : Number(db.review.settings.targetCycles || 5);
         db.review.items.push({
           id: uid('rev'),
-          deckId,
+          deckId: dk.id,
           title,
           note,
           nextReview: isoDate,
@@ -1131,20 +1126,19 @@
           completed: false
         });
         C.saveMasterDB(db);
-        document.getElementById('rev-add-title').value = '';
-        document.getElementById('rev-add-note').value = '';
-        document.getElementById('rev-add-target-cycles').value = '';
-        document.getElementById('rev-add-init-stars').value = '0';
+        if (byId('rev-add-title')) byId('rev-add-title').value = '';
+        if (byId('rev-add-note')) byId('rev-add-note').value = '';
+        if (byId('rev-add-target-cycles')) byId('rev-add-target-cycles').value = '';
+        if (byId('rev-add-init-stars')) byId('rev-add-init-stars').value = '0';
         renderAll();
-        C.showToast('Đã thêm bài ôn tập mới!');
+        C.showToast('✅ Đã thêm bài ôn tập mới!');
       };
     }
 
-    const btnAddParent = document.getElementById('btn-rev-add-parent');
-    if (btnAddParent) {
-      btnAddParent.onclick = () => {
-        const inp = document.getElementById('rev-new-parent-name');
-        const name = inp.value.trim();
+    if (byId('btn-rev-add-parent')) {
+      byId('btn-rev-add-parent').onclick = () => {
+        const inp = byId('rev-new-parent-name');
+        const name = inp ? inp.value.trim() : '';
         if (!name) return;
         const db = ensureReviewState();
         const newPid = uid('parent');
@@ -1157,12 +1151,11 @@
       };
     }
 
-    const btnAddChild = document.getElementById('btn-rev-add-child');
-    if (btnAddChild) {
-      btnAddChild.onclick = () => {
-        const parentId = document.getElementById('rev-child-parent-select').value;
-        const inp = document.getElementById('rev-new-child-name');
-        const name = inp.value.trim();
+    if (byId('btn-rev-add-child')) {
+      byId('btn-rev-add-child').onclick = () => {
+        const parentId = valOf('rev-child-parent-select');
+        const inp = byId('rev-new-child-name');
+        const name = inp ? inp.value.trim() : '';
         if (!name || !parentId) return;
         const db = ensureReviewState();
         const newId = uid('deck');
@@ -1175,14 +1168,13 @@
       };
     }
 
-    const btnSaveCfg = document.getElementById('btn-rev-save-cfg');
-    if (btnSaveCfg) {
-      btnSaveCfg.onclick = () => {
+    if (byId('btn-rev-save-cfg')) {
+      byId('btn-rev-save-cfg').onclick = () => {
         const checkedRad = document.querySelector('input[name="rev-week-opt"]:checked');
         const newOpt = checkedRad ? checkedRad.value : 'opt2';
-        const newOpt1Day = Number(document.getElementById('rev-opt1-day').value || 0);
-        const newCycles = Math.max(1, Number(document.getElementById('rev-cfg-cycles').value || 5));
-        const newBase = Math.max(1, Number(document.getElementById('rev-cfg-base-days').value || 1));
+        const newOpt1Day = Number(valOf('rev-opt1-day', 0) || 0);
+        const newCycles = Math.max(1, Number(valOf('rev-cfg-cycles', 5) || 5));
+        const newBase = Math.max(1, Number(valOf('rev-cfg-base-days', 1) || 1));
         const previewSummary = getOptionSummaryText({ weekOption: newOpt, opt1Day: newOpt1Day }, 'vi');
 
         openDoubleConfirm(
@@ -1203,12 +1195,9 @@
       };
     }
 
-    const libFilter = document.getElementById('rev-lib-filter-deck');
-    const libStar = document.getElementById('rev-lib-filter-star');
-    const libSearch = document.getElementById('rev-lib-search');
-    if (libFilter) libFilter.onchange = () => renderLibraryGroups(ensureReviewState().review);
-    if (libStar) libStar.onchange = () => renderLibraryGroups(ensureReviewState().review);
-    if (libSearch) libSearch.oninput = () => renderLibraryGroups(ensureReviewState().review);
+    if (byId('rev-lib-filter-deck')) byId('rev-lib-filter-deck').onchange = () => renderLibraryGroups(ensureReviewState().review);
+    if (byId('rev-lib-filter-star')) byId('rev-lib-filter-star').onchange = () => renderLibraryGroups(ensureReviewState().review);
+    if (byId('rev-lib-search')) byId('rev-lib-search').oninput = () => renderLibraryGroups(ensureReviewState().review);
 
     window.addEventListener('ep-db-updated', renderAll);
     window.addEventListener('ep-lang-changed', renderAll);
