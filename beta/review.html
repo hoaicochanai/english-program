@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Trợ Lý Ôn Tập Thông Minh (SM-2) – V6.0 Final [BETA Mirror]</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <title>Trợ Lý Ôn Tập Thông Minh (SM-2) – V6.0 Final [BETA MIRROR]</title>
+  <link rel="stylesheet" href="./style.css?v=6" />
 </head>
 <body>
 
@@ -13,7 +13,7 @@
     <div class="header-inner">
       <div class="brand">
         <span class="brand-title">🧠 Trợ Lý Ôn Tập Thông Minh</span>
-        <span class="badge-ver">V6.0 Final</span>
+        <span class="badge-ver">V6.0 Final • BETA MIRROR</span>
         <span id="drive-status-pill" class="drive-status-pill">☁️ Drive: Chưa kết nối</span>
       </div>
       <div class="header-actions">
@@ -27,8 +27,8 @@
     <!-- HORIZONTAL WORKSPACE TABS -->
     <nav class="tab-bar" aria-label="Review Sections">
       <button type="button" class="tab-btn active" data-rev-tab="today" data-i18n="📅 Today's Review">📅 Ôn Tập Hôm Nay</button>
-      <button type="button" class="tab-btn" data-rev-tab="add" data-i18n="➕ Add Lesson & Curricula">➕ Thêm Bài & Bộ Giáo Trình</button>
-      <button type="button" class="tab-btn" data-rev-tab="library" data-i18n="📚 Library & Settings">📚 Kho Bài Học & Cấu Hình</button>
+      <button type="button" class="tab-btn" data-rev-tab="add" data-i18n="➕ Add Lesson & Curricula">➕ Thêm Bài &amp; Bộ Giáo Trình</button>
+      <button type="button" class="tab-btn" data-rev-tab="library" data-i18n="📚 Library & Settings">📚 Kho Bài Học &amp; Cấu Hình</button>
     </nav>
 
     <!-- TAB 1: TODAY'S REVIEW & WEEKLY PREVIEW -->
@@ -40,7 +40,7 @@
           <div id="rev-kpi-due" class="kpi-val">0 bài</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="📅 Weekly Option & Target Cycles">📅 Option Lịch Tuần & Số Vòng</div>
+          <div class="kpi-label" data-i18n="📅 Weekly Option & Target Cycles">📅 Option Lịch Tuần &amp; Vòng Chuẩn</div>
           <div id="rev-kpi-quota" class="kpi-val">Option 2 • 5 vòng</div>
         </div>
         <div class="kpi-card">
@@ -49,28 +49,32 @@
         </div>
       </div>
 
-      <!-- PARALLEL PARENT CURRICULA SELECTOR -->
+      <!-- PARALLEL PARENT CURRICULA SELECTOR (DEFAULT COLLAPSED) -->
       <div class="card">
-        <div class="card-header">
+        <div class="card-header collapsible-header" data-collapse-target="rev-collapse-parents">
           <div class="card-title-wrap">
             <span class="card-tag" data-i18n="Parent Sets">Bộ Lớn</span>
             <h2 class="card-title" data-i18n="🎛 Select Parent Curricula for This Session / Week">🎛 Chọn Bộ Lớn Đang Ôn Tập Cho Phiên / Tuần Này</h2>
+            <span id="rev-parents-summary-badge" class="badge badge-navy"></span>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;" onclick="event.stopPropagation();">
             <button type="button" id="btn-rev-select-all" class="btn btn-xs btn-outline" data-i18n="Select All">Chọn tất cả</button>
             <button type="button" id="btn-rev-clear-all" class="btn btn-xs btn-subtle" data-i18n="Clear All">Bỏ chọn hết</button>
+            <span class="collapse-chevron" data-chevron="rev-collapse-parents">▶ Mở</span>
           </div>
         </div>
-        <div id="rev-active-parents-bar" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"></div>
-        <div id="rev-priority-hint" style="margin-top:8px;font-size:0.84rem;color:var(--navy);font-weight:600;"></div>
+        <div id="rev-collapse-parents" style="display:none;">
+          <div id="rev-active-parents-bar" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"></div>
+          <div id="rev-priority-hint" style="margin-top:8px;font-size:0.84rem;color:var(--navy);font-weight:600;"></div>
+        </div>
       </div>
 
-      <!-- TODAY'S SINGLE-ITEM-PER-PARENT QUEUE -->
+      <!-- TODAY'S SINGLE-ITEM-PER-PARENT QUEUE (OPEN BY DEFAULT FOR CORE ACTION) -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
-            <span class="card-tag">SM-2</span>
-            <h2 class="card-title" data-i18n="📋 Today's Review (1 Lesson / Parent • Done = Finished for Today)">📋 Bài Ôn Tập Hôm Nay (Đúng 1 Bài / Bộ Lớn • Ôn Xong Là Chốt Ngày)</h2>
+            <span class="card-tag">SM-2 • 1–3⭐</span>
+            <h2 class="card-title" data-i18n="📋 Today's Review (1 Lesson / Parent • Done = Finished for Today)">📋 Bài Ôn Tập Hôm Nay (1 Bài / Bộ Lớn • Chấm 1–3 Sao Cộng Dồn)</h2>
           </div>
           <span id="rev-today-status-badge" class="badge badge-navy"></span>
         </div>
@@ -78,16 +82,20 @@
         <div id="rev-due-list-container" style="margin-top:8px;"></div>
       </div>
 
-      <!-- WEEKLY PREVIEW (MON -> SUN, +07:00, SEQUENTIAL 1/PARENT/DAY, NO CATCH-UP) -->
+      <!-- WEEKLY PREVIEW (DEFAULT COLLAPSED) -->
       <div class="card">
-        <div class="card-header">
+        <div class="card-header collapsible-header" data-collapse-target="rev-collapse-week">
           <div class="card-title-wrap">
             <span class="card-tag" data-i18n="Weekly Preview">Xem trước tuần</span>
             <h2 class="card-title" data-i18n="🗓 This Week's Preview Schedule (Mon – Sun • No Catch-Up)">🗓 Kế Hoạch Xem Trước Tuần Này (Thứ 2 – Chủ Nhật • Không Ôn Bù)</h2>
+            <span id="rev-week-range-label" class="badge badge-navy"></span>
           </div>
-          <span id="rev-week-range-label" class="badge badge-navy"></span>
+          <span class="collapse-chevron" data-chevron="rev-collapse-week">▶ Mở</span>
         </div>
-        <div id="rev-weekly-preview-wrap" style="margin-top:8px;"></div>
+        <div id="rev-collapse-week" style="display:none;">
+          <div id="rev-week-compact-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>
+          <div id="rev-weekly-preview-wrap" style="margin-top:8px;"></div>
+        </div>
       </div>
     </section>
 
@@ -109,9 +117,24 @@
             <label class="form-label" data-i18n="Lesson Title / Topic">Tên bài học / Chủ đề</label>
             <input type="text" id="rev-add-title" class="form-control" placeholder="VD: Day of the Dead - Mini Story" />
           </div>
+          <div class="grid-2" style="gap:8px;margin-bottom:0;">
+            <div class="form-group">
+              <label class="form-label" data-i18n="Start Review Date (DD/MM/YYYY)">Ngày bắt đầu ôn (DD/MM/YYYY)</label>
+              <input type="text" id="rev-add-date" class="form-control input-date-vn" placeholder="DD/MM/YYYY" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Số vòng ôn riêng cho bài này</label>
+              <input type="number" id="rev-add-target-cycles" class="form-control" min="1" max="50" placeholder="Mặc định theo cấu hình" />
+            </div>
+          </div>
           <div class="form-group">
-            <label class="form-label" data-i18n="Start Review Date (DD/MM/YYYY)">Ngày bắt đầu ôn (DD/MM/YYYY)</label>
-            <input type="text" id="rev-add-date" class="form-control input-date-vn" placeholder="DD/MM/YYYY" />
+            <label class="form-label">Đánh giá độ khó ban đầu (1–3 sao • Cộng dồn)</label>
+            <select id="rev-add-init-stars" class="form-control">
+              <option value="0">Chưa đánh giá (0⭐)</option>
+              <option value="1">1⭐ — Dễ nhất (giãn khoảng cách)</option>
+              <option value="2">2⭐ — Vừa (nhịp chuẩn SM-2)</option>
+              <option value="3">3⭐ — Khó nhất (lặp sớm &amp; dày hơn)</option>
+            </select>
           </div>
           <div class="form-group">
             <label class="form-label" data-i18n="Short Note (Optional)">Ghi chú ngắn (Tùy chọn)</label>
@@ -124,7 +147,7 @@
           <div class="card-header">
             <div class="card-title-wrap">
               <span class="card-tag" data-i18n="Hierarchy">Bộ Lớn – Con</span>
-              <h2 class="card-title" data-i18n="📚 Manage Parent & Child Curricula">📚 Quản Lý Bộ Lớn & Giáo Trình Con</h2>
+              <h2 class="card-title" data-i18n="📚 Manage Parent & Child Curricula">📚 Quản Lý Bộ Lớn &amp; Giáo Trình Con</h2>
             </div>
           </div>
           <div class="form-group">
@@ -149,89 +172,85 @@
 
     <!-- TAB 3: LIBRARY & WEEKLY SCHEDULE OPTIONS -->
     <section id="rev-pane-library" class="tab-pane">
+      <!-- COLLAPSIBLE SETTINGS CARD (DEFAULT COLLAPSED) -->
       <div class="card">
-        <div class="card-header">
+        <div class="card-header collapsible-header" data-collapse-target="rev-collapse-settings">
           <div class="card-title-wrap">
             <span class="card-tag" data-i18n="Settings">Cấu hình</span>
-            <h2 class="card-title" data-i18n="⚙ 3 Weekly Schedule Options & SM-2 Cycles (Double Confirm)">⚙ 3 Option Lịch Ôn Theo Tuần & Chu Kỳ SM-2 (Đổi Option Có Xác Nhận 2 Bước)</h2>
+            <h2 class="card-title" data-i18n="⚙ 3 Weekly Schedule Options & SM-2 Cycles (Double Confirm)">⚙ 3 Option Lịch Ôn Theo Tuần &amp; Chu Kỳ SM-2 (Xác Nhận 2 Bước)</h2>
           </div>
+          <span class="collapse-chevron" data-chevron="rev-collapse-settings">▶ Mở</span>
         </div>
-
-        <div class="form-group">
-          <label class="form-label" data-i18n="Select Weekly Review Schedule Option (Global, preserves current cycles)">Chọn Option Lịch Ôn Cố Định Hằng Tuần (Áp dụng toàn hệ thống, không reset vòng hiện tại)</label>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:6px;">
-            <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
-              <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
-                <input type="radio" name="rev-week-opt" value="opt1" />
-                <span>Option 1: Chỉ 1 ngày cuối tuần</span>
-              </span>
-              <span style="font-size:0.82rem;color:var(--text-muted);">Chỉ ôn vào Thứ 7 HOẶC Chủ Nhật hằng tuần:</span>
-              <select id="rev-opt1-day" class="form-control" style="padding:4px 8px;font-size:0.84rem;">
-                <option value="6">Chỉ Thứ 7 hằng tuần</option>
-                <option value="0">Chỉ Chủ Nhật hằng tuần</option>
-              </select>
-            </label>
-
-            <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
-              <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
-                <input type="radio" name="rev-week-opt" value="opt2" />
-                <span>Option 2: Cả Thứ 7 & Chủ Nhật</span>
-              </span>
-              <span style="font-size:0.82rem;color:var(--text-muted);">Ôn vào cả 2 ngày cuối tuần (Thứ 7 và Chủ Nhật hằng tuần). Các ngày Thứ 2–Thứ 6 khóa cứng chỉ xem trước.</span>
-            </label>
-
-            <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
-              <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
-                <input type="radio" name="rev-week-opt" value="opt3" />
-                <span>Option 3: Cả 7 ngày/tuần</span>
-              </span>
-              <span style="font-size:0.82rem;color:var(--text-muted);">Ôn liên tục cả 7 ngày trong tuần (Thứ 2 – Chủ Nhật).</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="grid-3" style="margin-top:12px;">
+        <div id="rev-collapse-settings" style="display:none;">
           <div class="form-group">
-            <label class="form-label" data-i18n="Target Mastery Cycles">Số vòng ôn đạt chuẩn hoàn thành</label>
-            <input type="number" id="rev-cfg-cycles" class="form-control" min="1" max="30" value="5" />
+            <label class="form-label" data-i18n="Select Weekly Review Schedule Option (Global, preserves current cycles)">Chọn Option Lịch Ôn Cố Định Hằng Tuần (Áp dụng toàn hệ thống, không reset vòng hiện tại)</label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:6px;">
+              <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
+                <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
+                  <input type="radio" name="rev-week-opt" value="opt1" />
+                  <span>Option 1: Chỉ 1 ngày cuối tuần</span>
+                </span>
+                <span style="font-size:0.82rem;color:var(--text-muted);">Chỉ ôn vào Thứ 7 HOẶC Chủ Nhật hằng tuần:</span>
+                <select id="rev-opt1-day" class="form-control" style="padding:4px 8px;font-size:0.84rem;">
+                  <option value="6">Chỉ Thứ 7 hằng tuần</option>
+                  <option value="0">Chỉ Chủ Nhật hằng tuần</option>
+                </select>
+              </label>
+
+              <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
+                <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
+                  <input type="radio" name="rev-week-opt" value="opt2" />
+                  <span>Option 2: Cả Thứ 7 &amp; Chủ Nhật</span>
+                </span>
+                <span style="font-size:0.82rem;color:var(--text-muted);">Ôn vào cả 2 ngày cuối tuần (Thứ 7 và Chủ Nhật hằng tuần). Các ngày Thứ 2–Thứ 6 khóa cứng chỉ xem trước.</span>
+              </label>
+
+              <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
+                <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
+                  <input type="radio" name="rev-week-opt" value="opt3" />
+                  <span>Option 3: Cả 7 ngày/tuần</span>
+                </span>
+                <span style="font-size:0.82rem;color:var(--text-muted);">Ôn liên tục cả 7 ngày trong tuần (Thứ 2 – Chủ Nhật).</span>
+              </label>
+            </div>
           </div>
-          <div class="form-group">
-            <label class="form-label" data-i18n="First Interval (Days)">Số ngày lặp lại vòng 1</label>
-            <input type="number" id="rev-cfg-base-days" class="form-control" min="1" max="30" value="1" />
-          </div>
-          <div class="form-group" style="display:flex;align-items:flex-end;">
-            <button type="button" id="btn-rev-save-cfg" class="btn" style="width:100%;" data-i18n="💾 Save Settings (Double Confirm)">💾 Lưu Cấu Hình (Xác Nhận 2 Bước)</button>
+
+          <div class="grid-3" style="margin-top:12px;">
+            <div class="form-group">
+              <label class="form-label" data-i18n="Target Mastery Cycles">Số vòng ôn mặc định (khi thêm bài mới)</label>
+              <input type="number" id="rev-cfg-cycles" class="form-control" min="1" max="50" value="5" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" data-i18n="First Interval (Days)">Số ngày lặp lại vòng 1</label>
+              <input type="number" id="rev-cfg-base-days" class="form-control" min="1" max="30" value="1" />
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end;">
+              <button type="button" id="btn-rev-save-cfg" class="btn" style="width:100%;" data-i18n="💾 Save Settings (Double Confirm)">💾 Lưu Cấu Hình (Xác Nhận 2 Bước)</button>
+            </div>
           </div>
         </div>
       </div>
 
+      <!-- LIBRARY ACCORDION GROUPS BY PARENT (DEFAULT COLLAPSED) -->
       <div class="card">
         <div class="card-header">
           <div class="card-title-wrap">
             <span class="card-tag" data-i18n="Library">Kho bài</span>
-            <h2 class="card-title" data-i18n="🗂 All Lessons & Exclusive Priority per Parent">🗂 Toàn Bộ Danh Sách Bài Học & Ưu Tiên Độc Quyền Theo Bộ Lớn</h2>
+            <h2 class="card-title" data-i18n="🗂 All Lessons Grouped by Parent (Click to Expand)">🗂 Kho Bài Học Theo Bộ Lớn (Mặc Định Ẩn • Bấm Tiêu Đề Để Xổ Ra)</h2>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <select id="rev-lib-filter-deck" class="form-control" style="width:auto;"></select>
+            <select id="rev-lib-filter-star" class="form-control" style="width:auto;">
+              <option value="all">Tất cả mức sao</option>
+              <option value="1">Mới nhất 1⭐ (Dễ)</option>
+              <option value="2">Mới nhất 2⭐ (Vừa)</option>
+              <option value="3">Mới nhất 3⭐ (Khó)</option>
+            </select>
             <input type="text" id="rev-lib-search" class="form-control" style="width:180px;" placeholder="Tìm tên bài..." />
+            <button type="button" id="btn-rev-toggle-all-groups" class="btn btn-xs btn-outline">Mở / Đóng tất cả</button>
           </div>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th data-i18n="Parent › Child">Bộ Lớn › Giáo Trình Con</th>
-                <th data-i18n="Lesson Title">Tên bài học</th>
-                <th data-i18n="Priority (1/Parent)">Ưu tiên (1 bài/Bộ Lớn)</th>
-                <th data-i18n="Cycles">Tiến độ vòng</th>
-                <th data-i18n="Next Due">Ngày ôn tới</th>
-                <th data-i18n="Status">Trạng thái</th>
-                <th data-i18n="Actions">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody id="rev-lib-tbody"></tbody>
-          </table>
-        </div>
+        <div id="rev-lib-groups-container" style="margin-top:8px;"></div>
       </div>
     </section>
 
@@ -241,17 +260,62 @@
   <div id="modal-review-guide" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <h3 class="modal-title">📖 Hướng Dẫn Trợ Lý Ôn Tập Thông Minh (SM-2)</h3>
+        <h3 class="modal-title">📖 Hướng Dẫn Trợ Lý Ôn Tập Thông Minh (BETA MIRROR)</h3>
         <button type="button" id="btn-close-rev-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
       <div class="modal-body" style="line-height:1.6;">
-        <p><strong>1. Kỷ luật 1 bài / Bộ Lớn / ngày:</strong> Tại tab <b>📅 Ôn Tập Hôm Nay</b>, tick chọn các <b>Bộ Lớn</b> muốn ôn. Mỗi Bộ Lớn chỉ lấy ra <b>đúng 1 bài duy nhất/ngày</b> — chấm điểm xong bài đó là Bộ Lớn hoàn thành nhiệm vụ ngày hôm nay (không đẩy thêm bài thứ 2).</p>
-        <p><strong>2. Ưu tiên độc quyền & Điều phối thần kinh học:</strong> Mỗi <b>Bộ Lớn</b> chỉ có tối đa <b>1 bài Ưu tiên</b> đứng đầu. Khi không có bài Ưu tiên, hệ thống chọn bài quá hạn lâu nhất và luân phiên (Interleaving) qua lại giữa các <b>Giáo Trình Con</b> để tránh trùng ngữ cảnh liên tiếp.</p>
-        <p><strong>3. 3 Option lịch tuần & Khóa cứng ngày ngoài Option:</strong> Vào tab <b>📚 Kho Bài Học & Cấu Hình</b> để chọn Option 1 (Thứ 7 hoặc Chủ Nhật), Option 2 (Thứ 7 & Chủ Nhật) hoặc Option 3 (7 ngày/tuần). Bảng xem trước phân bổ nối tiếp từng bài cho từng ngày hợp lệ, không ôn bù và khóa cứng nút chấm điểm vào ngày ngoài Option.</p>
-        <p><strong>4. Xác nhận 2 bước (Double Confirm):</strong> Mọi thao tác bật/đổi Ưu tiên, Xóa hoặc đổi Option lịch tuần đều yêu cầu xác nhận 2 lần để bảo vệ dữ liệu tuyệt đối.</p>
+        <p><strong>1. Kỷ luật 1 bài / Bộ Lớn / ngày &amp; 1–3 Sao cộng dồn:</strong> Mỗi lần ôn xong, bạn chấm <b>1⭐ (Dễ)</b>, <b>2⭐ (Vừa)</b> hoặc <b>3⭐ (Khó)</b>. Hệ thống <b>cộng dồn tổng số sao</b> qua mọi lần ôn để tính độ khó tích lũy &amp; ưu tiên tuần tiếp theo theo khoa học thần kinh.</p>
+        <p><strong>2. Toàn quyền Add / Edit / Delete + Số vòng riêng từng bài:</strong> Bạn tự quyết định số vòng ôn ngay từ lúc thêm bài và sửa bất kỳ lúc nào (Sửa tên, Ngày ôn, Số vòng, Tổng sao, Ghi chú) với <b>Xác nhận 2 bước</b> cho các thay đổi quan trọng.</p>
+        <p><strong>3. Mặc định Ẩn (Accordion):</strong> Các mục lớn và từng nhóm Bộ Lớn mặc định thu gọn để giảm nhiễu thị giác; bấm vào tiêu đề để mở/đóng.</p>
+        <p><strong>4. Chụp nhiều màn hình &amp; Gộp 1 file PDF:</strong> Bấm <b>📸 Chụp &amp; PDF</b> trên thanh header để chụp liên tiếp, vẽ khung/ghi chú và xuất 1 file PDF duy nhất.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-close-rev-guide-ok" class="btn">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT LESSON MODAL (DOUBLE CONFIRM FOR CRITICAL CHANGES) -->
+  <div id="modal-rev-edit-item" class="modal-backdrop">
+    <div class="modal-box" style="max-width:500px;">
+      <div class="modal-header">
+        <h3 class="modal-title">✏️ Chỉnh Sửa Bài Học (Xác Nhận 2 Bước)</h3>
+        <button type="button" id="btn-rev-edit-close" class="btn btn-xs btn-subtle">✖</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="rev-edit-id" />
+        <div class="form-group">
+          <label class="form-label">Tên bài học</label>
+          <input type="text" id="rev-edit-title" class="form-control" />
+        </div>
+        <div class="grid-2" style="gap:8px;">
+          <div class="form-group">
+            <label class="form-label">Ngày ôn tới (DD/MM/YYYY)</label>
+            <input type="text" id="rev-edit-next-date" class="form-control input-date-vn" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Số vòng chuẩn của bài</label>
+            <input type="number" id="rev-edit-target-cycles" class="form-control" min="1" max="50" />
+          </div>
+        </div>
+        <div class="grid-2" style="gap:8px;">
+          <div class="form-group">
+            <label class="form-label">Số vòng đã ôn (reps)</label>
+            <input type="number" id="rev-edit-reps" class="form-control" min="0" max="50" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tổng sao cộng dồn</label>
+            <input type="number" id="rev-edit-total-stars" class="form-control" min="0" max="500" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Ghi chú</label>
+          <input type="text" id="rev-edit-note" class="form-control" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-rev-edit-cancel" class="btn btn-subtle">Hủy</button>
+        <button type="button" id="btn-rev-edit-save" class="btn">💾 Lưu thay đổi (2 bước)</button>
       </div>
     </div>
   </div>
@@ -274,6 +338,6 @@
     </div>
   </div>
 
-  <script src="drive-sync.js?v=6" data-module="review"></script>
+  <script src="./drive-sync.js?v=6" data-module="review"></script>
 </body>
 </html>
