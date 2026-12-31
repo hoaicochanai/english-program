@@ -58,6 +58,65 @@
     .accordion-box.is-open .accordion-body {
       display: block;
     }
+
+    /* Option Library & Per-Parent Assignment (Phương án 1) */
+    .rev-opt-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .rev-opt-card {
+      border: 1.5px solid var(--border, #CBD5E1);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #FAFCFF;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .rev-opt-card-title {
+      font-weight: 800;
+      color: var(--navy, #002D62);
+      font-size: 0.94rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .rev-opt-days-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .rev-day-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border, #CBD5E1);
+      background: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--navy, #002D62);
+      cursor: pointer;
+      user-select: none;
+    }
+    .rev-parent-opt-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border: 1px solid var(--border-light, #E2E8F0);
+      border-radius: 8px;
+      background: #fff;
+      margin-bottom: 8px;
+    }
   </style>
 </head>
 <body>
@@ -93,8 +152,8 @@
           <div id="rev-kpi-due" class="kpi-val">0 bài</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="📅 Weekly Option & Target Cycles">📅 Option Lịch Tuần &amp; Vòng Chuẩn</div>
-          <div id="rev-kpi-quota" class="kpi-val">Option 2 • 5 vòng</div>
+          <div class="kpi-label" data-i18n="📅 Schedule Options & Parents">📅 Lịch Ôn Riêng Theo Bộ Lớn</div>
+          <div id="rev-kpi-quota" class="kpi-val">0 Bộ Lớn đúng lịch</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label" data-i18n="🏆 Mastered Lessons">🏆 Đã Hoàn Thành Đủ Vòng</div>
@@ -177,7 +236,7 @@
             </div>
             <div class="form-group">
               <label class="form-label">Số vòng ôn riêng cho bài này</label>
-              <input type="number" id="rev-add-target-cycles" class="form-control" min="1" max="50" placeholder="Mặc định theo cấu hình" />
+              <input type="number" id="rev-add-target-cycles" class="form-control" min="1" max="50" placeholder="Mặc định theo Option của Bộ Lớn" />
             </div>
           </div>
           <div class="form-group">
@@ -223,62 +282,34 @@
       </div>
     </section>
 
-    <!-- TAB 3: LIBRARY & WEEKLY SCHEDULE OPTIONS -->
+    <!-- TAB 3: LIBRARY & PER-PARENT OPTION LIBRARY -->
     <section id="rev-pane-library" class="tab-pane">
+      <!-- OPTION LIBRARY & PER-PARENT ASSIGNMENT -->
       <div class="card">
         <div class="card-header collapsible-header is-open" data-collapse-target="rev-collapse-settings">
           <div class="card-title-wrap">
-            <span class="card-tag" data-i18n="Settings">Cấu hình</span>
-            <h2 class="card-title" data-i18n="⚙ 3 Weekly Schedule Options & SM-2 Cycles (Double Confirm)">⚙ 3 Option Lịch Ôn Theo Tuần &amp; Chu Kỳ SM-2 (Xác Nhận 2 Bước)</h2>
+            <span class="card-tag" data-i18n="Option Library">Thư viện Option</span>
+            <h2 class="card-title" data-i18n="⚙ Custom Schedule Options & Per-Parent Assignment">⚙ Thư Viện Option Lịch Ôn &amp; Gán Riêng Từng Bộ Lớn (Xác Nhận 2 Bước)</h2>
           </div>
           <span class="collapse-chevron" data-chevron="rev-collapse-settings">▼ Thu gọn</span>
         </div>
         <div id="rev-collapse-settings" style="display:block;">
-          <div class="form-group">
-            <label class="form-label">Chọn Option Lịch Ôn Cố Định Hằng Tuần (Áp dụng toàn hệ thống, không reset vòng hiện tại)</label>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:6px;">
-              <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
-                <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
-                  <input type="radio" name="rev-week-opt" value="opt1" />
-                  <span>Option 1: Chỉ 1 ngày cuối tuần</span>
-                </span>
-                <span style="font-size:0.82rem;color:var(--text-muted);">Chỉ ôn vào Thứ 7 HOẶC Chủ Nhật hằng tuần:</span>
-                <select id="rev-opt1-day" class="form-control" style="padding:4px 8px;font-size:0.84rem;">
-                  <option value="6">Chỉ Thứ 7 hằng tuần</option>
-                  <option value="0">Chỉ Chủ Nhật hằng tuần</option>
-                </select>
-              </label>
-
-              <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
-                <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
-                  <input type="radio" name="rev-week-opt" value="opt2" />
-                  <span>Option 2: Cả Thứ 7 &amp; Chủ Nhật</span>
-                </span>
-                <span style="font-size:0.82rem;color:var(--text-muted);">Ôn vào cả 2 ngày cuối tuần (Thứ 7 và Chủ Nhật hằng tuần).</span>
-              </label>
-
-              <label style="border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;background:#FAFCFF;cursor:pointer;display:flex;flex-direction:column;gap:6px;">
-                <span style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--navy);">
-                  <input type="radio" name="rev-week-opt" value="opt3" />
-                  <span>Option 3: Cả 7 ngày/tuần</span>
-                </span>
-                <span style="font-size:0.82rem;color:var(--text-muted);">Ôn liên tục cả 7 ngày trong tuần (Thứ 2 – Chủ Nhật).</span>
-              </label>
+          <!-- CREATE / MANAGE OPTION PRESETS -->
+          <div style="background:#F8FAFC;border:1px solid var(--border-light);border-radius:8px;padding:12px;margin-bottom:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+              <strong style="color:var(--navy);font-size:0.92rem;">🧩 1. Danh Sách Option Lịch Ôn (Tự do tạo thêm &amp; tái sử dụng)</strong>
+              <button type="button" id="btn-rev-open-add-option" class="btn btn-sm">➕ Tạo Option Mới</button>
             </div>
+            <div id="rev-option-library-list" class="rev-opt-grid"></div>
           </div>
 
-          <div class="grid-3" style="margin-top:12px;">
-            <div class="form-group">
-              <label class="form-label">Số vòng ôn mặc định (khi thêm bài mới)</label>
-              <input type="number" id="rev-cfg-cycles" class="form-control" min="1" max="50" value="5" />
+          <!-- ASSIGN OPTION TO EACH PARENT -->
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <strong style="color:var(--navy);font-size:0.92rem;">🎯 2. Gán Option Riêng Cho Từng Bộ Lớn (Không Reset Số Vòng / Sao Hiện Có)</strong>
+              <button type="button" id="btn-rev-save-parent-opts" class="btn btn-sm">💾 Lưu Phân Bổ Option (Xác Nhận 2 Bước)</button>
             </div>
-            <div class="form-group">
-              <label class="form-label">Số ngày lặp lại vòng 1</label>
-              <input type="number" id="rev-cfg-base-days" class="form-control" min="1" max="30" value="1" />
-            </div>
-            <div class="form-group" style="display:flex;align-items:flex-end;">
-              <button type="button" id="btn-rev-save-cfg" class="btn" style="width:100%;">💾 Lưu Cấu Hình (Xác Nhận 2 Bước)</button>
-            </div>
+            <div id="rev-parent-opt-assign-list"></div>
           </div>
         </div>
       </div>
@@ -316,11 +347,55 @@
         <button type="button" id="btn-close-rev-guide-x" class="btn btn-xs btn-subtle">✖</button>
       </div>
       <div class="modal-body" style="line-height:1.6;">
-        <p><strong>1. Kỷ luật 1 bài / Bộ Lớn / ngày &amp; 1–3 Sao cộng dồn:</strong> Chấm 1⭐/2⭐/3⭐ sẽ cộng dồn tổng sao và giãn/dày chu kỳ SM-2.</p>
-        <p><strong>2. Toàn quyền Add / Edit / Delete + Xác nhận 2 bước:</strong> Sửa tên, ngày ôn, số vòng, tổng sao an toàn.</p>
+        <p><strong>1. Option Lịch Ôn riêng cho từng Bộ Lớn:</strong> Vào tab <em>Kho Bài Học &amp; Cấu Hình</em> để tự tạo thêm Option mới (chọn tự do các thứ T2 → CN, số vòng mặc định, số ngày lặp vòng 1) và gán riêng cho từng Bộ Lớn.</p>
+        <p><strong>2. Kỷ luật 1 bài / Bộ Lớn / ngày &amp; 1–3 Sao cộng dồn:</strong> Thẻ của Bộ Lớn nào đúng lịch hôm nay sẽ mở nút chấm <code>1⭐/2⭐/3⭐</code>; Bộ Lớn ngoài lịch chỉ khóa riêng thẻ đó mà không ảnh hưởng các Bộ Lớn khác.</p>
+        <p><strong>3. Toàn quyền Add / Edit / Delete + Xác nhận 2 bước:</strong> Sửa tên, ngày ôn, số vòng, tổng sao an toàn tuyệt đối.</p>
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-close-rev-guide-ok" class="btn">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT OPTION MODAL -->
+  <div id="modal-rev-option-editor" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="rev-opt-modal-title">➕ Tạo Option Lịch Ôn Mới</h3>
+        <button type="button" id="btn-rev-opt-close" class="btn btn-xs btn-subtle">✖</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="rev-opt-edit-id" />
+        <div class="form-group">
+          <label class="form-label">Tên Option (VD: Lịch 2-4-6, Chỉ Thứ 7, Tăng tốc...)</label>
+          <input type="text" id="rev-opt-name" class="form-control" placeholder="VD: Lịch 2-4-6 (Nhẹ nhàng)" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Chọn các ngày ôn trong tuần (ít nhất 1 ngày)</label>
+          <div class="rev-opt-days-wrap" id="rev-opt-days-checkboxes">
+            <label class="rev-day-pill"><input type="checkbox" value="1" /> T2</label>
+            <label class="rev-day-pill"><input type="checkbox" value="2" /> T3</label>
+            <label class="rev-day-pill"><input type="checkbox" value="3" /> T4</label>
+            <label class="rev-day-pill"><input type="checkbox" value="4" /> T5</label>
+            <label class="rev-day-pill"><input type="checkbox" value="5" /> T6</label>
+            <label class="rev-day-pill"><input type="checkbox" value="6" /> T7</label>
+            <label class="rev-day-pill"><input type="checkbox" value="0" /> CN</label>
+          </div>
+        </div>
+        <div class="grid-2" style="gap:8px;margin-bottom:0;">
+          <div class="form-group">
+            <label class="form-label">Số vòng ôn mặc định</label>
+            <input type="number" id="rev-opt-target-cycles" class="form-control" min="1" max="50" value="5" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Số ngày lặp lại vòng 1</label>
+            <input type="number" id="rev-opt-base-days" class="form-control" min="1" max="30" value="1" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-rev-opt-cancel" class="btn btn-subtle">Hủy</button>
+        <button type="button" id="btn-rev-opt-save" class="btn">💾 Lưu Option</button>
       </div>
     </div>
   </div>

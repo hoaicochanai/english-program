@@ -17,6 +17,13 @@
   };
   const GROUP_EXPANDED_STATE = Object.create(null);
 
+  const DEFAULT_OPTIONS = [
+    { id: 'opt1_sat', name: 'Option 1: Chỉ Thứ 7', days: [6], targetCycles: 5, baseDays: 1 },
+    { id: 'opt1_sun', name: 'Option 1: Chỉ Chủ Nhật', days: [0], targetCycles: 5, baseDays: 1 },
+    { id: 'opt2', name: 'Option 2: T7 & CN', days: [6, 0], targetCycles: 5, baseDays: 1 },
+    { id: 'opt3', name: 'Option 3: Cả 7 ngày/tuần', days: [1, 2, 3, 4, 5, 6, 0], targetCycles: 5, baseDays: 1 }
+  ];
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -82,32 +89,56 @@
     return days;
   }
 
-  function isDateAllowedByOption(iso, settings) {
-    const dow = parseISOToLocalParts(iso).dow;
-    const opt = (settings && settings.weekOption) || 'opt2';
-    if (opt === 'opt3') return true;
-    if (opt === 'opt1') {
-      const targetDow = Number(settings.opt1Day !== undefined ? settings.opt1Day : 0);
-      return dow === targetDow;
-    }
-    return dow === 6 || dow === 0;
-  }
-
   function getDayLabelVN(dow, lang) {
     const vi = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
     const en = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return lang === 'en' ? en[dow] : vi[dow];
   }
 
-  function getOptionSummaryText(settings, lang) {
-    const opt = (settings && settings.weekOption) || 'opt2';
-    if (opt === 'opt3') return lang === 'en' ? 'Option 3: All 7 days' : 'Option 3: 7 ngày/tuần';
-    if (opt === 'opt1') {
-      const targetDow = Number(settings.opt1Day !== undefined ? settings.opt1Day : 0);
-      if (lang === 'en') return targetDow === 6 ? 'Option 1: Sat only' : 'Option 1: Sun only';
-      return targetDow === 6 ? 'Option 1: Chỉ Thứ 7' : 'Option 1: Chỉ Chủ Nhật';
+  function getDayShortVN(dow, lang) {
+    const vi = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const en = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return lang === 'en' ? en[dow] : vi[dow];
+  }
+
+  function formatOptionDaysText(days, lang) {
+    const arr = Array.isArray(days) ? days.map(Number) : [6, 0];
+    if (arr.length === 7) return lang === 'en' ? 'Every day (Mon–Sun)' : 'Cả 7 ngày (T2–CN)';
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const sorted = order.filter(d => arr.includes(d));
+    return sorted.map(d => getDayShortVN(d, lang)).join(', ');
+  }
+
+  function getOptionById(r, optId) {
+    const list = Array.isArray(r.scheduleOptions) && r.scheduleOptions.length ? r.scheduleOptions : DEFAULT_OPTIONS;
+    return list.find(o => o.id === optId) || list[0];
+  }
+
+  function getParentOption(r, parentOrId) {
+    const p = typeof parentOrId === 'string'
+      ? (r.parents || []).find(x => x.id === parentOrId)
+      : parentOrId;
+    const optId = p && p.optionId ? p.optionId : (r.settings && r.settings.defaultOptionId) || 'opt2';
+    return getOptionById(r, optId);
+  }
+
+  function isDateAllowedForOption(iso, opt) {
+    const dow = parseISOToLocalParts(iso).dow;
+    const days = opt && Array.isArray(opt.days) ? opt.days.map(Number) : [6, 0];
+    return days.includes(dow);
+  }
+
+  function isDateAllowedForParent(r, parentOrId, iso) {
+    return isDateAllowedForOption(iso, getParentOption(r, parentOrId));
+  }
+
+  function legacyWeekOptToOptionId(settings) {
+    if (!settings) return 'opt2';
+    if (settings.weekOption === 'opt3') return 'opt3';
+    if (settings.weekOption === 'opt1') {
+      return Number(settings.opt1Day) === 6 ? 'opt1_sat' : 'opt1_sun';
     }
-    return lang === 'en' ? 'Option 2: Sat & Sun' : 'Option 2: T7 & CN';
+    return 'opt2';
   }
 
   function ensureReviewState() {
@@ -120,7 +151,7 @@
       const dFlow = uid('deck');
       const dPower = uid('deck');
       db.review = {
-        parents: [{ id: pEffortless, name: 'Effortless English' }],
+        parents: [{ id: pEffortless, name: 'Effortless English', optionId: 'opt2' }],
         decks: [
           { id: dOrig, parentId: pEffortless, name: 'Original' },
           { id: dFlow, parentId: pEffortless, name: 'Flow' },
@@ -129,16 +160,62 @@
         activeParentIds: [pEffortless],
         lastSelectedDeckId: dFlow,
         items: [],
-        settings: { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1 }
+        scheduleOptions: DEFAULT_OPTIONS.map(o => ({ ...o, days: [...o.days] })),
+        settings: { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1, defaultOptionId: 'opt2' }
       };
       changed = true;
     }
 
     const r = db.review;
-    if (!Array.isArray(r.parents) || !r.parents.length) {
-      r.parents = [{ id: uid('parent'), name: 'Effortless English' }];
+    if (!r.settings || typeof r.settings !== 'object') {
+      r.settings = { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1, defaultOptionId: 'opt2' };
       changed = true;
     }
+
+    // Auto-Migration: tạo Thư viện Option mặc định kế thừa số vòng/baseDays cũ nếu chưa có
+    if (!Array.isArray(r.scheduleOptions) || !r.scheduleOptions.length) {
+      const oldCycles = Math.max(1, Number(r.settings.targetCycles || 5));
+      const oldBase = Math.max(1, Number(r.settings.baseDays || 1));
+      r.scheduleOptions = DEFAULT_OPTIONS.map(o => ({
+        id: o.id,
+        name: o.name,
+        days: [...o.days],
+        targetCycles: oldCycles,
+        baseDays: oldBase
+      }));
+      changed = true;
+    } else {
+      r.scheduleOptions.forEach(o => {
+        if (!Array.isArray(o.days) || !o.days.length) { o.days = [6, 0]; changed = true; }
+        o.days = Array.from(new Set(o.days.map(Number).filter(n => n >= 0 && n <= 6)));
+        if (!o.targetCycles || Number(o.targetCycles) < 1) { o.targetCycles = Number(r.settings.targetCycles || 5); changed = true; }
+        if (!o.baseDays || Number(o.baseDays) < 1) { o.baseDays = Number(r.settings.baseDays || 1); changed = true; }
+      });
+    }
+
+    const validOptIds = new Set(r.scheduleOptions.map(o => o.id));
+    const fallbackOptId = validOptIds.has(legacyWeekOptToOptionId(r.settings))
+      ? legacyWeekOptToOptionId(r.settings)
+      : r.scheduleOptions[0].id;
+
+    if (!r.settings.defaultOptionId || !validOptIds.has(r.settings.defaultOptionId)) {
+      r.settings.defaultOptionId = fallbackOptId;
+      changed = true;
+    }
+
+    if (!Array.isArray(r.parents) || !r.parents.length) {
+      r.parents = [{ id: uid('parent'), name: 'Effortless English', optionId: fallbackOptId }];
+      changed = true;
+    } else {
+      // Auto-Migration: mỗi Bộ Lớn chưa có optionId sẽ tự kế thừa Option cũ (không mất tiến độ)
+      r.parents.forEach(p => {
+        if (!p.optionId || !validOptIds.has(p.optionId)) {
+          p.optionId = fallbackOptId;
+          changed = true;
+        }
+      });
+    }
+
     if (!Array.isArray(r.decks)) {
       r.decks = [];
       changed = true;
@@ -170,10 +247,6 @@
     }
     if (!Array.isArray(r.items)) {
       r.items = [];
-      changed = true;
-    }
-    if (!r.settings || typeof r.settings !== 'object') {
-      r.settings = { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1 };
       changed = true;
     }
 
@@ -223,9 +296,10 @@
     return { deckName: d.name, parentName, parentId: d.parentId, fullLabel: `${parentName} › ${d.name}` };
   }
 
-  function getItemTargetCycles(item, settings) {
+  function getItemTargetCycles(item, settings, parentOpt) {
     const v = Number(item && item.targetCycles);
     if (v && v >= 1) return v;
+    if (parentOpt && Number(parentOpt.targetCycles) >= 1) return Number(parentOpt.targetCycles);
     return Number((settings && settings.targetCycles) || 5);
   }
 
@@ -323,6 +397,9 @@
 
     if (!candidates.length) return null;
 
+    const parentOpt = getParentOption(r, parent);
+    const allowedToday = isDateAllowedForOption(targetDateISO, parentOpt);
+
     const prio = candidates.find(it => Boolean(it.isPriority));
     if (prio) {
       const dk = deckMap.get(prio.deckId);
@@ -330,6 +407,8 @@
         item: prio,
         parentId: parent.id,
         parentName: parent.name,
+        parentOpt,
+        allowedToday,
         childName: dk ? dk.name : '—',
         reason: `⭐ Ưu tiên độc quyền • Tổng ${prio.totalStars || 0}⭐`
       };
@@ -353,18 +432,33 @@
       ? `Tổng ${stars}⭐ • SM-2 + Luân phiên (${dk ? dk.name : ''})`
       : `SM-2 đến hạn • Luân phiên (${dk ? dk.name : ''})`;
 
-    return { item: chosen, parentId: parent.id, parentName: parent.name, childName: dk ? dk.name : '—', reason };
+    return {
+      item: chosen,
+      parentId: parent.id,
+      parentName: parent.name,
+      parentOpt,
+      allowedToday,
+      childName: dk ? dk.name : '—',
+      reason
+    };
   }
 
   function buildTodayQueue(r, todayISO) {
     const activeParentSet = new Set(r.activeParentIds || []);
-    if (!activeParentSet.size) return { entries: [], doneParentsCount: 0 };
+    if (!activeParentSet.size) return { entries: [], doneParentsCount: 0, allowedParentsCount: 0, lockedParentsCount: 0 };
 
     const entries = [];
     let doneParentsCount = 0;
+    let allowedParentsCount = 0;
+    let lockedParentsCount = 0;
 
     r.parents.forEach(p => {
       if (!activeParentSet.has(p.id)) return;
+      const opt = getParentOption(r, p);
+      const allowed = isDateAllowedForOption(todayISO, opt);
+      if (allowed) allowedParentsCount++;
+      else lockedParentsCount++;
+
       if (hasParentCompletedToday(r, p.id, todayISO)) {
         doneParentsCount++;
         return;
@@ -373,8 +467,11 @@
       if (picked) entries.push(picked);
     });
 
-    entries.sort((a, b) => (a.item.isPriority ? 0 : 1) - (b.item.isPriority ? 0 : 1));
-    return { entries, doneParentsCount };
+    entries.sort((a, b) => {
+      if (a.allowedToday !== b.allowedToday) return a.allowedToday ? -1 : 1;
+      return (a.item.isPriority ? 0 : 1) - (b.item.isPriority ? 0 : 1);
+    });
+    return { entries, doneParentsCount, allowedParentsCount, lockedParentsCount };
   }
 
   function buildWeeklySequentialPlan(r, todayISO) {
@@ -389,18 +486,20 @@
     });
 
     return weekDays.map(dayObj => {
-      const allowed = isDateAllowedByOption(dayObj.iso, r.settings);
       const isToday = dayObj.iso === todayISO;
       const isPast = dayObj.iso < todayISO;
+      const anyAllowed = activeParents.some(p => isDateAllowedForParent(r, p, dayObj.iso));
 
-      if (!allowed || isPast || !activeParents.length) {
-        return { ...dayObj, allowed, isToday, isPast, entries: [], completedTodayTitles: [] };
+      if (!anyAllowed || isPast || !activeParents.length) {
+        return { ...dayObj, allowed: anyAllowed, isToday, isPast, entries: [], completedTodayTitles: [] };
       }
 
       const dayEntries = [];
       const completedTodayTitles = [];
 
       activeParents.forEach(p => {
+        if (!isDateAllowedForParent(r, p, dayObj.iso)) return;
+
         if (isToday && hasParentCompletedToday(r, p.id, todayISO)) {
           const childIds = new Set(r.decks.filter(d => d.parentId === p.id).map(d => d.id));
           const doneIt = r.items.find(it => childIds.has(it.deckId) && it.lastReview === todayISO);
@@ -421,7 +520,7 @@
       });
 
       dayEntries.sort((a, b) => (a.item.isPriority ? 0 : 1) - (b.item.isPriority ? 0 : 1));
-      return { ...dayObj, allowed, isToday, isPast, entries: dayEntries, completedTodayTitles };
+      return { ...dayObj, allowed: anyAllowed, isToday, isPast, entries: dayEntries, completedTodayTitles };
     });
   }
 
@@ -446,12 +545,61 @@
     });
   }
 
+  function renderOptionLibraryAndAssignment(r, lang) {
+    const libList = byId('rev-option-library-list');
+    if (libList) {
+      libList.innerHTML = r.scheduleOptions.map(opt => {
+        const usedBy = r.parents.filter(p => p.optionId === opt.id).length;
+        const daysLabel = formatOptionDaysText(opt.days, lang);
+        const canDelete = r.scheduleOptions.length > 1;
+        return `
+          <div class="rev-opt-card">
+            <div>
+              <div class="rev-opt-card-title">
+                <span>🗓 ${escapeHTML(opt.name)}</span>
+                <span class="badge ${usedBy > 0 ? 'badge-navy' : 'badge-subtle'}">${usedBy} bộ</span>
+              </div>
+              <div style="font-size:0.81rem;color:var(--text-muted);margin-top:4px;">📅 Ngày ôn: <b>${escapeHTML(daysLabel)}</b></div>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">🔁 ${Number(opt.targetCycles || 5)} vòng • Lặp vòng 1 sau ${Number(opt.baseDays || 1)} ngày</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-xs btn-outline" data-edit-opt="${opt.id}">✏️ Sửa</button>
+              ${canDelete ? `<button type="button" class="btn btn-xs btn-subtle" data-del-opt="${opt.id}">🗑 Xóa</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+
+      libList.querySelectorAll('[data-edit-opt]').forEach(btn => {
+        btn.onclick = () => openOptionEditorModal(btn.getAttribute('data-edit-opt'));
+      });
+      libList.querySelectorAll('[data-del-opt]').forEach(btn => {
+        btn.onclick = () => deleteOptionWithDoubleConfirm(btn.getAttribute('data-del-opt'));
+      });
+    }
+
+    const assignWrap = byId('rev-parent-opt-assign-list');
+    if (assignWrap) {
+      assignWrap.innerHTML = r.parents.map(p => {
+        const curOpt = getParentOption(r, p);
+        return `
+          <div class="rev-parent-opt-row">
+            <div>
+              <strong style="color:var(--navy);">📁 ${escapeHTML(p.name)}</strong>
+              <div style="font-size:0.78rem;color:var(--text-muted);">Hiện tại: ${escapeHTML(curOpt.name)} • ${escapeHTML(formatOptionDaysText(curOpt.days, lang))}</div>
+            </div>
+            <select class="form-control" style="max-width:300px;" data-parent-opt-select="${p.id}">
+              ${r.scheduleOptions.map(o => `<option value="${o.id}" ${o.id === p.optionId ? 'selected' : ''}>${escapeHTML(o.name)} (${escapeHTML(formatOptionDaysText(o.days, lang))} • ${o.targetCycles}v)</option>`).join('')}
+            </select>
+          </div>`;
+      }).join('');
+    }
+  }
+
   function renderAll() {
     const db = ensureReviewState();
     const r = db.review;
     const lang = C.getLang();
     const todayISO = getTodayLocalISO();
-    const isTodayAllowed = isDateAllowedByOption(todayISO, r.settings);
 
     if (!groupsInitialized && r.parents.length) {
       r.parents.forEach(p => { GROUP_EXPANDED_STATE[p.id] = true; });
@@ -459,7 +607,8 @@
     }
 
     const activeParentSet = new Set(r.activeParentIds);
-    const { entries: todayEntries, doneParentsCount } = buildTodayQueue(r, todayISO);
+    const { entries: todayEntries, doneParentsCount, allowedParentsCount, lockedParentsCount } = buildTodayQueue(r, todayISO);
+    const dueAllowedCount = todayEntries.filter(e => e.allowedToday).length;
     const masteredCount = r.items.filter(it => it.completed).length;
 
     const kpiDue = byId('rev-kpi-due');
@@ -467,11 +616,15 @@
     const kpiMastered = byId('rev-kpi-mastered');
 
     if (kpiDue) {
-      kpiDue.textContent = (doneParentsCount > 0 && todayEntries.length === 0)
+      kpiDue.textContent = (doneParentsCount > 0 && dueAllowedCount === 0)
         ? (lang === 'en' ? `Done (${doneParentsCount})` : `Đã chốt (${doneParentsCount})`)
-        : (lang === 'en' ? `${todayEntries.length} lesson` : `${todayEntries.length} bài`);
+        : (lang === 'en' ? `${dueAllowedCount} due today` : `${dueAllowedCount} bài đúng lịch`);
     }
-    if (kpiQuota) kpiQuota.textContent = `${getOptionSummaryText(r.settings, lang)} • ${r.settings.targetCycles}v`;
+    if (kpiQuota) {
+      kpiQuota.textContent = lang === 'en'
+        ? `${allowedParentsCount}/${activeParentSet.size} active today`
+        : `${allowedParentsCount}/${activeParentSet.size} bộ đúng lịch`;
+    }
     if (kpiMastered) kpiMastered.textContent = `${masteredCount} / ${r.items.length} bài`;
 
     const parentSumBadge = byId('rev-parents-summary-badge');
@@ -486,16 +639,20 @@
         const totalDueInParent = r.items.filter(it => !it.completed && childIds.has(it.deckId) && (!it.nextReview || it.nextReview <= todayISO)).length;
         const doneToday = hasParentCompletedToday(r, p.id, todayISO);
         const hasPriority = r.items.some(it => !it.completed && childIds.has(it.deckId) && it.isPriority);
+        const pOpt = getParentOption(r, p);
+        const allowed = isDateAllowedForOption(todayISO, pOpt);
 
         return `
           <label style="display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:8px;border:1.5px solid ${checked ? 'var(--navy)' : 'var(--border)'};background:${checked ? 'var(--navy-tint)' : '#fff'};cursor:pointer;font-size:0.86rem;font-weight:700;color:var(--navy);">
             <input type="checkbox" data-toggle-parent="${p.id}" ${checked ? 'checked' : ''} />
             <span>📁 ${escapeHTML(p.name)}</span>
-            <span style="font-weight:400;font-size:0.78rem;color:var(--text-muted);">(${childDecks.length} con)</span>
+            <span style="font-weight:400;font-size:0.76rem;color:var(--text-muted);">(${escapeHTML(formatOptionDaysText(pOpt.days, lang))})</span>
             ${hasPriority ? '<span title="Có 1 bài Ưu tiên">⭐</span>' : ''}
             ${doneToday
               ? '<span class="badge badge-good">✅ Xong</span>'
-              : `<span class="badge ${totalDueInParent > 0 ? 'badge-warn' : 'badge-navy'}">${totalDueInParent > 0 ? '1/ngày (kho ' + totalDueInParent + ')' : '0 bài'}</span>`}
+              : (!allowed
+                ? '<span class="badge badge-subtle">🔒 Nghỉ</span>'
+                : `<span class="badge ${totalDueInParent > 0 ? 'badge-warn' : 'badge-navy'}">${totalDueInParent > 0 ? '1/ngày (kho ' + totalDueInParent + ')' : '0 bài'}</span>`)}
           </label>`;
       }).join('');
 
@@ -526,16 +683,18 @@
     const todayDowLabel = getDayLabelVN(parseISOToLocalParts(todayISO).dow, lang);
 
     if (statusBadge) {
-      statusBadge.textContent = isTodayAllowed
-        ? `🟢 ${todayDowLabel} (${C.formatVNDate(todayISO)})`
-        : `🔒 ${todayDowLabel} • Ngoài Option`;
-      statusBadge.className = isTodayAllowed ? 'badge badge-good' : 'badge badge-warn';
+      statusBadge.textContent = allowedParentsCount > 0
+        ? `🟢 ${todayDowLabel} (${C.formatVNDate(todayISO)}) • ${allowedParentsCount} bộ mở`
+        : `🔒 ${todayDowLabel} • Ngoài lịch mọi bộ`;
+      statusBadge.className = allowedParentsCount > 0 ? 'badge badge-good' : 'badge badge-warn';
     }
 
     if (lockBanner) {
-      if (!isTodayAllowed && activeParentSet.size > 0) {
+      if (lockedParentsCount > 0 && activeParentSet.size > 0) {
         lockBanner.style.display = 'block';
-        lockBanner.innerHTML = `🔒 <b>Ngoài lịch Option (${getOptionSummaryText(r.settings, lang)}):</b> Khóa nút chấm điểm để giữ nguyên chu kỳ SM-2.`;
+        lockBanner.innerHTML = allowedParentsCount > 0
+          ? `ℹ️ Hôm nay có <b>${allowedParentsCount} Bộ Lớn đúng lịch</b> (được mở chấm điểm) và <b>${lockedParentsCount} Bộ Lớn ngoài lịch</b> (khóa riêng thẻ đó).`
+          : `🔒 <b>Ngoài lịch Option của tất cả Bộ Lớn đang chọn:</b> Khóa nút chấm điểm hôm nay để giữ nguyên chu kỳ SM-2.`;
       } else {
         lockBanner.style.display = 'none';
       }
@@ -553,19 +712,22 @@
         queueContainer.innerHTML = todayEntries.map(entry => {
           const it = entry.item;
           const cyc = Number(it.reps || 0);
-          const target = getItemTargetCycles(it, r.settings);
+          const target = getItemTargetCycles(it, r.settings, entry.parentOpt);
           const totalStars = Number(it.totalStars || 0);
           const lastStars = Number(it.lastStars || 0);
-          const lockedAttr = isTodayAllowed ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"';
+          const allowed = Boolean(entry.allowedToday);
+          const lockedAttr = allowed ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"';
+          const optShort = formatOptionDaysText(entry.parentOpt.days, lang);
 
           return `
-            <div class="rev-due-card ${it.isPriority ? 'is-priority' : ''}">
+            <div class="rev-due-card ${it.isPriority ? 'is-priority' : ''}" style="${allowed ? '' : 'opacity:0.82;background:#F8FAFC;'}">
               <div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
                   ${it.isPriority ? '<span class="badge badge-warn">⭐ Ưu tiên</span>' : ''}
                   <span class="badge badge-navy">📘 ${escapeHTML(entry.childName)}</span>
                   <span class="badge badge-subtle">Vòng ${cyc}/${target}</span>
                   <span class="badge badge-warn">Tổng ${totalStars}⭐${lastStars ? ` (${lastStars}⭐)` : ''}</span>
+                  ${allowed ? '' : `<span class="badge badge-subtle">🔒 Lịch: ${escapeHTML(optShort)}</span>`}
                 </div>
                 <div style="font-weight:800;font-size:1rem;color:#1A1A1A;">${escapeHTML(it.title)}</div>
                 <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${escapeHTML(entry.parentName)} • Hạn: ${C.formatVNDate(it.nextReview || todayISO)}</div>
@@ -580,11 +742,9 @@
             </div>`;
         }).join('');
 
-        if (isTodayAllowed) {
-          queueContainer.querySelectorAll('[data-star-id]').forEach(btn => {
-            btn.onclick = () => gradeItemWithStars(btn.getAttribute('data-star-id'), Number(btn.getAttribute('data-stars')));
-          });
-        }
+        queueContainer.querySelectorAll('[data-star-id]').forEach(btn => {
+          btn.onclick = () => gradeItemWithStars(btn.getAttribute('data-star-id'), Number(btn.getAttribute('data-stars')));
+        });
       }
     }
 
@@ -600,14 +760,13 @@
         const cur = ensureReviewState();
         cur.review.lastSelectedDeckId = addDeckSel.value;
         C.saveMasterDB(cur, true);
+        updateAddTargetPlaceholder();
       };
     }
 
     const addDateInp = byId('rev-add-date');
     if (addDateInp && !addDateInp.value) addDateInp.value = C.formatVNDate(todayISO);
-
-    const addTargetInp = byId('rev-add-target-cycles');
-    if (addTargetInp) addTargetInp.placeholder = `Mặc định ${r.settings.targetCycles} vòng`;
+    updateAddTargetPlaceholder();
 
     const parentSel = byId('rev-child-parent-select');
     if (parentSel) {
@@ -618,10 +777,11 @@
     if (treeEl) {
       treeEl.innerHTML = r.parents.map(p => {
         const children = r.decks.filter(d => d.parentId === p.id);
+        const pOpt = getParentOption(r, p);
         return `
           <div class="tree-parent-card">
             <div class="tree-parent-head">
-              <span>📁 ${escapeHTML(p.name)} <span class="badge badge-navy">${children.length} con</span></span>
+              <span>📁 ${escapeHTML(p.name)} <span class="badge badge-navy">${children.length} con</span> <span class="badge badge-subtle">${escapeHTML(formatOptionDaysText(pOpt.days, lang))}</span></span>
               ${r.parents.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-parent="${p.id}">✖ Xóa</button>` : ''}
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -642,16 +802,7 @@
       });
     }
 
-    document.querySelectorAll('input[name="rev-week-opt"]').forEach(rad => {
-      rad.checked = rad.value === r.settings.weekOption;
-    });
-    const opt1Sel = byId('rev-opt1-day');
-    if (opt1Sel) opt1Sel.value = String(r.settings.opt1Day !== undefined ? r.settings.opt1Day : 0);
-
-    const cfgCycles = byId('rev-cfg-cycles');
-    const cfgBase = byId('rev-cfg-base-days');
-    if (cfgCycles) cfgCycles.value = r.settings.targetCycles || 5;
-    if (cfgBase) cfgBase.value = r.settings.baseDays || 1;
+    renderOptionLibraryAndAssignment(r, lang);
 
     const libDeckSel = byId('rev-lib-filter-deck');
     if (libDeckSel) {
@@ -663,6 +814,17 @@
 
     renderLibraryGroups(r);
     applyCollapseStates();
+  }
+
+  function updateAddTargetPlaceholder() {
+    const inp = byId('rev-add-target-cycles');
+    if (!inp) return;
+    const db = ensureReviewState();
+    const deckId = valOf('rev-add-deck', db.review.lastSelectedDeckId);
+    const dk = db.review.decks.find(d => d.id === deckId) || db.review.decks[0];
+    const pOpt = dk ? getParentOption(db.review, dk.parentId) : null;
+    const defCycles = pOpt ? Number(pOpt.targetCycles || 5) : Number(db.review.settings.targetCycles || 5);
+    inp.placeholder = `Mặc định ${defCycles} vòng (theo Option)`;
   }
 
   function renderWeeklyPreview(r, todayISO, lang) {
@@ -687,7 +849,7 @@
 
     const activeDays = planDays.filter(d => d.allowed && !d.isPast && (d.entries.length > 0 || d.completedTodayTitles.length > 0 || d.isToday));
     if (!activeDays.length) {
-      wrap.innerHTML = `<div style="padding:12px;color:var(--text-muted);font-size:0.86rem;">Tuần này chưa có bài ôn nào trong các ngày thuộc Option.</div>`;
+      wrap.innerHTML = `<div style="padding:12px;color:var(--text-muted);font-size:0.86rem;">Tuần này chưa có bài ôn nào trong các ngày thuộc Option của các Bộ Lớn đang chọn.</div>`;
       return;
     }
 
@@ -697,7 +859,7 @@
           <thead>
             <tr>
               <th style="width:145px;">Thứ / Ngày</th>
-              <th>Kế hoạch nối tiếp (1 bài / Bộ Lớn / ngày • Tổng sao tích lũy)</th>
+              <th>Kế hoạch nối tiếp theo từng Bộ Lớn (1 bài / Bộ Lớn / ngày • Tổng sao tích lũy)</th>
             </tr>
           </thead>
           <tbody>
@@ -707,7 +869,7 @@
                 parts.push(`<div style="font-size:0.83rem;color:var(--good);font-weight:700;">✅ [${escapeHTML(done.parentName)} › ${escapeHTML(done.childName)}] ${escapeHTML(done.title)}</div>`);
               });
               d.entries.forEach(e => {
-                parts.push(`<div style="font-size:0.83rem;margin-bottom:2px;">${e.item.isPriority ? '⭐ ' : '• '}<b>${escapeHTML(e.childName)}</b>: ${escapeHTML(e.item.title)} <span style="color:var(--text-muted);font-size:0.78rem;">(${escapeHTML(e.reason)})</span></div>`);
+                parts.push(`<div style="font-size:0.83rem;margin-bottom:2px;">${e.item.isPriority ? '⭐ ' : '• '}<b>[${escapeHTML(e.parentName)} › ${escapeHTML(e.childName)}]</b> ${escapeHTML(e.item.title)} <span style="color:var(--text-muted);font-size:0.78rem;">(${escapeHTML(e.reason)})</span></div>`);
               });
               return `
                 <tr style="${d.isToday ? 'background:#EFF6FF;' : ''}">
@@ -741,11 +903,12 @@
       const pItems = filteredItems.filter(it => deckToParent.get(it.deckId) === p.id);
       if ((filterDeck !== 'all' || filterStar !== 'all' || q) && !pItems.length) return '';
 
+      const pOpt = getParentOption(r, p);
       const isOpen = Boolean(GROUP_EXPANDED_STATE[p.id]);
       const rowsHtml = pItems.length ? pItems.map(it => {
         const info = getDeckInfo(r, it.deckId);
         const cyc = Number(it.reps || 0);
-        const target = getItemTargetCycles(it, r.settings);
+        const target = getItemTargetCycles(it, r.settings, pOpt);
         const done = Boolean(it.completed);
         return `
           <tr style="${it.isPriority ? 'background:#FFFBEB;' : ''}">
@@ -768,7 +931,7 @@
       return `
         <div class="accordion-box ${isOpen ? 'is-open' : ''}" data-group-box="${p.id}">
           <div class="accordion-head" data-group-toggle="${p.id}">
-            <span>📁 ${escapeHTML(p.name)} <span class="badge badge-navy">${pItems.length} bài</span></span>
+            <span>📁 ${escapeHTML(p.name)} <span class="badge badge-navy">${pItems.length} bài</span> <span class="badge badge-subtle">🗓 ${escapeHTML(pOpt.name)} • ${escapeHTML(formatOptionDaysText(pOpt.days, lang))}</span></span>
             <span class="collapse-chevron">${isOpen ? '▼ Thu gọn' : '▶ Mở'}</span>
           </div>
           <div class="accordion-body">
@@ -834,15 +997,64 @@
     });
   }
 
+  function openOptionEditorModal(optId) {
+    const db = ensureReviewState();
+    const modal = byId('modal-rev-option-editor');
+    if (!modal) return;
+    const isEdit = Boolean(optId);
+    const opt = isEdit ? db.review.scheduleOptions.find(o => o.id === optId) : null;
+
+    byId('rev-opt-modal-title').textContent = isEdit ? '✏️ Chỉnh Sửa Option Lịch Ôn' : '➕ Tạo Option Lịch Ôn Mới';
+    byId('rev-opt-edit-id').value = isEdit && opt ? opt.id : '';
+    byId('rev-opt-name').value = opt ? opt.name : '';
+    byId('rev-opt-target-cycles').value = opt ? Number(opt.targetCycles || 5) : Number(db.review.settings.targetCycles || 5);
+    byId('rev-opt-base-days').value = opt ? Number(opt.baseDays || 1) : Number(db.review.settings.baseDays || 1);
+
+    const selectedDays = opt && Array.isArray(opt.days) ? opt.days.map(Number) : [1, 3, 5];
+    document.querySelectorAll('#rev-opt-days-checkboxes input[type="checkbox"]').forEach(chk => {
+      chk.checked = selectedDays.includes(Number(chk.value));
+    });
+
+    modal.classList.add('open');
+  }
+
+  function deleteOptionWithDoubleConfirm(optId) {
+    const db = ensureReviewState();
+    if (db.review.scheduleOptions.length <= 1) return;
+    const opt = db.review.scheduleOptions.find(o => o.id === optId);
+    if (!opt) return;
+    const usedCount = db.review.parents.filter(p => p.optionId === optId).length;
+    const fallback = db.review.scheduleOptions.find(o => o.id !== optId);
+
+    openDoubleConfirm(
+      '🗑️ Xác Nhận Xóa Option Lịch Ôn',
+      `Xóa Option <b>${escapeHTML(opt.name)}</b>?${usedCount > 0 ? ` (${usedCount} Bộ Lớn đang dùng sẽ tự chuyển sang <b>${escapeHTML(fallback.name)}</b>)` : ''}`,
+      'Xác nhận lần 2: Xóa Option này khỏi thư viện (không mất bài học hay số sao).',
+      () => {
+        const cur = ensureReviewState();
+        if (cur.review.scheduleOptions.length <= 1) return;
+        cur.review.scheduleOptions = cur.review.scheduleOptions.filter(o => o.id !== optId);
+        const fbId = cur.review.scheduleOptions[0].id;
+        cur.review.parents.forEach(p => { if (p.optionId === optId) p.optionId = fbId; });
+        if (cur.review.settings.defaultOptionId === optId) cur.review.settings.defaultOptionId = fbId;
+        C.saveMasterDB(cur);
+        renderAll();
+        C.showToast('✅ Đã xóa Option lịch ôn!');
+      }
+    );
+  }
+
   function openEditItemModal(itemId) {
     const db = ensureReviewState();
     const item = db.review.items.find(x => x.id === itemId);
     if (!item) return;
+    const info = getDeckInfo(db.review, item.deckId);
+    const pOpt = getParentOption(db.review, info.parentId);
 
     byId('rev-edit-id').value = item.id;
     byId('rev-edit-title').value = item.title || '';
     byId('rev-edit-next-date').value = C.formatVNDate(item.nextReview || getTodayLocalISO());
-    byId('rev-edit-target-cycles').value = getItemTargetCycles(item, db.review.settings);
+    byId('rev-edit-target-cycles').value = getItemTargetCycles(item, db.review.settings, pOpt);
     byId('rev-edit-reps').value = Number(item.reps || 0);
     byId('rev-edit-total-stars').value = Number(item.totalStars || 0);
     byId('rev-edit-note').value = item.note || '';
@@ -948,16 +1160,19 @@
     const r = db.review;
     const todayISO = getTodayLocalISO();
 
-    if (!isDateAllowedByOption(todayISO, r.settings)) {
-      C.showToast('🔒 Hôm nay là ngày ngoài Option lịch ôn!');
-      return;
-    }
-
     const item = r.items.find(x => x.id === itemId);
     if (!item) return;
 
-    const target = getItemTargetCycles(item, r.settings);
-    const base = Number(r.settings.baseDays || 1);
+    const info = getDeckInfo(r, item.deckId);
+    const parentOpt = getParentOption(r, info.parentId);
+
+    if (!isDateAllowedForOption(todayISO, parentOpt)) {
+      C.showToast(`🔒 Hôm nay ngoài lịch Option "${parentOpt.name}" của bộ ${info.parentName}!`);
+      return;
+    }
+
+    const target = getItemTargetCycles(item, r.settings, parentOpt);
+    const base = Number((parentOpt && parentOpt.baseDays) || r.settings.baseDays || 1);
     let ef = Number(item.ef || 2.5);
     let reps = Number(item.reps || 0);
     let interval = Number(item.interval || base);
@@ -1015,6 +1230,69 @@
     const closeOk = byId('btn-close-rev-guide-ok');
     if (closeX && guideModal) closeX.onclick = () => guideModal.classList.remove('open');
     if (closeOk && guideModal) closeOk.onclick = () => guideModal.classList.remove('open');
+
+    // Option Editor Modal events
+    const optModal = byId('modal-rev-option-editor');
+    const closeOpt = () => optModal && optModal.classList.remove('open');
+    if (byId('btn-rev-open-add-option')) byId('btn-rev-open-add-option').onclick = () => openOptionEditorModal('');
+    if (byId('btn-rev-opt-close')) byId('btn-rev-opt-close').onclick = closeOpt;
+    if (byId('btn-rev-opt-cancel')) byId('btn-rev-opt-cancel').onclick = closeOpt;
+    if (byId('btn-rev-opt-save')) {
+      byId('btn-rev-opt-save').onclick = () => {
+        const editId = valOf('rev-opt-edit-id');
+        const name = String(valOf('rev-opt-name')).trim();
+        const targetCycles = Math.max(1, Number(valOf('rev-opt-target-cycles', 5) || 5));
+        const baseDays = Math.max(1, Number(valOf('rev-opt-base-days', 1) || 1));
+        const days = Array.from(document.querySelectorAll('#rev-opt-days-checkboxes input[type="checkbox"]:checked')).map(c => Number(c.value));
+
+        if (!name) { C.showToast('Vui lòng nhập tên Option!'); return; }
+        if (!days.length) { C.showToast('Hãy chọn ít nhất 1 ngày ôn trong tuần!'); return; }
+
+        const db = ensureReviewState();
+        if (editId) {
+          const target = db.review.scheduleOptions.find(o => o.id === editId);
+          if (target) {
+            target.name = name;
+            target.days = days;
+            target.targetCycles = targetCycles;
+            target.baseDays = baseDays;
+          }
+        } else {
+          db.review.scheduleOptions.push({ id: uid('opt'), name, days, targetCycles, baseDays });
+        }
+        C.saveMasterDB(db);
+        closeOpt();
+        renderAll();
+        C.showToast(editId ? `✅ Đã cập nhật Option "${name}"!` : `✅ Đã tạo Option mới "${name}"!`);
+      };
+    }
+
+    // Save per-parent Option assignment (Double Confirm)
+    if (byId('btn-rev-save-parent-opts')) {
+      byId('btn-rev-save-parent-opts').onclick = () => {
+        const selects = Array.from(document.querySelectorAll('[data-parent-opt-select]'));
+        if (!selects.length) return;
+        const updates = selects.map(sel => ({
+          parentId: sel.getAttribute('data-parent-opt-select'),
+          optionId: sel.value
+        }));
+        openDoubleConfirm(
+          '⚙️ Xác Nhận Phân Bổ Option Theo Bộ Lớn',
+          `Lưu Option lịch ôn riêng cho <b>${updates.length} Bộ Lớn</b>?`,
+          'Xác nhận lần 2: Giữ nguyên 100% số vòng & tổng sao của các bài hiện tại.',
+          () => {
+            const db = ensureReviewState();
+            updates.forEach(u => {
+              const p = db.review.parents.find(x => x.id === u.parentId);
+              if (p) p.optionId = u.optionId;
+            });
+            C.saveMasterDB(db);
+            renderAll();
+            C.showToast('✅ Đã lưu phân bổ Option riêng cho từng Bộ Lớn!');
+          }
+        );
+      };
+    }
 
     const editModal = byId('modal-rev-edit-item');
     const closeEdit = () => editModal && editModal.classList.remove('open');
@@ -1105,10 +1383,12 @@
         const dk = db.review.decks.find(d => d.id === deckId) || db.review.decks[0];
         if (!dk) { C.showToast('Chưa có Giáo Trình Con!'); return; }
 
+        const pOpt = getParentOption(db.review, dk.parentId);
         db.review.lastSelectedDeckId = dk.id;
         if (!db.review.activeParentIds.includes(dk.parentId)) db.review.activeParentIds.push(dk.parentId);
 
-        const targetCycles = customTarget >= 1 ? customTarget : Number(db.review.settings.targetCycles || 5);
+        const targetCycles = customTarget >= 1 ? customTarget : Number((pOpt && pOpt.targetCycles) || db.review.settings.targetCycles || 5);
+        const baseDays = Number((pOpt && pOpt.baseDays) || db.review.settings.baseDays || 1);
         db.review.items.push({
           id: uid('rev'),
           deckId: dk.id,
@@ -1117,7 +1397,7 @@
           nextReview: isoDate,
           reps: 0,
           targetCycles,
-          interval: Number(db.review.settings.baseDays || 1),
+          interval: baseDays,
           ef: 2.5,
           lastStars: initStars,
           totalStars: initStars,
@@ -1142,7 +1422,8 @@
         if (!name) return;
         const db = ensureReviewState();
         const newPid = uid('parent');
-        db.review.parents.push({ id: newPid, name });
+        const defaultOptId = db.review.settings.defaultOptionId || db.review.scheduleOptions[0].id;
+        db.review.parents.push({ id: newPid, name, optionId: defaultOptId });
         db.review.decks.push({ id: uid('deck'), parentId: newPid, name: 'General' });
         db.review.activeParentIds.push(newPid);
         inp.value = '';
@@ -1165,33 +1446,6 @@
         inp.value = '';
         C.saveMasterDB(db);
         renderAll();
-      };
-    }
-
-    if (byId('btn-rev-save-cfg')) {
-      byId('btn-rev-save-cfg').onclick = () => {
-        const checkedRad = document.querySelector('input[name="rev-week-opt"]:checked');
-        const newOpt = checkedRad ? checkedRad.value : 'opt2';
-        const newOpt1Day = Number(valOf('rev-opt1-day', 0) || 0);
-        const newCycles = Math.max(1, Number(valOf('rev-cfg-cycles', 5) || 5));
-        const newBase = Math.max(1, Number(valOf('rev-cfg-base-days', 1) || 1));
-        const previewSummary = getOptionSummaryText({ weekOption: newOpt, opt1Day: newOpt1Day }, 'vi');
-
-        openDoubleConfirm(
-          '⚙️ Xác Nhận Đổi Option Lịch Tuần',
-          `Áp dụng <b>${previewSummary}</b> (${newCycles} vòng mặc định, lặp vòng 1 sau ${newBase} ngày)?`,
-          'Xác nhận lần 2: Giữ nguyên 100% số vòng & sao của các bài hiện tại.',
-          () => {
-            const db = ensureReviewState();
-            db.review.settings.weekOption = newOpt;
-            db.review.settings.opt1Day = newOpt1Day;
-            db.review.settings.targetCycles = newCycles;
-            db.review.settings.baseDays = newBase;
-            C.saveMasterDB(db);
-            renderAll();
-            C.showToast(`✅ Đã lưu cấu hình: ${previewSummary}`);
-          }
-        );
       };
     }
 
