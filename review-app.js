@@ -7,6 +7,32 @@
   let dcModalBusy = false;
   let dcStep = 1;
   let dcCallback = null;
+  let allGroupsExpanded = false;
+  let groupsInitialized = false;
+
+  const COLLAPSE_STATE = {
+    'rev-collapse-parents': false,
+    'rev-collapse-week': false,
+    'rev-collapse-settings': true
+  };
+  const GROUP_EXPANDED_STATE = Object.create(null);
+
+  const DEFAULT_OPTIONS = [
+    { id: 'opt1_sat', name: 'Option 1: Chỉ Thứ 7', days: [6], targetCycles: 5, baseDays: 1 },
+    { id: 'opt1_sun', name: 'Option 1: Chỉ Chủ Nhật', days: [0], targetCycles: 5, baseDays: 1 },
+    { id: 'opt2', name: 'Option 2: T7 & CN', days: [6, 0], targetCycles: 5, baseDays: 1 },
+    { id: 'opt3', name: 'Option 3: Cả 7 ngày/tuần', days: [1, 2, 3, 4, 5, 6, 0], targetCycles: 5, baseDays: 1 }
+  ];
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function valOf(id, fallback) {
+    const el = byId(id);
+    if (!el || typeof el.value === 'undefined') return fallback !== undefined ? fallback : '';
+    return el.value;
+  }
 
   function uid(prefix) {
     return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -20,9 +46,6 @@
       .replace(/"/g, '&quot;');
   }
 
-  /* ========================================================================
-     1. LOCAL TIMEZONE (+07:00) HELPERS
-     ======================================================================== */
   function getLocalParts(dateObj) {
     const d = dateObj || new Date();
     const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
@@ -30,11 +53,7 @@
     const y = vnDate.getUTCFullYear();
     const m = String(vnDate.getUTCMonth() + 1).padStart(2, '0');
     const day = String(vnDate.getUTCDate()).padStart(2, '0');
-    return {
-      iso: `${y}-${m}-${day}`,
-      dow: vnDate.getUTCDay(),
-      vnDate
-    };
+    return { iso: `${y}-${m}-${day}`, dow: vnDate.getUTCDay(), vnDate };
   }
 
   function getTodayLocalISO() {
@@ -45,11 +64,7 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
     if (!m) return getLocalParts(new Date());
     const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0));
-    return {
-      iso: `${m[1]}-${m[2]}-${m[3]}`,
-      dow: d.getUTCDay(),
-      vnDate: d
-    };
+    return { iso: `${m[1]}-${m[2]}-${m[3]}`, dow: d.getUTCDay(), vnDate: d };
   }
 
   function addDaysLocalISO(iso, deltaDays) {
@@ -74,41 +89,58 @@
     return days;
   }
 
-  function isDateAllowedByOption(iso, settings) {
-    const dow = parseISOToLocalParts(iso).dow;
-    const opt = (settings && settings.weekOption) || 'opt2';
-    if (opt === 'opt3') return true;
-    if (opt === 'opt1') {
-      const targetDow = Number(settings.opt1Day !== undefined ? settings.opt1Day : 0);
-      return dow === targetDow;
-    }
-    return dow === 6 || dow === 0;
-  }
-
   function getDayLabelVN(dow, lang) {
     const vi = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
     const en = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return lang === 'en' ? en[dow] : vi[dow];
   }
 
-  function getOptionSummaryText(settings, lang) {
-    const opt = (settings && settings.weekOption) || 'opt2';
-    if (opt === 'opt3') {
-      return lang === 'en' ? 'Option 3: All 7 days (Mon–Sun)' : 'Option 3: Cả 7 ngày/tuần (T2–CN)';
-    }
-    if (opt === 'opt1') {
-      const targetDow = Number(settings.opt1Day !== undefined ? settings.opt1Day : 0);
-      if (lang === 'en') {
-        return targetDow === 6 ? 'Option 1: Saturday only' : 'Option 1: Sunday only';
-      }
-      return targetDow === 6 ? 'Option 1: Chỉ Thứ 7 hằng tuần' : 'Option 1: Chỉ Chủ Nhật hằng tuần';
-    }
-    return lang === 'en' ? 'Option 2: Sat & Sun' : 'Option 2: Thứ 7 & Chủ Nhật';
+  function getDayShortVN(dow, lang) {
+    const vi = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const en = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return lang === 'en' ? en[dow] : vi[dow];
   }
 
-  /* ========================================================================
-     2. SAFE STATE & AUTO-MIGRATION (PARENTS -> DECKS -> ITEMS)
-     ======================================================================== */
+  function formatOptionDaysText(days, lang) {
+    const arr = Array.isArray(days) ? days.map(Number) : [6, 0];
+    if (arr.length === 7) return lang === 'en' ? 'Every day (Mon–Sun)' : 'Cả 7 ngày (T2–CN)';
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const sorted = order.filter(d => arr.includes(d));
+    return sorted.map(d => getDayShortVN(d, lang)).join(', ');
+  }
+
+  function getOptionById(r, optId) {
+    const list = Array.isArray(r.scheduleOptions) && r.scheduleOptions.length ? r.scheduleOptions : DEFAULT_OPTIONS;
+    return list.find(o => o.id === optId) || list[0];
+  }
+
+  function getParentOption(r, parentOrId) {
+    const p = typeof parentOrId === 'string'
+      ? (r.parents || []).find(x => x.id === parentOrId)
+      : parentOrId;
+    const optId = p && p.optionId ? p.optionId : (r.settings && r.settings.defaultOptionId) || 'opt2';
+    return getOptionById(r, optId);
+  }
+
+  function isDateAllowedForOption(iso, opt) {
+    const dow = parseISOToLocalParts(iso).dow;
+    const days = opt && Array.isArray(opt.days) ? opt.days.map(Number) : [6, 0];
+    return days.includes(dow);
+  }
+
+  function isDateAllowedForParent(r, parentOrId, iso) {
+    return isDateAllowedForOption(iso, getParentOption(r, parentOrId));
+  }
+
+  function legacyWeekOptToOptionId(settings) {
+    if (!settings) return 'opt2';
+    if (settings.weekOption === 'opt3') return 'opt3';
+    if (settings.weekOption === 'opt1') {
+      return Number(settings.opt1Day) === 6 ? 'opt1_sat' : 'opt1_sun';
+    }
+    return 'opt2';
+  }
+
   function ensureReviewState() {
     const db = C.getMasterDB();
     let changed = false;
@@ -119,7 +151,7 @@
       const dFlow = uid('deck');
       const dPower = uid('deck');
       db.review = {
-        parents: [{ id: pEffortless, name: 'Effortless English' }],
+        parents: [{ id: pEffortless, name: 'Effortless English', optionId: 'opt2' }],
         decks: [
           { id: dOrig, parentId: pEffortless, name: 'Original' },
           { id: dFlow, parentId: pEffortless, name: 'Flow' },
@@ -128,27 +160,66 @@
         activeParentIds: [pEffortless],
         lastSelectedDeckId: dFlow,
         items: [],
-        settings: {
-          weekOption: 'opt2',
-          opt1Day: 0,
-          targetCycles: 5,
-          baseDays: 1
-        }
+        scheduleOptions: DEFAULT_OPTIONS.map(o => ({ ...o, days: [...o.days] })),
+        settings: { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1, defaultOptionId: 'opt2' }
       };
       changed = true;
     }
 
     const r = db.review;
-    if (!Array.isArray(r.parents) || !r.parents.length) {
-      r.parents = [{ id: uid('parent'), name: 'Effortless English' }];
+    if (!r.settings || typeof r.settings !== 'object') {
+      r.settings = { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1, defaultOptionId: 'opt2' };
       changed = true;
+    }
+
+    // Auto-Migration: tạo Thư viện Option mặc định kế thừa số vòng/baseDays cũ nếu chưa có
+    if (!Array.isArray(r.scheduleOptions) || !r.scheduleOptions.length) {
+      const oldCycles = Math.max(1, Number(r.settings.targetCycles || 5));
+      const oldBase = Math.max(1, Number(r.settings.baseDays || 1));
+      r.scheduleOptions = DEFAULT_OPTIONS.map(o => ({
+        id: o.id,
+        name: o.name,
+        days: [...o.days],
+        targetCycles: oldCycles,
+        baseDays: oldBase
+      }));
+      changed = true;
+    } else {
+      r.scheduleOptions.forEach(o => {
+        if (!Array.isArray(o.days) || !o.days.length) { o.days = [6, 0]; changed = true; }
+        o.days = Array.from(new Set(o.days.map(Number).filter(n => n >= 0 && n <= 6)));
+        if (!o.targetCycles || Number(o.targetCycles) < 1) { o.targetCycles = Number(r.settings.targetCycles || 5); changed = true; }
+        if (!o.baseDays || Number(o.baseDays) < 1) { o.baseDays = Number(r.settings.baseDays || 1); changed = true; }
+      });
+    }
+
+    const validOptIds = new Set(r.scheduleOptions.map(o => o.id));
+    const fallbackOptId = validOptIds.has(legacyWeekOptToOptionId(r.settings))
+      ? legacyWeekOptToOptionId(r.settings)
+      : r.scheduleOptions[0].id;
+
+    if (!r.settings.defaultOptionId || !validOptIds.has(r.settings.defaultOptionId)) {
+      r.settings.defaultOptionId = fallbackOptId;
+      changed = true;
+    }
+
+    if (!Array.isArray(r.parents) || !r.parents.length) {
+      r.parents = [{ id: uid('parent'), name: 'Effortless English', optionId: fallbackOptId }];
+      changed = true;
+    } else {
+      // Auto-Migration: mỗi Bộ Lớn chưa có optionId sẽ tự kế thừa Option cũ (không mất tiến độ)
+      r.parents.forEach(p => {
+        if (!p.optionId || !validOptIds.has(p.optionId)) {
+          p.optionId = fallbackOptId;
+          changed = true;
+        }
+      });
     }
 
     if (!Array.isArray(r.decks)) {
       r.decks = [];
       changed = true;
     }
-
     const validParentIds = new Set(r.parents.map(p => p.id));
     r.decks.forEach(d => {
       if (!validParentIds.has(d.parentId)) {
@@ -156,66 +227,49 @@
         changed = true;
       }
     });
-
     if (!r.decks.length) {
       r.decks.push({ id: uid('deck'), parentId: r.parents[0].id, name: 'General' });
       changed = true;
     }
-
     if (!Array.isArray(r.activeParentIds)) {
-      if (Array.isArray(r.activeDeckIds) && r.activeDeckIds.length) {
-        const pSet = new Set();
-        r.activeDeckIds.forEach(did => {
-          const dk = r.decks.find(x => x.id === did);
-          if (dk) pSet.add(dk.parentId);
-        });
-        r.activeParentIds = Array.from(pSet);
-      } else {
-        r.activeParentIds = r.parents.map(p => p.id);
-      }
+      r.activeParentIds = r.parents.map(p => p.id);
       changed = true;
     } else {
-      const filteredParents = r.activeParentIds.filter(pid => validParentIds.has(pid));
-      if (filteredParents.length !== r.activeParentIds.length) {
-        r.activeParentIds = filteredParents;
+      const filtered = r.activeParentIds.filter(pid => validParentIds.has(pid));
+      if (filtered.length !== r.activeParentIds.length) {
+        r.activeParentIds = filtered;
         changed = true;
       }
     }
-
     if (!r.lastSelectedDeckId || !r.decks.some(d => d.id === r.lastSelectedDeckId)) {
       r.lastSelectedDeckId = r.decks[0].id;
       changed = true;
     }
-
     if (!Array.isArray(r.items)) {
       r.items = [];
       changed = true;
     }
 
-    if (!r.settings || typeof r.settings !== 'object') {
-      r.settings = { weekOption: 'opt2', opt1Day: 0, targetCycles: 5, baseDays: 1 };
-      changed = true;
-    }
-    if (!['opt1', 'opt2', 'opt3'].includes(r.settings.weekOption)) {
-      r.settings.weekOption = 'opt2';
-      changed = true;
-    }
-    if (r.settings.opt1Day !== 0 && r.settings.opt1Day !== 6) {
-      r.settings.opt1Day = Number(r.settings.opt1Day) === 6 ? 6 : 0;
-      changed = true;
-    }
-    if (!r.settings.targetCycles || Number(r.settings.targetCycles) < 1) {
-      r.settings.targetCycles = 5;
-      changed = true;
-    }
-    if (!r.settings.baseDays || Number(r.settings.baseDays) < 1) {
-      r.settings.baseDays = 1;
-      changed = true;
-    }
-
+    const defaultTarget = Number(r.settings.targetCycles || 5);
     const seenPriorityParents = new Set();
     const deckToParent = new Map(r.decks.map(d => [d.id, d.parentId]));
     r.items.forEach(it => {
+      if (!it.targetCycles || Number(it.targetCycles) < 1) {
+        it.targetCycles = defaultTarget;
+        changed = true;
+      }
+      if (!Array.isArray(it.starHistory)) {
+        it.starHistory = [];
+        changed = true;
+      }
+      if (typeof it.totalStars !== 'number') {
+        it.totalStars = Number(it.lastStars || 0);
+        changed = true;
+      }
+      if (typeof it.lastStars !== 'number') {
+        it.lastStars = 0;
+        changed = true;
+      }
       if (it.completed && it.isPriority) {
         it.isPriority = false;
         changed = true;
@@ -230,9 +284,7 @@
       }
     });
 
-    if (changed) {
-      C.saveMasterDB(db, true);
-    }
+    if (changed) C.saveMasterDB(db, true);
     return db;
   }
 
@@ -241,19 +293,28 @@
     if (!d) return { deckName: '—', parentName: '—', parentId: '', fullLabel: '—' };
     const p = r.parents.find(x => x.id === d.parentId);
     const parentName = p ? p.name : '—';
-    return {
-      deckName: d.name,
-      parentName,
-      parentId: d.parentId,
-      fullLabel: `${parentName} › ${d.name}`
-    };
+    return { deckName: d.name, parentName, parentId: d.parentId, fullLabel: `${parentName} › ${d.name}` };
   }
 
-  /* ========================================================================
-     3. DOUBLE CONFIRM MODAL (ANTI DOUBLE-CLICK STACKING)
-     ======================================================================== */
+  function getItemTargetCycles(item, settings, parentOpt) {
+    const v = Number(item && item.targetCycles);
+    if (v && v >= 1) return v;
+    if (parentOpt && Number(parentOpt.targetCycles) >= 1) return Number(parentOpt.targetCycles);
+    return Number((settings && settings.targetCycles) || 5);
+  }
+
+  function computeNeuroPriorityScore(item, targetDateISO) {
+    const reps = Math.max(0, Number(item.reps || 0));
+    const totalStars = Math.max(0, Number(item.totalStars || 0));
+    const avgStars = reps > 0 ? totalStars / reps : Number(item.lastStars || 2);
+    const lastStars = Number(item.lastStars || 0);
+    const dueDiff = item.nextReview ? Math.max(0, C.diffDaysISO(item.nextReview, targetDateISO)) : 0;
+    const starPressure = totalStars * 1.4 + (lastStars === 3 ? 12 : lastStars === 2 ? 4 : -4) + (avgStars - 2) * 5;
+    return (item.isPriority ? 10000 : 0) + dueDiff * 8 + starPressure;
+  }
+
   function closeDoubleConfirm() {
-    const modal = document.getElementById('modal-rev-double-confirm');
+    const modal = byId('modal-rev-double-confirm');
     if (modal) modal.classList.remove('open');
     dcModalBusy = false;
     dcStep = 1;
@@ -262,7 +323,7 @@
 
   function openDoubleConfirm(title, step1Html, step2Html, onConfirmed) {
     if (dcModalBusy) return;
-    const modal = document.getElementById('modal-rev-double-confirm');
+    const modal = byId('modal-rev-double-confirm');
     if (!modal) {
       if (window.confirm(step1Html.replace(/<[^>]+>/g, '')) && window.confirm(step2Html.replace(/<[^>]+>/g, ''))) {
         onConfirmed();
@@ -274,30 +335,25 @@
     dcStep = 1;
     dcCallback = onConfirmed;
 
-    const titleEl = document.getElementById('rev-dc-title');
-    const badgeEl = document.getElementById('rev-dc-step-badge');
-    const msgEl = document.getElementById('rev-dc-message');
-    const nextBtn = document.getElementById('btn-rev-dc-next');
-    const cancelBtn = document.getElementById('btn-rev-dc-cancel');
-    const closeBtn = document.getElementById('btn-rev-dc-close');
-
-    titleEl.textContent = title;
+    byId('rev-dc-title').textContent = title;
+    const badgeEl = byId('rev-dc-step-badge');
     badgeEl.textContent = 'Xác nhận lần 1 / 2';
     badgeEl.className = 'badge badge-warn';
-    msgEl.innerHTML = step1Html;
+    byId('rev-dc-message').innerHTML = step1Html;
+    const nextBtn = byId('btn-rev-dc-next');
     nextBtn.textContent = 'Tiếp tục tới Bước 2 →';
     nextBtn.className = 'btn btn-outline';
 
     modal.classList.add('open');
 
-    cancelBtn.onclick = closeDoubleConfirm;
-    closeBtn.onclick = closeDoubleConfirm;
+    byId('btn-rev-dc-cancel').onclick = closeDoubleConfirm;
+    byId('btn-rev-dc-close').onclick = closeDoubleConfirm;
     nextBtn.onclick = () => {
       if (dcStep === 1) {
         dcStep = 2;
         badgeEl.textContent = 'Xác nhận lần 2 / 2 (Chốt thao tác)';
         badgeEl.className = 'badge badge-danger';
-        msgEl.innerHTML = step2Html;
+        byId('rev-dc-message').innerHTML = step2Html;
         nextBtn.textContent = '✅ Xác nhận thực hiện ngay';
         nextBtn.className = 'btn btn-danger';
       } else if (dcStep === 2) {
@@ -308,16 +364,6 @@
     };
   }
 
-  /* ========================================================================
-     4. SINGLE-ITEM-PER-PARENT DAILY & WEEKLY SEQUENTIAL ORCHESTRATOR
-     - Max 1 lesson per selected Parent per day.
-     - Once a Parent has 1 graded lesson today (lastReview === todayISO),
-       that Parent is DONE for today (no 2nd lesson pushed).
-     - Selection order within each Parent:
-       1) Exclusive Priority (⭐) item (if due <= targetDateISO)
-       2) Overdue deepest (earliest nextReview) + Interleaving different child deck
-          from the most recently reviewed child deck of that Parent.
-     ======================================================================== */
   function getLastReviewedDeckForParent(r, parentId) {
     const childIds = new Set(r.decks.filter(d => d.parentId === parentId).map(d => d.id));
     let latestDate = '';
@@ -351,7 +397,9 @@
 
     if (!candidates.length) return null;
 
-    // 1. Exclusive Priority (⭐) always wins first
+    const parentOpt = getParentOption(r, parent);
+    const allowedToday = isDateAllowedForOption(targetDateISO, parentOpt);
+
     const prio = candidates.find(it => Boolean(it.isPriority));
     if (prio) {
       const dk = deckMap.get(prio.deckId);
@@ -359,37 +407,37 @@
         item: prio,
         parentId: parent.id,
         parentName: parent.name,
+        parentOpt,
+        allowedToday,
         childName: dk ? dk.name : '—',
-        reason: '⭐ Ưu tiên độc quyền của Bộ Lớn — chọn duy nhất 1 bài ưu tiên hôm nay.'
+        reason: `⭐ Ưu tiên độc quyền • Tổng ${prio.totalStars || 0}⭐`
       };
     }
 
-    // 2. Sort by earliest due date -> fewest cycles -> different child deck from last reviewed
     const prevDeckId = lastDeckIdHint !== undefined ? lastDeckIdHint : getLastReviewedDeckForParent(r, parent.id);
 
     candidates.sort((a, b) => {
-      const dueA = a.nextReview || '0000-00-00';
-      const dueB = b.nextReview || '0000-00-00';
-      if (dueA !== dueB) return dueA.localeCompare(dueB);
-
+      const scoreDiff = computeNeuroPriorityScore(b, targetDateISO) - computeNeuroPriorityScore(a, targetDateISO);
+      if (Math.abs(scoreDiff) > 0.01) return scoreDiff;
       const diffDeckA = a.deckId !== prevDeckId ? 0 : 1;
       const diffDeckB = b.deckId !== prevDeckId ? 0 : 1;
       if (diffDeckA !== diffDeckB) return diffDeckA - diffDeckB;
-
       return Number(a.reps || 0) - Number(b.reps || 0);
     });
 
     const chosen = candidates[0];
     const dk = deckMap.get(chosen.deckId);
-    const interleaved = prevDeckId && chosen.deckId !== prevDeckId;
-    const reason = interleaved
-      ? `Luân phiên sang giáo trình con khác (${dk ? dk.name : ''}) • Đến hạn lặp lại SM-2.`
-      : 'Bài đến hạn lâu nhất của Bộ Lớn • Chu kỳ lặp lại ngắt quãng SM-2.';
+    const stars = Number(chosen.totalStars || 0);
+    const reason = stars > 0
+      ? `Tổng ${stars}⭐ • SM-2 + Luân phiên (${dk ? dk.name : ''})`
+      : `SM-2 đến hạn • Luân phiên (${dk ? dk.name : ''})`;
 
     return {
       item: chosen,
       parentId: parent.id,
       parentName: parent.name,
+      parentOpt,
+      allowedToday,
       childName: dk ? dk.name : '—',
       reason
     };
@@ -397,13 +445,20 @@
 
   function buildTodayQueue(r, todayISO) {
     const activeParentSet = new Set(r.activeParentIds || []);
-    if (!activeParentSet.size) return { entries: [], doneParentsCount: 0 };
+    if (!activeParentSet.size) return { entries: [], doneParentsCount: 0, allowedParentsCount: 0, lockedParentsCount: 0 };
 
     const entries = [];
     let doneParentsCount = 0;
+    let allowedParentsCount = 0;
+    let lockedParentsCount = 0;
 
     r.parents.forEach(p => {
       if (!activeParentSet.has(p.id)) return;
+      const opt = getParentOption(r, p);
+      const allowed = isDateAllowedForOption(todayISO, opt);
+      if (allowed) allowedParentsCount++;
+      else lockedParentsCount++;
+
       if (hasParentCompletedToday(r, p.id, todayISO)) {
         doneParentsCount++;
         return;
@@ -412,14 +467,11 @@
       if (picked) entries.push(picked);
     });
 
-    // Priority items sit at top across selected parents
     entries.sort((a, b) => {
-      const pa = a.item.isPriority ? 0 : 1;
-      const pb = b.item.isPriority ? 0 : 1;
-      return pa - pb;
+      if (a.allowedToday !== b.allowedToday) return a.allowedToday ? -1 : 1;
+      return (a.item.isPriority ? 0 : 1) - (b.item.isPriority ? 0 : 1);
     });
-
-    return { entries, doneParentsCount };
+    return { entries, doneParentsCount, allowedParentsCount, lockedParentsCount };
   }
 
   function buildWeeklySequentialPlan(r, todayISO) {
@@ -434,18 +486,20 @@
     });
 
     return weekDays.map(dayObj => {
-      const allowed = isDateAllowedByOption(dayObj.iso, r.settings);
       const isToday = dayObj.iso === todayISO;
       const isPast = dayObj.iso < todayISO;
+      const anyAllowed = activeParents.some(p => isDateAllowedForParent(r, p, dayObj.iso));
 
-      if (!allowed || isPast || !activeParents.length) {
-        return { ...dayObj, allowed, isToday, isPast, entries: [], completedTodayTitles: [] };
+      if (!anyAllowed || isPast || !activeParents.length) {
+        return { ...dayObj, allowed: anyAllowed, isToday, isPast, entries: [], completedTodayTitles: [] };
       }
 
       const dayEntries = [];
       const completedTodayTitles = [];
 
       activeParents.forEach(p => {
+        if (!isDateAllowedForParent(r, p, dayObj.iso)) return;
+
         if (isToday && hasParentCompletedToday(r, p.id, todayISO)) {
           const childIds = new Set(r.decks.filter(d => d.parentId === p.id).map(d => d.id));
           const doneIt = r.items.find(it => childIds.has(it.deckId) && it.lastReview === todayISO);
@@ -466,13 +520,22 @@
       });
 
       dayEntries.sort((a, b) => (a.item.isPriority ? 0 : 1) - (b.item.isPriority ? 0 : 1));
-      return { ...dayObj, allowed, isToday, isPast, entries: dayEntries, completedTodayTitles };
+      return { ...dayObj, allowed: anyAllowed, isToday, isPast, entries: dayEntries, completedTodayTitles };
     });
   }
 
-  /* ========================================================================
-     5. UI RENDERING
-     ======================================================================== */
+  function applyCollapseStates() {
+    Object.keys(COLLAPSE_STATE).forEach(id => {
+      const body = byId(id);
+      const header = document.querySelector(`[data-collapse-target="${id}"]`);
+      const chev = document.querySelector(`[data-chevron="${id}"]`);
+      const open = Boolean(COLLAPSE_STATE[id]);
+      if (body) body.style.display = open ? 'block' : 'none';
+      if (header) header.classList.toggle('is-open', open);
+      if (chev) chev.textContent = open ? '▼ Thu gọn' : '▶ Mở';
+    });
+  }
+
   function switchTab(tabName) {
     document.querySelectorAll('[data-rev-tab]').forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-rev-tab') === tabName);
@@ -482,39 +545,92 @@
     });
   }
 
+  function renderOptionLibraryAndAssignment(r, lang) {
+    const libList = byId('rev-option-library-list');
+    if (libList) {
+      libList.innerHTML = r.scheduleOptions.map(opt => {
+        const usedBy = r.parents.filter(p => p.optionId === opt.id).length;
+        const daysLabel = formatOptionDaysText(opt.days, lang);
+        const canDelete = r.scheduleOptions.length > 1;
+        return `
+          <div class="rev-opt-card">
+            <div>
+              <div class="rev-opt-card-title">
+                <span>🗓 ${escapeHTML(opt.name)}</span>
+                <span class="badge ${usedBy > 0 ? 'badge-navy' : 'badge-subtle'}">${usedBy} bộ</span>
+              </div>
+              <div style="font-size:0.81rem;color:var(--text-muted);margin-top:4px;">📅 Ngày ôn: <b>${escapeHTML(daysLabel)}</b></div>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">🔁 ${Number(opt.targetCycles || 5)} vòng • Lặp vòng 1 sau ${Number(opt.baseDays || 1)} ngày</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-xs btn-outline" data-edit-opt="${opt.id}">✏️ Sửa</button>
+              ${canDelete ? `<button type="button" class="btn btn-xs btn-subtle" data-del-opt="${opt.id}">🗑 Xóa</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+
+      libList.querySelectorAll('[data-edit-opt]').forEach(btn => {
+        btn.onclick = () => openOptionEditorModal(btn.getAttribute('data-edit-opt'));
+      });
+      libList.querySelectorAll('[data-del-opt]').forEach(btn => {
+        btn.onclick = () => deleteOptionWithDoubleConfirm(btn.getAttribute('data-del-opt'));
+      });
+    }
+
+    const assignWrap = byId('rev-parent-opt-assign-list');
+    if (assignWrap) {
+      assignWrap.innerHTML = r.parents.map(p => {
+        const curOpt = getParentOption(r, p);
+        return `
+          <div class="rev-parent-opt-row">
+            <div>
+              <strong style="color:var(--navy);">📁 ${escapeHTML(p.name)}</strong>
+              <div style="font-size:0.78rem;color:var(--text-muted);">Hiện tại: ${escapeHTML(curOpt.name)} • ${escapeHTML(formatOptionDaysText(curOpt.days, lang))}</div>
+            </div>
+            <select class="form-control" style="max-width:300px;" data-parent-opt-select="${p.id}">
+              ${r.scheduleOptions.map(o => `<option value="${o.id}" ${o.id === p.optionId ? 'selected' : ''}>${escapeHTML(o.name)} (${escapeHTML(formatOptionDaysText(o.days, lang))} • ${o.targetCycles}v)</option>`).join('')}
+            </select>
+          </div>`;
+      }).join('');
+    }
+  }
+
   function renderAll() {
     const db = ensureReviewState();
     const r = db.review;
     const lang = C.getLang();
     const todayISO = getTodayLocalISO();
-    const isTodayAllowed = isDateAllowedByOption(todayISO, r.settings);
+
+    if (!groupsInitialized && r.parents.length) {
+      r.parents.forEach(p => { GROUP_EXPANDED_STATE[p.id] = true; });
+      groupsInitialized = true;
+    }
 
     const activeParentSet = new Set(r.activeParentIds);
-    const { entries: todayEntries, doneParentsCount } = buildTodayQueue(r, todayISO);
+    const { entries: todayEntries, doneParentsCount, allowedParentsCount, lockedParentsCount } = buildTodayQueue(r, todayISO);
+    const dueAllowedCount = todayEntries.filter(e => e.allowedToday).length;
     const masteredCount = r.items.filter(it => it.completed).length;
 
-    const kpiDue = document.getElementById('rev-kpi-due');
-    const kpiQuota = document.getElementById('rev-kpi-quota');
-    const kpiMastered = document.getElementById('rev-kpi-mastered');
+    const kpiDue = byId('rev-kpi-due');
+    const kpiQuota = byId('rev-kpi-quota');
+    const kpiMastered = byId('rev-kpi-mastered');
 
     if (kpiDue) {
-      if (doneParentsCount > 0 && todayEntries.length === 0) {
-        kpiDue.textContent = lang === 'en' ? `Done (${doneParentsCount} parent)` : `Đã chốt (${doneParentsCount} Bộ Lớn)`;
-      } else {
-        kpiDue.textContent = lang === 'en' ? `${todayEntries.length} lesson` : `${todayEntries.length} bài`;
-      }
+      kpiDue.textContent = (doneParentsCount > 0 && dueAllowedCount === 0)
+        ? (lang === 'en' ? `Done (${doneParentsCount})` : `Đã chốt (${doneParentsCount})`)
+        : (lang === 'en' ? `${dueAllowedCount} due today` : `${dueAllowedCount} bài đúng lịch`);
     }
     if (kpiQuota) {
-      kpiQuota.textContent = `${getOptionSummaryText(r.settings, lang)} • ${r.settings.targetCycles} vòng`;
+      kpiQuota.textContent = lang === 'en'
+        ? `${allowedParentsCount}/${activeParentSet.size} active today`
+        : `${allowedParentsCount}/${activeParentSet.size} bộ đúng lịch`;
     }
-    if (kpiMastered) {
-      kpiMastered.textContent = lang === 'en'
-        ? `${masteredCount} / ${r.items.length} mastered`
-        : `${masteredCount} / ${r.items.length} bài`;
-    }
+    if (kpiMastered) kpiMastered.textContent = `${masteredCount} / ${r.items.length} bài`;
 
-    // Active Parents Bar
-    const parentBar = document.getElementById('rev-active-parents-bar');
+    const parentSumBadge = byId('rev-parents-summary-badge');
+    if (parentSumBadge) parentSumBadge.textContent = `Đang chọn ${activeParentSet.size}/${r.parents.length} Bộ Lớn`;
+
+    const parentBar = byId('rev-active-parents-bar');
     if (parentBar) {
       parentBar.innerHTML = r.parents.map(p => {
         const checked = activeParentSet.has(p.id);
@@ -523,16 +639,20 @@
         const totalDueInParent = r.items.filter(it => !it.completed && childIds.has(it.deckId) && (!it.nextReview || it.nextReview <= todayISO)).length;
         const doneToday = hasParentCompletedToday(r, p.id, todayISO);
         const hasPriority = r.items.some(it => !it.completed && childIds.has(it.deckId) && it.isPriority);
+        const pOpt = getParentOption(r, p);
+        const allowed = isDateAllowedForOption(todayISO, pOpt);
 
         return `
-          <label style="display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:6px;border:1.5px solid ${checked ? 'var(--navy)' : 'var(--border)'};background:${checked ? 'var(--navy-tint)' : '#fff'};cursor:pointer;font-size:0.86rem;font-weight:700;color:var(--navy);">
+          <label style="display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:8px;border:1.5px solid ${checked ? 'var(--navy)' : 'var(--border)'};background:${checked ? 'var(--navy-tint)' : '#fff'};cursor:pointer;font-size:0.86rem;font-weight:700;color:var(--navy);">
             <input type="checkbox" data-toggle-parent="${p.id}" ${checked ? 'checked' : ''} />
             <span>📁 ${escapeHTML(p.name)}</span>
-            <span style="font-weight:400;font-size:0.78rem;color:var(--text-muted);">(${childDecks.length} con)</span>
+            <span style="font-weight:400;font-size:0.76rem;color:var(--text-muted);">(${escapeHTML(formatOptionDaysText(pOpt.days, lang))})</span>
             ${hasPriority ? '<span title="Có 1 bài Ưu tiên">⭐</span>' : ''}
             ${doneToday
-              ? '<span class="badge badge-good">✅ Xong hôm nay</span>'
-              : `<span class="badge ${totalDueInParent > 0 ? 'badge-warn' : 'badge-navy'}">${totalDueInParent > 0 ? '1 bài hôm nay (kho ' + totalDueInParent + ')' : '0 bài'}</span>`}
+              ? '<span class="badge badge-good">✅ Xong</span>'
+              : (!allowed
+                ? '<span class="badge badge-subtle">🔒 Nghỉ</span>'
+                : `<span class="badge ${totalDueInParent > 0 ? 'badge-warn' : 'badge-navy'}">${totalDueInParent > 0 ? '1/ngày (kho ' + totalDueInParent + ')' : '0 bài'}</span>`)}
           </label>`;
       }).join('');
 
@@ -550,101 +670,87 @@
       });
     }
 
-    const prioHintEl = document.getElementById('rev-priority-hint');
+    const prioHintEl = byId('rev-priority-hint');
     if (prioHintEl) {
       const activePrioCount = todayEntries.filter(x => x.item.isPriority).length;
-      if (activeParentSet.size === 0) {
-        prioHintEl.textContent = '⚠️ Chưa chọn Bộ Lớn nào cho phiên này (hàng đợi = 0).';
-      } else if (activePrioCount > 0) {
-        prioHintEl.textContent = `⭐ Đang bật ${activePrioCount} bài Ưu tiên độc quyền trong các Bộ Lớn đã chọn (luôn xếp đầu).`;
-      } else {
-        prioHintEl.textContent = '';
-      }
+      prioHintEl.textContent = activeParentSet.size === 0
+        ? '⚠️ Chưa chọn Bộ Lớn nào.'
+        : (activePrioCount > 0 ? `⭐ Đang bật ${activePrioCount} bài Ưu tiên độc quyền.` : '');
     }
 
-    const statusBadge = document.getElementById('rev-today-status-badge');
-    const lockBanner = document.getElementById('rev-lock-banner');
+    const statusBadge = byId('rev-today-status-badge');
+    const lockBanner = byId('rev-lock-banner');
     const todayDowLabel = getDayLabelVN(parseISOToLocalParts(todayISO).dow, lang);
 
     if (statusBadge) {
-      statusBadge.textContent = isTodayAllowed
-        ? `🟢 ${todayDowLabel} (${C.formatVNDate(todayISO)}) • Mở chấm điểm`
-        : `🔒 ${todayDowLabel} (${C.formatVNDate(todayISO)}) • Ngoài lịch Option`;
-      statusBadge.className = isTodayAllowed ? 'badge badge-good' : 'badge badge-warn';
+      statusBadge.textContent = allowedParentsCount > 0
+        ? `🟢 ${todayDowLabel} (${C.formatVNDate(todayISO)}) • ${allowedParentsCount} bộ mở`
+        : `🔒 ${todayDowLabel} • Ngoài lịch mọi bộ`;
+      statusBadge.className = allowedParentsCount > 0 ? 'badge badge-good' : 'badge badge-warn';
     }
 
     if (lockBanner) {
-      if (!isTodayAllowed && activeParentSet.size > 0) {
+      if (lockedParentsCount > 0 && activeParentSet.size > 0) {
         lockBanner.style.display = 'block';
-        lockBanner.innerHTML = `🔒 <b>Chế độ Khóa cứng (Ngày ngoài Option):</b> Hôm nay là <b>${todayDowLabel}</b> — không thuộc lịch ôn (${getOptionSummaryText(r.settings, lang)}). Hệ thống chỉ hiển thị bài dự kiến và khóa toàn bộ nút chấm điểm để không làm lệch chu kỳ SM-2.`;
+        lockBanner.innerHTML = allowedParentsCount > 0
+          ? `ℹ️ Hôm nay có <b>${allowedParentsCount} Bộ Lớn đúng lịch</b> (được mở chấm điểm) và <b>${lockedParentsCount} Bộ Lớn ngoài lịch</b> (khóa riêng thẻ đó).`
+          : `🔒 <b>Ngoài lịch Option của tất cả Bộ Lớn đang chọn:</b> Khóa nút chấm điểm hôm nay để giữ nguyên chu kỳ SM-2.`;
       } else {
         lockBanner.style.display = 'none';
       }
     }
 
-    // Today's Queue (Strictly 1 lesson per selected Parent; once graded today -> done for today)
-    const queueContainer = document.getElementById('rev-due-list-container');
+    const queueContainer = byId('rev-due-list-container');
     if (queueContainer) {
       if (!activeParentSet.size) {
-        queueContainer.innerHTML = `<div style="padding:20px;text-align:center;color:var(--danger);font-weight:700;background:#FFF5F5;border-radius:6px;">
-          ⚠️ Chưa chọn Bộ Lớn cho phiên này. Vui lòng tick chọn ít nhất 1 Bộ Lớn ở khung phía trên.
-        </div>`;
+        queueContainer.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--danger);font-weight:700;background:#FFF5F5;border-radius:8px;">⚠️ Chưa chọn Bộ Lớn. Mở mục "Chọn Bộ Lớn" ở trên để tick chọn.</div>`;
       } else if (!todayEntries.length && doneParentsCount > 0) {
-        queueContainer.innerHTML = `<div style="padding:20px;text-align:center;color:var(--good);font-weight:700;background:var(--good-bg);border:1px solid #6EE7B7;border-radius:6px;">
-          ✅ Tuyệt vời! Bạn đã hoàn thành xong bài ôn tập duy nhất của hôm nay cho toàn bộ Bộ Lớn đã chọn. Hẹn gặp lại vào ngày ôn kế tiếp!
-        </div>`;
+        queueContainer.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--good);font-weight:700;background:var(--good-bg);border:1px solid #6EE7B7;border-radius:8px;">✅ Đã hoàn thành bài ôn hôm nay cho toàn bộ Bộ Lớn đã chọn!</div>`;
       } else if (!todayEntries.length) {
-        queueContainer.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted);font-weight:600;">
-          🎉 Hôm nay không có bài nào đến hạn trong các Bộ Lớn đang chọn!
-        </div>`;
+        queueContainer.innerHTML = `<div style="grid-column:1/-1;padding:16px;text-align:center;color:var(--text-muted);font-weight:600;">🎉 Không có bài đến hạn hôm nay.</div>`;
       } else {
         queueContainer.innerHTML = todayEntries.map(entry => {
           const it = entry.item;
           const cyc = Number(it.reps || 0);
-          const target = Number(r.settings.targetCycles || 5);
-          const lockedAttr = isTodayAllowed ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"';
-          const borderStyle = it.isPriority ? 'border-left:4px solid #D97706;background:#FFFBEB;' : 'border-left:4px solid var(--navy);background:#fff;';
+          const target = getItemTargetCycles(it, r.settings, entry.parentOpt);
+          const totalStars = Number(it.totalStars || 0);
+          const lastStars = Number(it.lastStars || 0);
+          const allowed = Boolean(entry.allowedToday);
+          const lockedAttr = allowed ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"';
+          const optShort = formatOptionDaysText(entry.parentOpt.days, lang);
 
           return `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border-light);${borderStyle}border-radius:6px;margin-bottom:8px;">
-              <div style="flex:1;min-width:240px;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+            <div class="rev-due-card ${it.isPriority ? 'is-priority' : ''}" style="${allowed ? '' : 'opacity:0.82;background:#F8FAFC;'}">
+              <div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
                   ${it.isPriority ? '<span class="badge badge-warn">⭐ Ưu tiên</span>' : ''}
                   <span class="badge badge-navy">📘 ${escapeHTML(entry.childName)}</span>
-                  <span style="font-size:0.78rem;color:var(--text-muted);">(${escapeHTML(entry.parentName)})</span>
                   <span class="badge badge-subtle">Vòng ${cyc}/${target}</span>
-                  <span style="font-size:0.78rem;color:var(--text-muted);">Hạn: ${C.formatVNDate(it.nextReview || todayISO)}</span>
+                  <span class="badge badge-warn">Tổng ${totalStars}⭐${lastStars ? ` (${lastStars}⭐)` : ''}</span>
+                  ${allowed ? '' : `<span class="badge badge-subtle">🔒 Lịch: ${escapeHTML(optShort)}</span>`}
                 </div>
-                <div style="font-weight:700;font-size:0.98rem;color:#1A1A1A;">${escapeHTML(it.title)}</div>
-                <div style="font-size:0.82rem;color:var(--navy);margin-top:2px;">💡 ${escapeHTML(entry.reason)}</div>
-                ${it.note ? `<div style="font-size:0.8rem;color:var(--text-muted);margin-top:2px;">📝 ${escapeHTML(it.note)}</div>` : ''}
+                <div style="font-weight:800;font-size:1rem;color:#1A1A1A;">${escapeHTML(it.title)}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${escapeHTML(entry.parentName)} • Hạn: ${C.formatVNDate(it.nextReview || todayISO)}</div>
+                <div style="font-size:0.79rem;color:var(--navy);margin-top:4px;">💡 ${escapeHTML(entry.reason)}</div>
+                ${it.note ? `<div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">📝 ${escapeHTML(it.note)}</div>` : ''}
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-xs btn-danger" data-grade-id="${it.id}" data-grade="hard" ${lockedAttr}>
-                  ${isTodayAllowed ? 'Khó (1 ngày)' : '🔒 Khó'}
-                </button>
-                <button type="button" class="btn btn-xs btn-outline" data-grade-id="${it.id}" data-grade="good" ${lockedAttr}>
-                  ${isTodayAllowed ? 'Vừa (Đúng lịch)' : '🔒 Vừa'}
-                </button>
-                <button type="button" class="btn btn-xs" data-grade-id="${it.id}" data-grade="easy" ${lockedAttr}>
-                  ${isTodayAllowed ? 'Dễ (Giãn xa)' : '🔒 Dễ'}
-                </button>
+              <div class="rev-star-row">
+                <button type="button" class="btn btn-sm btn-star-1" data-star-id="${it.id}" data-stars="1" ${lockedAttr}>1⭐ Dễ</button>
+                <button type="button" class="btn btn-sm btn-star-2" data-star-id="${it.id}" data-stars="2" ${lockedAttr}>2⭐ Vừa</button>
+                <button type="button" class="btn btn-sm btn-star-3" data-star-id="${it.id}" data-stars="3" ${lockedAttr}>3⭐ Khó</button>
               </div>
             </div>`;
         }).join('');
 
-        if (isTodayAllowed) {
-          queueContainer.querySelectorAll('[data-grade-id]').forEach(btn => {
-            btn.onclick = () => gradeItem(btn.getAttribute('data-grade-id'), btn.getAttribute('data-grade'));
-          });
-        }
+        queueContainer.querySelectorAll('[data-star-id]').forEach(btn => {
+          btn.onclick = () => gradeItemWithStars(btn.getAttribute('data-star-id'), Number(btn.getAttribute('data-stars')));
+        });
       }
     }
 
     renderWeeklyPreview(r, todayISO, lang);
 
-    // Tab 2 Add & Hierarchy
-    const addDeckSel = document.getElementById('rev-add-deck');
+    const addDeckSel = byId('rev-add-deck');
     if (addDeckSel) {
       addDeckSel.innerHTML = r.decks.map(d => {
         const info = getDeckInfo(r, d.id);
@@ -654,34 +760,35 @@
         const cur = ensureReviewState();
         cur.review.lastSelectedDeckId = addDeckSel.value;
         C.saveMasterDB(cur, true);
+        updateAddTargetPlaceholder();
       };
     }
 
-    const addDateInp = document.getElementById('rev-add-date');
-    if (addDateInp && !addDateInp.value) {
-      addDateInp.value = C.formatVNDate(todayISO);
-    }
+    const addDateInp = byId('rev-add-date');
+    if (addDateInp && !addDateInp.value) addDateInp.value = C.formatVNDate(todayISO);
+    updateAddTargetPlaceholder();
 
-    const parentSel = document.getElementById('rev-child-parent-select');
+    const parentSel = byId('rev-child-parent-select');
     if (parentSel) {
       parentSel.innerHTML = r.parents.map(p => `<option value="${p.id}">${escapeHTML(p.name)}</option>`).join('');
     }
 
-    const treeEl = document.getElementById('rev-hierarchy-tree');
+    const treeEl = byId('rev-hierarchy-tree');
     if (treeEl) {
       treeEl.innerHTML = r.parents.map(p => {
         const children = r.decks.filter(d => d.parentId === p.id);
+        const pOpt = getParentOption(r, p);
         return `
-          <div style="border:1px solid var(--border-light);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#FAFCFF;">
-            <div style="display:flex;align-items:center;justify-content:space-between;font-weight:700;color:var(--navy);margin-bottom:6px;">
-              <span>📁 ${escapeHTML(p.name)}</span>
-              ${r.parents.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-parent="${p.id}">✖ Xóa Bộ Lớn</button>` : ''}
+          <div class="tree-parent-card">
+            <div class="tree-parent-head">
+              <span>📁 ${escapeHTML(p.name)} <span class="badge badge-navy">${children.length} con</span> <span class="badge badge-subtle">${escapeHTML(formatOptionDaysText(pOpt.days, lang))}</span></span>
+              ${r.parents.length > 1 ? `<button type="button" class="btn btn-xs btn-subtle" data-del-parent="${p.id}">✖ Xóa</button>` : ''}
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               ${children.map(c => `
-                <span class="badge badge-navy" style="display:inline-flex;align-items:center;gap:5px;">
+                <span class="tree-child-chip">
                   📘 ${escapeHTML(c.name)}
-                  ${r.decks.length > 1 ? `<button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:700;padding:0;" data-del-deck="${c.id}" title="Xóa giáo trình con">×</button>` : ''}
+                  ${r.decks.length > 1 ? `<button type="button" style="border:none;background:none;color:var(--danger);cursor:pointer;font-weight:800;padding:0;" data-del-deck="${c.id}">×</button>` : ''}
                 </span>`).join('')}
             </div>
           </div>`;
@@ -695,221 +802,286 @@
       });
     }
 
-    // Tab 3 Settings & Library
-    document.querySelectorAll('input[name="rev-week-opt"]').forEach(rad => {
-      rad.checked = rad.value === r.settings.weekOption;
-    });
-    const opt1Sel = document.getElementById('rev-opt1-day');
-    if (opt1Sel) opt1Sel.value = String(r.settings.opt1Day !== undefined ? r.settings.opt1Day : 0);
+    renderOptionLibraryAndAssignment(r, lang);
 
-    const cfgCycles = document.getElementById('rev-cfg-cycles');
-    const cfgBase = document.getElementById('rev-cfg-base-days');
-    if (cfgCycles) cfgCycles.value = r.settings.targetCycles || 5;
-    if (cfgBase) cfgBase.value = r.settings.baseDays || 1;
-
-    const libDeckSel = document.getElementById('rev-lib-filter-deck');
+    const libDeckSel = byId('rev-lib-filter-deck');
     if (libDeckSel) {
       const prevVal = libDeckSel.value || 'all';
       libDeckSel.innerHTML = `<option value="all">${lang === 'en' ? 'All Curricula' : 'Tất cả giáo trình'}</option>` +
         r.decks.map(d => `<option value="${d.id}">${escapeHTML(getDeckInfo(r, d.id).fullLabel)}</option>`).join('');
-      libDeckSel.value = prevVal;
+      libDeckSel.value = r.decks.some(d => d.id === prevVal) ? prevVal : 'all';
     }
 
-    renderLibraryTable(r);
+    renderLibraryGroups(r);
+    applyCollapseStates();
+  }
+
+  function updateAddTargetPlaceholder() {
+    const inp = byId('rev-add-target-cycles');
+    if (!inp) return;
+    const db = ensureReviewState();
+    const deckId = valOf('rev-add-deck', db.review.lastSelectedDeckId);
+    const dk = db.review.decks.find(d => d.id === deckId) || db.review.decks[0];
+    const pOpt = dk ? getParentOption(db.review, dk.parentId) : null;
+    const defCycles = pOpt ? Number(pOpt.targetCycles || 5) : Number(db.review.settings.targetCycles || 5);
+    inp.placeholder = `Mặc định ${defCycles} vòng (theo Option)`;
   }
 
   function renderWeeklyPreview(r, todayISO, lang) {
-    const wrap = document.getElementById('rev-weekly-preview-wrap');
-    const rangeLabel = document.getElementById('rev-week-range-label');
+    const wrap = byId('rev-weekly-preview-wrap');
+    const pills = byId('rev-week-compact-pills');
+    const rangeLabel = byId('rev-week-range-label');
     if (!wrap) return;
 
     const planDays = buildWeeklySequentialPlan(r, todayISO);
     if (rangeLabel && planDays.length === 7) {
-      rangeLabel.textContent = `${C.formatVNDate(planDays[0].iso)} – ${C.formatVNDate(planDays[6].iso)} (+07:00)`;
+      rangeLabel.textContent = `${C.formatVNDate(planDays[0].iso)} – ${C.formatVNDate(planDays[6].iso)}`;
     }
 
-    const activeParentSet = new Set(r.activeParentIds || []);
-    if (!activeParentSet.size) {
-      wrap.innerHTML = `<div style="padding:12px;color:var(--text-muted);font-size:0.86rem;">Chưa chọn Bộ Lớn nên kế hoạch xem trước tuần đang trống.</div>`;
+    if (pills) {
+      pills.innerHTML = planDays.map(d => {
+        const lbl = getDayLabelVN(d.dow, lang);
+        const cnt = d.entries.length + d.completedTodayTitles.length;
+        const cls = !d.allowed ? 'badge-subtle' : (cnt > 0 ? 'badge-navy' : 'badge-good');
+        return `<span class="badge ${cls}">${lbl}: ${!d.allowed ? '🔒' : cnt + ' bài'}</span>`;
+      }).join('');
+    }
+
+    const activeDays = planDays.filter(d => d.allowed && !d.isPast && (d.entries.length > 0 || d.completedTodayTitles.length > 0 || d.isToday));
+    if (!activeDays.length) {
+      wrap.innerHTML = `<div style="padding:12px;color:var(--text-muted);font-size:0.86rem;">Tuần này chưa có bài ôn nào trong các ngày thuộc Option của các Bộ Lớn đang chọn.</div>`;
       return;
     }
-
-    const rowsHtml = planDays.map(dayObj => {
-      const dayLabel = getDayLabelVN(dayObj.dow, lang);
-      const rowBg = dayObj.isToday ? 'background:#EFF6FF;' : (dayObj.allowed ? 'background:#fff;' : 'background:#F8FAFC;');
-
-      let statusCell = '';
-      if (!dayObj.allowed) {
-        statusCell = `<span class="badge badge-subtle">🔒 Ngoài Option (Khóa cứng)</span>`;
-      } else if (dayObj.isPast) {
-        statusCell = `<span class="badge badge-subtle">Đã qua (Không ôn bù)</span>`;
-      } else {
-        const parts = [];
-        dayObj.completedTodayTitles.forEach(done => {
-          parts.push(`<div style="font-size:0.83rem;color:var(--good);font-weight:700;margin-bottom:3px;">✅ [${escapeHTML(done.parentName)} › ${escapeHTML(done.childName)}] ${escapeHTML(done.title)} — Đã hoàn thành hôm nay</div>`);
-        });
-        dayObj.entries.forEach(e => {
-          parts.push(`
-            <div style="font-size:0.83rem;margin-bottom:3px;">
-              ${e.item.isPriority ? '⭐ ' : '• '}<b>${escapeHTML(e.childName)}</b>: ${escapeHTML(e.item.title)}
-              <span style="color:var(--text-muted);font-size:0.78rem;">(${escapeHTML(e.reason)})</span>
-            </div>`);
-        });
-        statusCell = parts.length
-          ? parts.join('')
-          : `<span style="font-size:0.83rem;color:var(--text-muted);">Không có bài đến hạn</span>`;
-      }
-
-      return `
-        <tr style="${rowBg}">
-          <td style="font-weight:700;white-space:nowrap;">
-            ${dayLabel} ${dayObj.isToday ? '<span class="badge badge-navy">Hôm nay</span>' : ''}
-          </td>
-          <td style="white-space:nowrap;">${C.formatVNDate(dayObj.iso)}</td>
-          <td>${statusCell}</td>
-        </tr>`;
-    }).join('');
 
     wrap.innerHTML = `
       <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
-              <th style="width:150px;">Thứ</th>
-              <th style="width:110px;">Ngày</th>
-              <th>Kế hoạch điều phối nối tiếp (1 bài / Bộ Lớn / ngày • Tên giáo trình con + Lý do ngắn)</th>
+              <th style="width:145px;">Thứ / Ngày</th>
+              <th>Kế hoạch nối tiếp theo từng Bộ Lớn (1 bài / Bộ Lớn / ngày • Tổng sao tích lũy)</th>
             </tr>
           </thead>
-          <tbody>${rowsHtml}</tbody>
+          <tbody>
+            ${activeDays.map(d => {
+              const parts = [];
+              d.completedTodayTitles.forEach(done => {
+                parts.push(`<div style="font-size:0.83rem;color:var(--good);font-weight:700;">✅ [${escapeHTML(done.parentName)} › ${escapeHTML(done.childName)}] ${escapeHTML(done.title)}</div>`);
+              });
+              d.entries.forEach(e => {
+                parts.push(`<div style="font-size:0.83rem;margin-bottom:2px;">${e.item.isPriority ? '⭐ ' : '• '}<b>[${escapeHTML(e.parentName)} › ${escapeHTML(e.childName)}]</b> ${escapeHTML(e.item.title)} <span style="color:var(--text-muted);font-size:0.78rem;">(${escapeHTML(e.reason)})</span></div>`);
+              });
+              return `
+                <tr style="${d.isToday ? 'background:#EFF6FF;' : ''}">
+                  <td style="font-weight:700;white-space:nowrap;">${getDayLabelVN(d.dow, lang)} ${d.isToday ? '<span class="badge badge-navy">Hôm nay</span>' : ''}<div style="font-size:0.78rem;color:var(--text-muted);">${C.formatVNDate(d.iso)}</div></td>
+                  <td>${parts.length ? parts.join('') : '<span style="color:var(--text-muted);">Không có bài đến hạn</span>'}</td>
+                </tr>`;
+            }).join('')}
+          </tbody>
         </table>
       </div>`;
   }
 
-  function renderLibraryTable(r) {
-    const tbody = document.getElementById('rev-lib-tbody');
-    if (!tbody) return;
+  function renderLibraryGroups(r) {
+    const container = byId('rev-lib-groups-container');
+    if (!container) return;
     const lang = C.getLang();
-    const filterDeck = (document.getElementById('rev-lib-filter-deck') || {}).value || 'all';
-    const q = ((document.getElementById('rev-lib-search') || {}).value || '').trim().toLowerCase();
-    const target = Number(r.settings.targetCycles || 5);
+    const filterDeck = valOf('rev-lib-filter-deck', 'all');
+    const filterStar = valOf('rev-lib-filter-star', 'all');
+    const q = String(valOf('rev-lib-search', '')).trim().toLowerCase();
 
-    const rows = r.items.filter(it => {
+    const filteredItems = r.items.filter(it => {
       if (filterDeck !== 'all' && it.deckId !== filterDeck) return false;
-      if (q && !it.title.toLowerCase().includes(q)) return false;
+      if (filterStar !== 'all' && Number(it.lastStars || 0) !== Number(filterStar)) return false;
+      if (q && !String(it.title || '').toLowerCase().includes(q)) return false;
       return true;
     });
 
-    if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:14px;">
-        ${lang === 'en' ? 'No lessons found.' : 'Chưa có bài học nào trong danh sách.'}
-      </td></tr>`;
-      return;
-    }
+    const deckToParent = new Map(r.decks.map(d => [d.id, d.parentId]));
 
-    tbody.innerHTML = rows.map(it => {
-      const cyc = Number(it.reps || 0);
-      const done = Boolean(it.completed);
-      const info = getDeckInfo(r, it.deckId);
+    container.innerHTML = r.parents.map(p => {
+      const pItems = filteredItems.filter(it => deckToParent.get(it.deckId) === p.id);
+      if ((filterDeck !== 'all' || filterStar !== 'all' || q) && !pItems.length) return '';
+
+      const pOpt = getParentOption(r, p);
+      const isOpen = Boolean(GROUP_EXPANDED_STATE[p.id]);
+      const rowsHtml = pItems.length ? pItems.map(it => {
+        const info = getDeckInfo(r, it.deckId);
+        const cyc = Number(it.reps || 0);
+        const target = getItemTargetCycles(it, r.settings, pOpt);
+        const done = Boolean(it.completed);
+        return `
+          <tr style="${it.isPriority ? 'background:#FFFBEB;' : ''}">
+            <td><span class="badge badge-navy">${escapeHTML(info.deckName)}</span></td>
+            <td style="font-weight:700;">${escapeHTML(it.title)}</td>
+            <td>${done ? '—' : `<button type="button" class="btn btn-xs ${it.isPriority ? 'btn-warn' : 'btn-subtle'}" data-prio-item="${it.id}">${it.isPriority ? '⭐ Ưu tiên' : '☆ Ưu tiên'}</button>`}</td>
+            <td>${cyc} / ${target}</td>
+            <td><span class="badge badge-warn">${Number(it.totalStars || 0)}⭐</span></td>
+            <td>${done ? '✅ Xong' : C.formatVNDate(it.nextReview)}</td>
+            <td>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-xs btn-outline" data-edit-item="${it.id}">✏️ Sửa</button>
+                <button type="button" class="btn btn-xs btn-subtle" data-reset-item="${it.id}">${lang === 'en' ? 'Reset' : 'Ôn lại'}</button>
+                <button type="button" class="btn btn-xs btn-danger" data-del-item="${it.id}">✖</button>
+              </div>
+            </td>
+          </tr>`;
+      }).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:10px;">Chưa có bài học.</td></tr>`;
+
       return `
-        <tr style="${it.isPriority ? 'background:#FFFBEB;' : ''}">
-          <td><span class="badge badge-navy">${escapeHTML(info.fullLabel)}</span></td>
-          <td style="font-weight:600;">${escapeHTML(it.title)}</td>
-          <td>
-            ${done
-              ? '<span style="color:var(--text-muted);font-size:0.8rem;">—</span>'
-              : `<button type="button" class="btn btn-xs ${it.isPriority ? 'btn-warn' : 'btn-subtle'}" data-prio-item="${it.id}">
-                  ${it.isPriority ? '⭐ Đang Ưu tiên' : '☆ Đặt Ưu tiên'}
-                </button>`}
-          </td>
-          <td>${cyc} / ${target}</td>
-          <td>${done ? '—' : C.formatVNDate(it.nextReview)}</td>
-          <td>${done
-            ? `<span class="badge badge-good">${lang === 'en' ? 'Mastered' : 'Hoàn thành'}</span>`
-            : `<span class="badge badge-warn">${lang === 'en' ? 'Active' : 'Đang ôn'}</span>`}</td>
-          <td>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="btn btn-xs btn-subtle" data-reset-item="${it.id}">${lang === 'en' ? 'Reset' : 'Ôn lại'}</button>
-              <button type="button" class="btn btn-xs btn-danger" data-del-item="${it.id}">✖</button>
+        <div class="accordion-box ${isOpen ? 'is-open' : ''}" data-group-box="${p.id}">
+          <div class="accordion-head" data-group-toggle="${p.id}">
+            <span>📁 ${escapeHTML(p.name)} <span class="badge badge-navy">${pItems.length} bài</span> <span class="badge badge-subtle">🗓 ${escapeHTML(pOpt.name)} • ${escapeHTML(formatOptionDaysText(pOpt.days, lang))}</span></span>
+            <span class="collapse-chevron">${isOpen ? '▼ Thu gọn' : '▶ Mở'}</span>
+          </div>
+          <div class="accordion-body">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Giáo Trình Con</th>
+                    <th>Tên bài học</th>
+                    <th>Ưu tiên</th>
+                    <th>Vòng</th>
+                    <th>Tổng sao</th>
+                    <th>Hạn tới</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
             </div>
-          </td>
-        </tr>`;
-    }).join('');
+          </div>
+        </div>`;
+    }).join('') || `<div style="padding:14px;text-align:center;color:var(--text-muted);">Không tìm thấy bài học phù hợp.</div>`;
 
-    tbody.querySelectorAll('[data-prio-item]').forEach(btn => {
-      btn.onclick = () => togglePriorityWithDoubleConfirm(btn.getAttribute('data-prio-item'));
-    });
-
-    tbody.querySelectorAll('[data-reset-item]').forEach(btn => {
-      btn.onclick = () => {
-        const id = btn.getAttribute('data-reset-item');
-        const db = ensureReviewState();
-        const item = db.review.items.find(x => x.id === id);
-        if (item) {
-          item.reps = 0;
-          item.interval = 0;
-          item.completed = false;
-          item.lastReview = '';
-          item.nextReview = getTodayLocalISO();
-          C.saveMasterDB(db);
-          renderAll();
-        }
+    container.querySelectorAll('[data-group-toggle]').forEach(head => {
+      head.onclick = () => {
+        const pid = head.getAttribute('data-group-toggle');
+        GROUP_EXPANDED_STATE[pid] = !GROUP_EXPANDED_STATE[pid];
+        renderLibraryGroups(ensureReviewState().review);
       };
     });
 
-    tbody.querySelectorAll('[data-del-item]').forEach(btn => {
+    container.querySelectorAll('[data-prio-item]').forEach(btn => {
+      btn.onclick = () => togglePriorityWithDoubleConfirm(btn.getAttribute('data-prio-item'));
+    });
+    container.querySelectorAll('[data-edit-item]').forEach(btn => {
+      btn.onclick = () => openEditItemModal(btn.getAttribute('data-edit-item'));
+    });
+    container.querySelectorAll('[data-reset-item]').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-reset-item');
+        openDoubleConfirm(
+          '🔄 Xác Nhận Đặt Lại Vòng Ôn',
+          'Đặt lại tiến độ vòng ôn của bài này về 0/target?',
+          'Xác nhận lần 2: Tiến độ vòng cũ sẽ được reset.',
+          () => {
+            const db = ensureReviewState();
+            const item = db.review.items.find(x => x.id === id);
+            if (item) {
+              item.reps = 0;
+              item.interval = 0;
+              item.completed = false;
+              item.lastReview = '';
+              item.nextReview = getTodayLocalISO();
+              C.saveMasterDB(db);
+              renderAll();
+            }
+          }
+        );
+      };
+    });
+    container.querySelectorAll('[data-del-item]').forEach(btn => {
       btn.onclick = () => deleteItemWithDoubleConfirm(btn.getAttribute('data-del-item'));
     });
   }
 
-  /* ========================================================================
-     6. ACTIONS WITH DOUBLE CONFIRMATION
-     ======================================================================== */
-  function togglePriorityWithDoubleConfirm(itemId) {
+  function openOptionEditorModal(optId) {
     const db = ensureReviewState();
-    const r = db.review;
-    const item = r.items.find(x => x.id === itemId);
-    if (!item || item.completed) return;
+    const modal = byId('modal-rev-option-editor');
+    if (!modal) return;
+    const isEdit = Boolean(optId);
+    const opt = isEdit ? db.review.scheduleOptions.find(o => o.id === optId) : null;
 
-    const info = getDeckInfo(r, item.deckId);
-    const parentDeckIds = new Set(r.decks.filter(d => d.parentId === info.parentId).map(d => d.id));
-    const currentPrio = r.items.find(x => !x.completed && x.isPriority && parentDeckIds.has(x.deckId));
+    byId('rev-opt-modal-title').textContent = isEdit ? '✏️ Chỉnh Sửa Option Lịch Ôn' : '➕ Tạo Option Lịch Ôn Mới';
+    byId('rev-opt-edit-id').value = isEdit && opt ? opt.id : '';
+    byId('rev-opt-name').value = opt ? opt.name : '';
+    byId('rev-opt-target-cycles').value = opt ? Number(opt.targetCycles || 5) : Number(db.review.settings.targetCycles || 5);
+    byId('rev-opt-base-days').value = opt ? Number(opt.baseDays || 1) : Number(db.review.settings.baseDays || 1);
 
-    if (item.isPriority) {
-      openDoubleConfirm(
-        '⭐ Xác Nhận Tắt Ưu Tiên Bài Học',
-        `Bạn muốn tắt trạng thái <b>Ưu tiên độc quyền</b> của bài <b>${escapeHTML(item.title)}</b> (Bộ Lớn: ${escapeHTML(info.parentName)})?`,
-        `Xác nhận lần 2: Bài <b>${escapeHTML(item.title)}</b> sẽ quay lại hàng đợi luân phiên bình thường.`,
-        () => {
-          const cur = ensureReviewState();
-          const targetIt = cur.review.items.find(x => x.id === itemId);
-          if (targetIt) targetIt.isPriority = false;
-          C.saveMasterDB(cur);
-          renderAll();
-          C.showToast('Đã tắt trạng thái Ưu tiên.');
-        }
-      );
-      return;
-    }
+    const selectedDays = opt && Array.isArray(opt.days) ? opt.days.map(Number) : [1, 3, 5];
+    document.querySelectorAll('#rev-opt-days-checkboxes input[type="checkbox"]').forEach(chk => {
+      chk.checked = selectedDays.includes(Number(chk.value));
+    });
 
-    const replaceNote = currentPrio
-      ? `<br/><span style="color:var(--danger);">Lưu ý: Mỗi Bộ Lớn chỉ có đúng 1 bài Ưu tiên. Bài cũ <b>"${escapeHTML(currentPrio.title)}"</b> sẽ tự động bỏ tick Ưu tiên.</span>`
-      : '';
+    modal.classList.add('open');
+  }
+
+  function deleteOptionWithDoubleConfirm(optId) {
+    const db = ensureReviewState();
+    if (db.review.scheduleOptions.length <= 1) return;
+    const opt = db.review.scheduleOptions.find(o => o.id === optId);
+    if (!opt) return;
+    const usedCount = db.review.parents.filter(p => p.optionId === optId).length;
+    const fallback = db.review.scheduleOptions.find(o => o.id !== optId);
 
     openDoubleConfirm(
-      '⭐ Xác Nhận Đặt Ưu Tiên Độc Quyền (1 Bài / Bộ Lớn)',
-      `Đặt bài <b>${escapeHTML(item.title)}</b> làm bài <b>Ưu tiên duy nhất</b> của Bộ Lớn <b>${escapeHTML(info.parentName)}</b>?${replaceNote}`,
-      `Xác nhận lần 2: Bài <b>${escapeHTML(item.title)}</b> sẽ được ưu tiên chọn duy nhất cho Bộ Lớn <b>${escapeHTML(info.parentName)}</b>.`,
+      '🗑️ Xác Nhận Xóa Option Lịch Ôn',
+      `Xóa Option <b>${escapeHTML(opt.name)}</b>?${usedCount > 0 ? ` (${usedCount} Bộ Lớn đang dùng sẽ tự chuyển sang <b>${escapeHTML(fallback.name)}</b>)` : ''}`,
+      'Xác nhận lần 2: Xóa Option này khỏi thư viện (không mất bài học hay số sao).',
+      () => {
+        const cur = ensureReviewState();
+        if (cur.review.scheduleOptions.length <= 1) return;
+        cur.review.scheduleOptions = cur.review.scheduleOptions.filter(o => o.id !== optId);
+        const fbId = cur.review.scheduleOptions[0].id;
+        cur.review.parents.forEach(p => { if (p.optionId === optId) p.optionId = fbId; });
+        if (cur.review.settings.defaultOptionId === optId) cur.review.settings.defaultOptionId = fbId;
+        C.saveMasterDB(cur);
+        renderAll();
+        C.showToast('✅ Đã xóa Option lịch ôn!');
+      }
+    );
+  }
+
+  function openEditItemModal(itemId) {
+    const db = ensureReviewState();
+    const item = db.review.items.find(x => x.id === itemId);
+    if (!item) return;
+    const info = getDeckInfo(db.review, item.deckId);
+    const pOpt = getParentOption(db.review, info.parentId);
+
+    byId('rev-edit-id').value = item.id;
+    byId('rev-edit-title').value = item.title || '';
+    byId('rev-edit-next-date').value = C.formatVNDate(item.nextReview || getTodayLocalISO());
+    byId('rev-edit-target-cycles').value = getItemTargetCycles(item, db.review.settings, pOpt);
+    byId('rev-edit-reps').value = Number(item.reps || 0);
+    byId('rev-edit-total-stars').value = Number(item.totalStars || 0);
+    byId('rev-edit-note').value = item.note || '';
+
+    byId('modal-rev-edit-item').classList.add('open');
+  }
+
+  function togglePriorityWithDoubleConfirm(itemId) {
+    const db = ensureReviewState();
+    const item = db.review.items.find(x => x.id === itemId);
+    if (!item || item.completed) return;
+    const info = getDeckInfo(db.review, item.deckId);
+
+    openDoubleConfirm(
+      '⭐ Xác Nhận Ưu Tiên Độc Quyền',
+      `Đổi trạng thái Ưu tiên cho bài <b>${escapeHTML(item.title)}</b> (${escapeHTML(info.parentName)})?`,
+      'Xác nhận lần 2: Chốt ưu tiên độc quyền (1 bài / Bộ Lớn).',
       () => {
         const cur = ensureReviewState();
         const pDecks = new Set(cur.review.decks.filter(d => d.parentId === info.parentId).map(d => d.id));
-        cur.review.items.forEach(x => {
-          if (pDecks.has(x.deckId)) x.isPriority = false;
-        });
         const targetIt = cur.review.items.find(x => x.id === itemId);
-        if (targetIt) targetIt.isPriority = true;
+        if (!targetIt) return;
+        const nextVal = !targetIt.isPriority;
+        cur.review.items.forEach(x => { if (pDecks.has(x.deckId)) x.isPriority = false; });
+        targetIt.isPriority = nextVal;
         C.saveMasterDB(cur);
         renderAll();
-        C.showToast(`⭐ Đã đặt "${item.title}" làm Ưu tiên duy nhất của ${info.parentName}!`);
       }
     );
   }
@@ -921,29 +1093,27 @@
 
     openDoubleConfirm(
       '🗑️ Xác Nhận Xóa Bài Học',
-      `Bạn có chắc chắn muốn xóa bài <b>${escapeHTML(item.title)}</b> khỏi kho ôn tập?`,
-      `Xác nhận lần 2: Dữ liệu vòng ôn của bài <b>${escapeHTML(item.title)}</b> sẽ bị xóa vĩnh viễn.`,
+      `Xóa bài <b>${escapeHTML(item.title)}</b> khỏi kho ôn tập?`,
+      'Xác nhận lần 2: Dữ liệu bài học sẽ bị xóa vĩnh viễn.',
       () => {
         const cur = ensureReviewState();
         cur.review.items = cur.review.items.filter(x => x.id !== itemId);
         C.saveMasterDB(cur);
         renderAll();
-        C.showToast('🗑️ Đã xóa bài học.');
       }
     );
   }
 
   function deleteParentWithDoubleConfirm(parentId) {
     const db = ensureReviewState();
-    const r = db.review;
-    if (r.parents.length <= 1) return;
-    const parent = r.parents.find(p => p.id === parentId);
+    if (db.review.parents.length <= 1) return;
+    const parent = db.review.parents.find(p => p.id === parentId);
     if (!parent) return;
 
     openDoubleConfirm(
       '🗑️ Xác Nhận Xóa Bộ Lớn',
-      `Bạn muốn xóa Bộ Lớn <b>${escapeHTML(parent.name)}</b> cùng toàn bộ Giáo Trình Con và bài học bên trong?`,
-      `Xác nhận lần 2: Toàn bộ dữ liệu thuộc Bộ Lớn <b>${escapeHTML(parent.name)}</b> sẽ bị xóa.`,
+      `Xóa Bộ Lớn <b>${escapeHTML(parent.name)}</b> cùng toàn bộ giáo trình con & bài học?`,
+      'Xác nhận lần 2: Xóa vĩnh viễn Bộ Lớn này.',
       () => {
         const cur = ensureReviewState();
         const cr = cur.review;
@@ -951,30 +1121,26 @@
         const childIds = cr.decks.filter(d => d.parentId === parentId).map(d => d.id);
         cr.parents = cr.parents.filter(p => p.id !== parentId);
         cr.decks = cr.decks.filter(d => d.parentId !== parentId);
-        if (!cr.decks.length) {
-          cr.decks.push({ id: uid('deck'), parentId: cr.parents[0].id, name: 'General' });
-        }
+        if (!cr.decks.length) cr.decks.push({ id: uid('deck'), parentId: cr.parents[0].id, name: 'General' });
         cr.items = cr.items.filter(it => !childIds.includes(it.deckId));
         cr.activeParentIds = cr.activeParentIds.filter(id => id !== parentId);
         cr.lastSelectedDeckId = cr.decks[0].id;
         C.saveMasterDB(cur);
         renderAll();
-        C.showToast(`🗑️ Đã xóa Bộ Lớn "${parent.name}".`);
       }
     );
   }
 
   function deleteDeckWithDoubleConfirm(deckId) {
     const db = ensureReviewState();
-    const r = db.review;
-    if (r.decks.length <= 1) return;
-    const deck = r.decks.find(d => d.id === deckId);
+    if (db.review.decks.length <= 1) return;
+    const deck = db.review.decks.find(d => d.id === deckId);
     if (!deck) return;
 
     openDoubleConfirm(
       '🗑️ Xác Nhận Xóa Giáo Trình Con',
-      `Bạn muốn xóa Giáo Trình Con <b>${escapeHTML(deck.name)}</b> cùng các bài học thuộc giáo trình này?`,
-      `Xác nhận lần 2: Xác nhận xóa vĩnh viễn Giáo Trình Con <b>${escapeHTML(deck.name)}</b>.`,
+      `Xóa Giáo Trình Con <b>${escapeHTML(deck.name)}</b> cùng các bài học bên trong?`,
+      'Xác nhận lần 2: Xóa vĩnh viễn Giáo Trình Con này.',
       () => {
         const cur = ensureReviewState();
         const cr = cur.review;
@@ -984,40 +1150,48 @@
         if (cr.lastSelectedDeckId === deckId) cr.lastSelectedDeckId = cr.decks[0].id;
         C.saveMasterDB(cur);
         renderAll();
-        C.showToast(`🗑️ Đã xóa Giáo Trình Con "${deck.name}".`);
       }
     );
   }
 
-  function gradeItem(itemId, grade) {
+  function gradeItemWithStars(itemId, stars) {
+    const starVal = [1, 2, 3].includes(Number(stars)) ? Number(stars) : 2;
     const db = ensureReviewState();
     const r = db.review;
     const todayISO = getTodayLocalISO();
 
-    if (!isDateAllowedByOption(todayISO, r.settings)) {
-      C.showToast('🔒 Hôm nay là ngày ngoài Option lịch ôn — đã khóa chấm điểm!');
-      return;
-    }
-
     const item = r.items.find(x => x.id === itemId);
     if (!item) return;
 
-    const target = Number(r.settings.targetCycles || 5);
-    const base = Number(r.settings.baseDays || 1);
+    const info = getDeckInfo(r, item.deckId);
+    const parentOpt = getParentOption(r, info.parentId);
+
+    if (!isDateAllowedForOption(todayISO, parentOpt)) {
+      C.showToast(`🔒 Hôm nay ngoài lịch Option "${parentOpt.name}" của bộ ${info.parentName}!`);
+      return;
+    }
+
+    const target = getItemTargetCycles(item, r.settings, parentOpt);
+    const base = Number((parentOpt && parentOpt.baseDays) || r.settings.baseDays || 1);
     let ef = Number(item.ef || 2.5);
     let reps = Number(item.reps || 0);
     let interval = Number(item.interval || base);
 
-    if (grade === 'hard') {
-      ef = Math.max(1.3, ef - 0.2);
-      interval = 1;
-    } else if (grade === 'good') {
-      reps += 1;
+    item.starHistory = Array.isArray(item.starHistory) ? item.starHistory : [];
+    item.starHistory.push({ date: todayISO, stars: starVal });
+    item.lastStars = starVal;
+    item.totalStars = Number(item.totalStars || 0) + starVal;
+
+    reps += 1;
+    if (starVal === 1) {
+      ef = Math.min(3.2, ef + 0.22);
+      interval = reps === 1 ? Math.max(2, base * 2) : Math.max(3, Math.round(interval * ef * 1.25));
+    } else if (starVal === 2) {
+      ef = Math.max(1.3, ef);
       interval = reps === 1 ? base : Math.max(2, Math.round(interval * ef));
     } else {
-      ef = ef + 0.15;
-      reps += 1;
-      interval = reps === 1 ? base + 1 : Math.max(3, Math.round(interval * ef * 1.3));
+      ef = Math.max(1.3, ef - 0.22);
+      interval = reps === 1 ? 1 : Math.max(1, Math.round(interval * 0.75));
     }
 
     item.ef = Number(ef.toFixed(2));
@@ -1033,30 +1207,148 @@
 
     C.saveMasterDB(db);
     renderAll();
-    C.showToast(item.completed
-      ? `🏆 Chúc mừng! Đã hoàn thành đủ vòng bài "${item.title}"!`
-      : `✅ Đã chốt xong bài hôm nay! Lịch ôn kế tiếp: ${C.formatVNDate(item.nextReview)}`);
+    C.showToast(`✅ Đã chấm ${starVal}⭐ (Tổng ${item.totalStars}⭐) • Hạn tới: ${C.formatVNDate(item.nextReview)}`);
   }
 
-  /* ========================================================================
-     7. EVENT BINDINGS
-     ======================================================================== */
   function bindEvents() {
+    document.querySelectorAll('[data-collapse-target]').forEach(hdr => {
+      hdr.onclick = () => {
+        const targetId = hdr.getAttribute('data-collapse-target');
+        COLLAPSE_STATE[targetId] = !COLLAPSE_STATE[targetId];
+        applyCollapseStates();
+      };
+    });
+
     document.querySelectorAll('[data-rev-tab]').forEach(btn => {
       btn.onclick = () => switchTab(btn.getAttribute('data-rev-tab'));
     });
 
-    const guideModal = document.getElementById('modal-review-guide');
-    const openG = document.getElementById('btn-review-guide');
+    const guideModal = byId('modal-review-guide');
+    const openG = byId('btn-review-guide');
     if (openG && guideModal) openG.onclick = () => guideModal.classList.add('open');
-    const closeX = document.getElementById('btn-close-rev-guide-x');
-    const closeOk = document.getElementById('btn-close-rev-guide-ok');
-    if (closeX) closeX.onclick = () => guideModal.classList.remove('open');
-    if (closeOk) closeOk.onclick = () => guideModal.classList.remove('open');
+    const closeX = byId('btn-close-rev-guide-x');
+    const closeOk = byId('btn-close-rev-guide-ok');
+    if (closeX && guideModal) closeX.onclick = () => guideModal.classList.remove('open');
+    if (closeOk && guideModal) closeOk.onclick = () => guideModal.classList.remove('open');
 
-    const selAll = document.getElementById('btn-rev-select-all');
-    if (selAll) {
-      selAll.onclick = () => {
+    // Option Editor Modal events
+    const optModal = byId('modal-rev-option-editor');
+    const closeOpt = () => optModal && optModal.classList.remove('open');
+    if (byId('btn-rev-open-add-option')) byId('btn-rev-open-add-option').onclick = () => openOptionEditorModal('');
+    if (byId('btn-rev-opt-close')) byId('btn-rev-opt-close').onclick = closeOpt;
+    if (byId('btn-rev-opt-cancel')) byId('btn-rev-opt-cancel').onclick = closeOpt;
+    if (byId('btn-rev-opt-save')) {
+      byId('btn-rev-opt-save').onclick = () => {
+        const editId = valOf('rev-opt-edit-id');
+        const name = String(valOf('rev-opt-name')).trim();
+        const targetCycles = Math.max(1, Number(valOf('rev-opt-target-cycles', 5) || 5));
+        const baseDays = Math.max(1, Number(valOf('rev-opt-base-days', 1) || 1));
+        const days = Array.from(document.querySelectorAll('#rev-opt-days-checkboxes input[type="checkbox"]:checked')).map(c => Number(c.value));
+
+        if (!name) { C.showToast('Vui lòng nhập tên Option!'); return; }
+        if (!days.length) { C.showToast('Hãy chọn ít nhất 1 ngày ôn trong tuần!'); return; }
+
+        const db = ensureReviewState();
+        if (editId) {
+          const target = db.review.scheduleOptions.find(o => o.id === editId);
+          if (target) {
+            target.name = name;
+            target.days = days;
+            target.targetCycles = targetCycles;
+            target.baseDays = baseDays;
+          }
+        } else {
+          db.review.scheduleOptions.push({ id: uid('opt'), name, days, targetCycles, baseDays });
+        }
+        C.saveMasterDB(db);
+        closeOpt();
+        renderAll();
+        C.showToast(editId ? `✅ Đã cập nhật Option "${name}"!` : `✅ Đã tạo Option mới "${name}"!`);
+      };
+    }
+
+    // Save per-parent Option assignment (Double Confirm)
+    if (byId('btn-rev-save-parent-opts')) {
+      byId('btn-rev-save-parent-opts').onclick = () => {
+        const selects = Array.from(document.querySelectorAll('[data-parent-opt-select]'));
+        if (!selects.length) return;
+        const updates = selects.map(sel => ({
+          parentId: sel.getAttribute('data-parent-opt-select'),
+          optionId: sel.value
+        }));
+        openDoubleConfirm(
+          '⚙️ Xác Nhận Phân Bổ Option Theo Bộ Lớn',
+          `Lưu Option lịch ôn riêng cho <b>${updates.length} Bộ Lớn</b>?`,
+          'Xác nhận lần 2: Giữ nguyên 100% số vòng & tổng sao của các bài hiện tại.',
+          () => {
+            const db = ensureReviewState();
+            updates.forEach(u => {
+              const p = db.review.parents.find(x => x.id === u.parentId);
+              if (p) p.optionId = u.optionId;
+            });
+            C.saveMasterDB(db);
+            renderAll();
+            C.showToast('✅ Đã lưu phân bổ Option riêng cho từng Bộ Lớn!');
+          }
+        );
+      };
+    }
+
+    const editModal = byId('modal-rev-edit-item');
+    const closeEdit = () => editModal && editModal.classList.remove('open');
+    if (byId('btn-rev-edit-close')) byId('btn-rev-edit-close').onclick = closeEdit;
+    if (byId('btn-rev-edit-cancel')) byId('btn-rev-edit-cancel').onclick = closeEdit;
+
+    if (byId('btn-rev-edit-save')) {
+      byId('btn-rev-edit-save').onclick = () => {
+        const id = valOf('rev-edit-id');
+        const title = String(valOf('rev-edit-title')).trim();
+        const nextDateVN = String(valOf('rev-edit-next-date')).trim();
+        const nextISO = C.parseVNDateToISO(nextDateVN);
+        const targetCycles = Math.max(1, Number(valOf('rev-edit-target-cycles', 5) || 5));
+        const reps = Math.max(0, Number(valOf('rev-edit-reps', 0) || 0));
+        const totalStars = Math.max(0, Number(valOf('rev-edit-total-stars', 0) || 0));
+        const note = String(valOf('rev-edit-note')).trim();
+
+        if (!title) { C.showToast('Vui lòng nhập tên bài học!'); return; }
+        if (!nextISO) { C.showToast('Ngày ôn tới không hợp lệ (DD/MM/YYYY)!'); return; }
+
+        openDoubleConfirm(
+          '✏️ Xác Nhận Lưu Chỉnh Sửa Bài Học',
+          `Lưu thay đổi cho bài <b>${escapeHTML(title)}</b> (Vòng chuẩn: ${targetCycles}, Tổng sao: ${totalStars}⭐)?`,
+          'Xác nhận lần 2: Cập nhật trực tiếp vào Master DB.',
+          () => {
+            const db = ensureReviewState();
+            const item = db.review.items.find(x => x.id === id);
+            if (!item) return;
+            item.title = title;
+            item.nextReview = nextISO;
+            item.targetCycles = targetCycles;
+            item.reps = reps;
+            item.totalStars = totalStars;
+            item.note = note;
+            item.completed = reps >= targetCycles;
+            if (item.completed) item.isPriority = false;
+            C.saveMasterDB(db);
+            closeEdit();
+            renderAll();
+            C.showToast('✅ Đã lưu chỉnh sửa bài học!');
+          }
+        );
+      };
+    }
+
+    if (byId('btn-rev-toggle-all-groups')) {
+      byId('btn-rev-toggle-all-groups').onclick = () => {
+        const db = ensureReviewState();
+        allGroupsExpanded = !allGroupsExpanded;
+        db.review.parents.forEach(p => { GROUP_EXPANDED_STATE[p.id] = allGroupsExpanded; });
+        renderLibraryGroups(db.review);
+      };
+    }
+
+    if (byId('btn-rev-select-all')) {
+      byId('btn-rev-select-all').onclick = () => {
         const db = ensureReviewState();
         db.review.activeParentIds = db.review.parents.map(p => p.id);
         C.saveMasterDB(db);
@@ -1064,9 +1356,8 @@
       };
     }
 
-    const clrAll = document.getElementById('btn-rev-clear-all');
-    if (clrAll) {
-      clrAll.onclick = () => {
+    if (byId('btn-rev-clear-all')) {
+      byId('btn-rev-clear-all').onclick = () => {
         const db = ensureReviewState();
         db.review.activeParentIds = [];
         C.saveMasterDB(db);
@@ -1074,123 +1365,93 @@
       };
     }
 
-    const btnAddItem = document.getElementById('btn-rev-add-item');
-    if (btnAddItem) {
-      btnAddItem.onclick = () => {
-        const deckId = document.getElementById('rev-add-deck').value;
-        const title = document.getElementById('rev-add-title').value.trim();
-        const dateVN = document.getElementById('rev-add-date').value.trim();
-        const note = document.getElementById('rev-add-note').value.trim();
-
-        if (!title) {
-          C.showToast('Vui lòng nhập tên bài học!');
-          return;
-        }
-        const isoDate = C.parseVNDateToISO(dateVN);
-        if (!isoDate) {
-          C.showToast('Ngày bắt đầu ôn không tồn tại trên lịch thực tế (DD/MM/YYYY)!');
-          return;
-        }
-
+    if (byId('btn-rev-add-item')) {
+      byId('btn-rev-add-item').onclick = () => {
         const db = ensureReviewState();
-        const dk = db.review.decks.find(d => d.id === deckId);
-        db.review.lastSelectedDeckId = deckId;
-        if (dk && !db.review.activeParentIds.includes(dk.parentId)) {
-          db.review.activeParentIds.push(dk.parentId);
-        }
+        const fallbackDeckId = db.review.lastSelectedDeckId || (db.review.decks[0] && db.review.decks[0].id) || '';
+        const deckId = valOf('rev-add-deck', fallbackDeckId);
+        const title = String(valOf('rev-add-title')).trim();
+        const dateVN = String(valOf('rev-add-date', C.formatVNDate(getTodayLocalISO()))).trim();
+        const note = String(valOf('rev-add-note')).trim();
+        const customTarget = Number(valOf('rev-add-target-cycles', 0) || 0);
+        const initStars = Number(valOf('rev-add-init-stars', 0) || 0);
+
+        if (!title) { C.showToast('Vui lòng nhập tên bài học!'); return; }
+        const isoDate = C.parseVNDateToISO(dateVN);
+        if (!isoDate) { C.showToast('Ngày bắt đầu ôn không hợp lệ (DD/MM/YYYY)!'); return; }
+
+        const dk = db.review.decks.find(d => d.id === deckId) || db.review.decks[0];
+        if (!dk) { C.showToast('Chưa có Giáo Trình Con!'); return; }
+
+        const pOpt = getParentOption(db.review, dk.parentId);
+        db.review.lastSelectedDeckId = dk.id;
+        if (!db.review.activeParentIds.includes(dk.parentId)) db.review.activeParentIds.push(dk.parentId);
+
+        const targetCycles = customTarget >= 1 ? customTarget : Number((pOpt && pOpt.targetCycles) || db.review.settings.targetCycles || 5);
+        const baseDays = Number((pOpt && pOpt.baseDays) || db.review.settings.baseDays || 1);
         db.review.items.push({
           id: uid('rev'),
-          deckId,
+          deckId: dk.id,
           title,
           note,
           nextReview: isoDate,
           reps: 0,
-          interval: Number(db.review.settings.baseDays || 1),
+          targetCycles,
+          interval: baseDays,
           ef: 2.5,
+          lastStars: initStars,
+          totalStars: initStars,
+          starHistory: initStars > 0 ? [{ date: isoDate, stars: initStars }] : [],
           isPriority: false,
           completed: false
         });
         C.saveMasterDB(db);
-        document.getElementById('rev-add-title').value = '';
-        document.getElementById('rev-add-note').value = '';
+        if (byId('rev-add-title')) byId('rev-add-title').value = '';
+        if (byId('rev-add-note')) byId('rev-add-note').value = '';
+        if (byId('rev-add-target-cycles')) byId('rev-add-target-cycles').value = '';
+        if (byId('rev-add-init-stars')) byId('rev-add-init-stars').value = '0';
         renderAll();
-        C.showToast('Đã thêm bài ôn tập mới!');
+        C.showToast('✅ Đã thêm bài ôn tập mới!');
       };
     }
 
-    const btnAddParent = document.getElementById('btn-rev-add-parent');
-    if (btnAddParent) {
-      btnAddParent.onclick = () => {
-        const inp = document.getElementById('rev-new-parent-name');
-        const name = inp.value.trim();
+    if (byId('btn-rev-add-parent')) {
+      byId('btn-rev-add-parent').onclick = () => {
+        const inp = byId('rev-new-parent-name');
+        const name = inp ? inp.value.trim() : '';
         if (!name) return;
         const db = ensureReviewState();
         const newPid = uid('parent');
-        const defaultChildId = uid('deck');
-        db.review.parents.push({ id: newPid, name });
-        db.review.decks.push({ id: defaultChildId, parentId: newPid, name: 'General' });
+        const defaultOptId = db.review.settings.defaultOptionId || db.review.scheduleOptions[0].id;
+        db.review.parents.push({ id: newPid, name, optionId: defaultOptId });
+        db.review.decks.push({ id: uid('deck'), parentId: newPid, name: 'General' });
         db.review.activeParentIds.push(newPid);
         inp.value = '';
         C.saveMasterDB(db);
         renderAll();
-        C.showToast(`Đã thêm Bộ Lớn "${name}"!`);
       };
     }
 
-    const btnAddChild = document.getElementById('btn-rev-add-child');
-    if (btnAddChild) {
-      btnAddChild.onclick = () => {
-        const parentId = document.getElementById('rev-child-parent-select').value;
-        const inp = document.getElementById('rev-new-child-name');
-        const name = inp.value.trim();
+    if (byId('btn-rev-add-child')) {
+      byId('btn-rev-add-child').onclick = () => {
+        const parentId = valOf('rev-child-parent-select');
+        const inp = byId('rev-new-child-name');
+        const name = inp ? inp.value.trim() : '';
         if (!name || !parentId) return;
         const db = ensureReviewState();
         const newId = uid('deck');
         db.review.decks.push({ id: newId, parentId, name });
-        if (!db.review.activeParentIds.includes(parentId)) {
-          db.review.activeParentIds.push(parentId);
-        }
+        if (!db.review.activeParentIds.includes(parentId)) db.review.activeParentIds.push(parentId);
         db.review.lastSelectedDeckId = newId;
         inp.value = '';
         C.saveMasterDB(db);
         renderAll();
-        C.showToast(`Đã thêm Giáo Trình Con "${name}"!`);
       };
     }
 
-    const btnSaveCfg = document.getElementById('btn-rev-save-cfg');
-    if (btnSaveCfg) {
-      btnSaveCfg.onclick = () => {
-        const checkedRad = document.querySelector('input[name="rev-week-opt"]:checked');
-        const newOpt = checkedRad ? checkedRad.value : 'opt2';
-        const newOpt1Day = Number(document.getElementById('rev-opt1-day').value || 0);
-        const newCycles = Math.max(1, Number(document.getElementById('rev-cfg-cycles').value || 5));
-        const newBase = Math.max(1, Number(document.getElementById('rev-cfg-base-days').value || 1));
-
-        const previewSummary = getOptionSummaryText({ weekOption: newOpt, opt1Day: newOpt1Day }, 'vi');
-
-        openDoubleConfirm(
-          '⚙️ Xác Nhận Đổi Option Lịch Tuần & Cấu Hình SM-2',
-          `Áp dụng lịch ôn mới: <b>${previewSummary}</b> (${newCycles} vòng hoàn thành, lặp vòng 1 sau ${newBase} ngày)?`,
-          `Xác nhận lần 2: Toàn bộ số vòng hiện tại của các bài học sẽ được <b>giữ nguyên 100%</b>, không bị reset.`,
-          () => {
-            const db = ensureReviewState();
-            db.review.settings.weekOption = newOpt;
-            db.review.settings.opt1Day = newOpt1Day;
-            db.review.settings.targetCycles = newCycles;
-            db.review.settings.baseDays = newBase;
-            C.saveMasterDB(db);
-            renderAll();
-            C.showToast(`✅ Đã lưu cấu hình: ${previewSummary}`);
-          }
-        );
-      };
-    }
-
-    const libFilter = document.getElementById('rev-lib-filter-deck');
-    const libSearch = document.getElementById('rev-lib-search');
-    if (libFilter) libFilter.onchange = () => renderLibraryTable(ensureReviewState().review);
-    if (libSearch) libSearch.oninput = () => renderLibraryTable(ensureReviewState().review);
+    if (byId('rev-lib-filter-deck')) byId('rev-lib-filter-deck').onchange = () => renderLibraryGroups(ensureReviewState().review);
+    if (byId('rev-lib-filter-star')) byId('rev-lib-filter-star').onchange = () => renderLibraryGroups(ensureReviewState().review);
+    if (byId('rev-lib-search')) byId('rev-lib-search').oninput = () => renderLibraryGroups(ensureReviewState().review);
 
     window.addEventListener('ep-db-updated', renderAll);
     window.addEventListener('ep-lang-changed', renderAll);
