@@ -3,6 +3,7 @@
  - Storage key: ep_master_db_v50
  - Version: 6.3
  - Disables screenshot/PDF capture on step.html
+ - Exposes getMasterDB / setMasterDB on window.EP_Core for index.html compatibility
  ========================================================================== */
 
 (function () {
@@ -46,6 +47,14 @@
  } catch (_) {}
  updateDriveStatusUI('Đã lưu cục bộ (V6.3)');
  return next;
+ }
+
+ function getMasterDB() {
+ return loadDB();
+ }
+
+ function setMasterDB(db) {
+ return saveDB(db);
  }
 
  function formatVNDate(iso) {
@@ -127,6 +136,9 @@
  APP_VERSION,
  loadDB,
  saveDB,
+ getMasterDB,
+ setMasterDB,
+ clone,
  formatVNDate,
  parseVNDateToISO,
  addDaysISO,
