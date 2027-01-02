@@ -1,449 +1,269 @@
+/* ==========================================================================
+ STEP TRACKER V6.3 [BETA MIRROR] - CORE DATA, SCHEMA, LOCK & MASTER TEMPLATES
+ - Preserves sequential stage-lock rule (unlock next stage only when previous
+ stage is 100% done; supports paused lessons without breaking lock logic)
+ - Provides dynamic Master Templates (2-column editor compatible)
+ - Provides default Slots (10 pastel/low-eye-strain colors) & Curricula
+ ========================================================================== */
+
 (function () {
  'use strict';
 
- const C = window.EP_Core;
- if (!C) return;
+ const Core = window.EP_Core;
+ if (!Core) return;
 
- // 10 Scientific, eye-friendly preset colors (duplicates across slots/curricula are fully allowed)
- const SCIENTIFIC_PALETTE = [
-  { id: 'c1', name: 'Màu 1 (Sage Teal)', hex: '#3F7D6A' },
-  { id: 'c2', name: 'Màu 2 (Deep Forest)', hex: '#2F6652' },
-  { id: 'c3', name: 'Màu 3 (Ocean Slate)', hex: '#2E6F7E' },
-  { id: 'c4', name: 'Màu 4 (Calm Cobalt)', hex: '#355C8C' },
-  { id: 'c5', name: 'Màu 5 (Terracotta)', hex: '#9C5A3C' },
-  { id: 'c6', name: 'Màu 6 (Indigo Navy)', hex: '#3B497A' },
-  { id: 'c7', name: 'Màu 7 (Muted Plum)', hex: '#5A4975' },
-  { id: 'c8', name: 'Màu 8 (Berry Rose)', hex: '#7A3E52' },
-  { id: 'c9', name: 'Màu 9 (Charcoal Slate)', hex: '#3A4A52' },
-  { id: 'c10', name: 'Màu 10 (Olive Moss)', hex: '#636E42' }
+ const SLOT_PALETTE_10 = [
+ '#DBEAFE', // Soft Sky
+ '#DCFCE7', // Mint Sage
+ '#FEF3C7', // Warm Cream
+ '#FCE7F3', // Soft Rose
+ '#EDE9FE', // Lavender Mist
+ '#E0F2FE', // Ice Cyan
+ '#FFEDD5', // Peach Sand
+ '#F1F5F9', // Cool Slate
+ '#ECFCCB', // Lime Dew
+ '#FAE8FF' // Lilac Fog
  ];
 
- const SUGGESTED_COLORS = SCIENTIFIC_PALETTE.map(c => c.hex);
+ const DEFAULT_SLOTS = [
+ { id: 'slot_1', where: 'Home', name: 'Listening & Shadowing', color: '#DBEAFE', enabled: true },
+ { id: 'slot_2', where: 'Home', name: 'Dictation (GOM)', color: '#DCFCE7', enabled: true },
+ { id: 'slot_3', where: 'Home', name: 'Mini-Story / Q&A', color: '#FEF3C7', enabled: true },
+ { id: 'slot_4', where: 'Commute', name: 'Audio Review', color: '#E0F2FE', enabled: true },
+ { id: 'slot_5', where: 'Desk', name: 'Vocab 95/5 & Anki', color: '#EDE9FE', enabled: true },
+ { id: 'slot_6', where: 'Weekend', name: 'Spaced Review', color: '#FFEDD5', enabled: true }
+ ];
 
- function uid(prefix) {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+ const DEFAULT_PROGRAM_GROUPS = [
+ {
+ id: 'pg_ee',
+ name: 'Effortless English',
+ programs: [
+ { id: 'prog_orig', name: 'Original Course', color: '#3F7D6A' },
+ { id: 'prog_flow', name: 'Flow Course', color: '#2B6CB0' },
+ { id: 'prog_power', name: 'Power Course', color: '#7C3AED' }
+ ]
+ },
+ {
+ id: 'pg_bookworms',
+ name: 'Oxford Bookworms',
+ programs: [
+ { id: 'prog_bw_1', name: 'Level 1–2 Graded', color: '#D97706' }
+ ]
+ }
+ ];
+
+ const DEFAULT_TEMPLATES = [
+ {
+ id: 'tpl_ee_standard',
+ name: 'Effortless English Chuẩn (5 bước)',
+ description: 'Quy trình chuẩn cho bài Mini-Story / Point of View / Main Audio.',
+ columns: [
+ { key: 'step', label: 'Bước / Hoạt động' },
+ { key: 'target', label: 'Mục tiêu' },
+ { key: 'note', label: 'Ghi chú / Tốc độ' }
+ ],
+ rows: [
+ { step: '1. Nghe tổng thể không nhìn chữ', target: 'Nắm ý chính', note: '1.0x' },
+ { step: '2. Dictation 1–2 câu (GOM)', target: 'Bắt âm & nối âm', note: '0.85x–1.0x' },
+ { step: '3. Shadowing theo cụm', target: 'Nhịp điệu & ngữ điệu', note: '1.0x' },
+ { step: '4. Mini-Story / Trả lời nhanh', target: 'Phản xạ nói', note: 'Tạm dừng trả lời to' },
+ { step: '5. Ôn từ vựng 95/5 & Anki', target: 'Giữ nhớ lâu', note: 'Ghi ví dụ ngắn' }
+ ]
+ },
+ {
+ id: 'tpl_quick_3',
+ name: 'Rút gọn 3 bước (Ôn nhanh)',
+ description: 'Dùng cho bài ngắn hoặc buổi bù giờ.',
+ columns: [
+ { key: 'step', label: 'Bước / Hoạt động' },
+ { key: 'target', label: 'Mục tiêu' },
+ { key: 'note', label: 'Ghi chú / Tốc độ' }
+ ],
+ rows: [
+ { step: '1. Nghe & Shadowing', target: 'Nhắc lại liền mạch', note: '1.0x' },
+ { step: '2. Kiểm tra từ khó', target: 'Xử lý điểm mù', note: 'Đối chiếu transcript' },
+ { step: '3. Đọc lại to 1 lượt', target: 'Tự tin phát âm', note: 'Ghi âm nếu cần' }
+ ]
+ }
+ ];
+
+ function getMondayOfWeekISO(isoStr) {
+ const dt = Core.parseLocalISO(isoStr) || new Date();
+ const day = dt.getDay(); // 0=Sun, 1=Mon
+ const diff = day === 0 ? -6 : 1 - day;
+ dt.setDate(dt.getDate() + diff);
+ return Core.toLocalISO(dt);
  }
 
- function getMondayISO(isoStr) {
-  const dt = C.parseLocalISO(isoStr) || new Date();
-  const day = dt.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  dt.setDate(dt.getDate() + diff);
-  return C.toLocalISO(dt);
- }
-
- // V6.2: Default "Flow 15 ngày" Master Template with dynamic columns
- function createDefaultFlowTemplate() {
-  const colSpeed = 'col_speed';
-  const colMain = 'col_main_audio';
-  const colMini = 'col_mini_story';
-  const defaultRows = [];
-  for (let d = 1; d <= 15; d++) {
-   const speed = d <= 3 ? '0.8x' : (d <= 10 ? '1.0x' : '1.15x - 1.25x');
-   defaultRows.push({
-    id: `row_d${d}`,
-    label: `Ngày ${d}`,
-    values: {
-     [colSpeed]: speed,
-     [colMain]: d <= 5 ? 'Nghe + Đọc transcript' : 'Nghe sâu',
-     [colMini]: d <= 7 ? 'Nghe + Trả lời chậm' : 'Phản xạ nhanh + Shadowing'
-    }
-   });
-  }
-  return {
-   id: 'tpl_flow_15',
-   name: 'Flow 15 ngày',
-   columns: [
-    { id: colSpeed, name: 'Tốc độ' },
-    { id: colMain, name: 'Main Audio' },
-    { id: colMini, name: 'Mini-Story' }
-   ],
-   defaultRows
-  };
+ function createDefaultStepState() {
+ const startMonday = getMondayOfWeekISO(Core.todayISO());
+ return {
+ config: {
+ startDateISO: startMonday,
+ slotMinutes: 25,
+ weeklyTargetHours: 15,
+ slots: JSON.parse(JSON.stringify(DEFAULT_SLOTS)),
+ programGroups: JSON.parse(JSON.stringify(DEFAULT_PROGRAM_GROUPS)),
+ templates: JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),
+ exams200h: []
+ },
+ logs: {}, // key: `${dateISO}__${slotId}` -> { status: 'good'|'inprocess'|'bad'|'ignore', programId, lessonId, note }
+ stages: [], // [{ id, groupId, programId, name, goal, lessons: [{ id, title, paused, done, templateId, activities: [] }] }]
+ activeParentTab: 'all',
+ lessonFilter: 'all', // 'all' | 'active' | 'paused'
+ selectedActivity: {
+ groupId: '',
+ programId: '',
+ lessonId: '',
+ templateId: 'tpl_ee_standard'
+ },
+ selectedTemplateId: 'tpl_ee_standard'
+ };
  }
 
  function ensureStepState() {
-  const db = C.getMasterDB();
-  let mutated = false;
+ const db = Core.getMasterDB();
+ const def = createDefaultStepState();
+ const s = db.step && typeof db.step === 'object' ? db.step : {};
 
-  if (!db.step || typeof db.step !== 'object') {
-   const pg1 = uid('pg');
-   const pc1 = uid('pc');
-   const pc2 = uid('pc');
-   const pc3 = uid('pc');
-   db.step = {
-    startDate: getMondayISO(C.todayISO()),
-    slotMinutes: 25,
-    weeklyTargetHours: 15,
-    programParents: [{ id: pg1, name: 'Effortless English', toneColor: '#3F7D6A' }],
-    programs: [
-     { id: pc1, parentId: pg1, name: 'Original', color: '#3F7D6A' },
-     { id: pc2, parentId: pg1, name: 'Flow', color: '#2F6652' },
-     { id: pc3, parentId: pg1, name: 'Power', color: '#2E6F7E' }
-    ],
-    slots: [
-     { id: uid('slot'), where: 'Morning House', name: 'Slot 1', color: '#3F7D6A', active: true },
-     { id: uid('slot'), where: 'Ride to work', name: 'Slot 2', color: '#9C5A3C', active: true },
-     { id: uid('slot'), where: 'On Work', name: 'Slot 3', color: '#355C8C', active: true },
-     { id: uid('slot'), where: 'Ride home', name: 'Slot 4', color: '#9C5A3C', active: true },
-     { id: uid('slot'), where: 'Evening House', name: 'Slot 5', color: '#5A4975', active: true }
-    ],
-    weekPrograms: {},
-    logs: {},
-    stages: [],
-    exams: [],
-    templates: [createDefaultFlowTemplate()],
-    lessonActivities: {}
-   };
-   mutated = true;
-  }
+ s.config = Object.assign({}, def.config, s.config || {});
+ if (!s.config.startDateISO) s.config.startDateISO = def.config.startDateISO;
+ s.config.slotMinutes = Number(s.config.slotMinutes) || 25;
+ s.config.weeklyTargetHours = Number(s.config.weeklyTargetHours) || 15;
+ if (!Array.isArray(s.config.slots) || !s.config.slots.length) {
+ s.config.slots = JSON.parse(JSON.stringify(DEFAULT_SLOTS));
+ }
+ if (!Array.isArray(s.config.programGroups) || !s.config.programGroups.length) {
+ s.config.programGroups = JSON.parse(JSON.stringify(DEFAULT_PROGRAM_GROUPS));
+ }
+ if (!Array.isArray(s.config.templates) || !s.config.templates.length) {
+ s.config.templates = JSON.parse(JSON.stringify(DEFAULT_TEMPLATES));
+ }
+ if (!Array.isArray(s.config.exams200h)) s.config.exams200h = [];
 
-  const s = db.step;
-  if (!s.startDate) { s.startDate = getMondayISO(C.todayISO()); mutated = true; }
-  if (!Number(s.slotMinutes) || Number(s.slotMinutes) <= 0) { s.slotMinutes = 25; mutated = true; }
-  if (!Number(s.weeklyTargetHours) || Number(s.weeklyTargetHours) <= 0) { s.weeklyTargetHours = 15; mutated = true; }
+ if (!s.logs || typeof s.logs !== 'object') s.logs = {};
+ if (!Array.isArray(s.stages)) s.stages = [];
 
-  if (!Array.isArray(s.programParents) || !s.programParents.length) {
-   s.programParents = [{ id: uid('pg'), name: 'Effortless English', toneColor: '#3F7D6A' }];
-   mutated = true;
-  }
+ s.stages.forEach((st) => {
+ if (!Array.isArray(st.lessons)) st.lessons = [];
+ st.lessons.forEach((ls) => {
+ ls.paused = Boolean(ls.paused);
+ ls.done = Boolean(ls.done);
+ if (!Array.isArray(ls.activities)) ls.activities = [];
+ });
+ });
 
-  s.programParents.forEach((g, idx) => {
-   if (!g.id) { g.id = uid('pg'); mutated = true; }
-   if (!g.toneColor) { g.toneColor = SUGGESTED_COLORS[idx % SUGGESTED_COLORS.length]; mutated = true; }
-  });
+ if (!s.activeParentTab) s.activeParentTab = 'all';
+ if (!['all', 'active', 'paused'].includes(s.lessonFilter)) s.lessonFilter = 'all';
+ s.selectedActivity = Object.assign({}, def.selectedActivity, s.selectedActivity || {});
+ if (!s.selectedTemplateId) s.selectedTemplateId = s.config.templates[0].id;
 
-  if (!Array.isArray(s.programs) || !s.programs.length) {
-   s.programs = [{ id: uid('pc'), parentId: s.programParents[0].id, name: 'Original', color: '#3F7D6A' }];
-   mutated = true;
-  }
-
-  const validParentIds = new Set(s.programParents.map(g => g.id));
-  s.programs.forEach((p, idx) => {
-   if (!p.id) { p.id = uid('pc'); mutated = true; }
-   if (!validParentIds.has(p.parentId)) { p.parentId = s.programParents[0].id; mutated = true; }
-   if (!p.color) { p.color = SUGGESTED_COLORS[idx % SUGGESTED_COLORS.length]; mutated = true; }
-  });
-
-  if (!Array.isArray(s.slots) || !s.slots.length) {
-   s.slots = [{ id: uid('slot'), where: 'Home', name: 'Slot 1', color: '#3F7D6A', active: true }];
-   mutated = true;
-  }
-
-  s.slots.forEach((sl, idx) => {
-   if (!sl.id) { sl.id = uid('slot'); mutated = true; }
-   if (!sl.where) { sl.where = 'Study'; mutated = true; }
-   if (!sl.name) { sl.name = `Slot ${idx + 1}`; mutated = true; }
-   if (!sl.color) { sl.color = SUGGESTED_COLORS[idx % SUGGESTED_COLORS.length]; mutated = true; }
-   if (typeof sl.active !== 'boolean') { sl.active = true; mutated = true; }
-  });
-
-  if (!s.weekPrograms || typeof s.weekPrograms !== 'object') { s.weekPrograms = {}; mutated = true; }
-  if (!s.logs || typeof s.logs !== 'object') { s.logs = {}; mutated = true; }
-  if (!Array.isArray(s.stages)) { s.stages = []; mutated = true; }
-  if (!Array.isArray(s.exams)) { s.exams = []; mutated = true; }
-
-  // Normalize stages & ensure every lesson has a stable id for V6.2 Activity tracking
-  const validProgIds = new Set(s.programs.map(p => p.id));
-  s.stages.forEach((st, idx) => {
-   if (!st.id) { st.id = uid('stage'); mutated = true; }
-   if (!validProgIds.has(st.programId)) { st.programId = s.programs[0].id; mutated = true; }
-   if (typeof st.name !== 'string') { st.name = `Giai đoạn ${idx + 1}`; mutated = true; }
-   if (!Array.isArray(st.lessons)) { st.lessons = []; mutated = true; }
-   st.lessons.forEach(ls => {
-    if (!ls.id) { ls.id = uid('ls'); mutated = true; }
-    if (typeof ls.note !== 'string') { ls.note = ''; mutated = true; }
-    ls.done = Boolean(ls.done);
-   });
-  });
-
-  // V6.2: Auto-Migration for Master Templates
-  if (!Array.isArray(s.templates) || !s.templates.length) {
-   s.templates = [createDefaultFlowTemplate()];
-   mutated = true;
-  } else {
-   s.templates.forEach((tpl, idx) => {
-    if (!tpl.id) { tpl.id = uid('tpl'); mutated = true; }
-    if (typeof tpl.name !== 'string' || !tpl.name.trim()) { tpl.name = `Template ${idx + 1}`; mutated = true; }
-    if (!Array.isArray(tpl.columns)) { tpl.columns = []; mutated = true; }
-    tpl.columns.forEach((col, cIdx) => {
-     if (!col.id) { col.id = uid('col'); mutated = true; }
-     if (typeof col.name !== 'string') { col.name = `Cột ${cIdx + 1}`; mutated = true; }
-    });
-    if (!Array.isArray(tpl.defaultRows)) { tpl.defaultRows = []; mutated = true; }
-   });
-  }
-
-  // V6.2: Auto-Migration for Lesson Activities
-  if (!s.lessonActivities || typeof s.lessonActivities !== 'object') {
-   s.lessonActivities = {};
-   mutated = true;
-  }
-
-  if (mutated) C.saveMasterDB(db, true);
-  return db;
+ if (!db.step || JSON.stringify(db.step) !== JSON.stringify(s)) {
+ db.step = s;
+ Core.saveMasterDB(db, true);
+ }
+ return s;
  }
 
- function getSlotHours(step) {
-  const mins = Number(step.slotMinutes || 25);
-  return mins / 60;
+ function saveStepState(stepState, skipDrivePush) {
+ const db = Core.getMasterDB();
+ db.step = stepState;
+ Core.saveMasterDB(db, skipDrivePush);
  }
 
- function getWeekIndex(startDateISO, targetDateISO) {
-  const startMon = getMondayISO(startDateISO);
-  const targetMon = getMondayISO(targetDateISO);
-  const diff = C.diffDaysISO(startMon, targetMon);
-  return Math.floor(diff / 7);
+ function flattenPrograms(stepState) {
+ const out = [];
+ (stepState.config.programGroups || []).forEach((grp) => {
+ (grp.programs || []).forEach((prog) => {
+ out.push({
+ groupId: grp.id,
+ groupName: grp.name,
+ id: prog.id,
+ name: prog.name,
+ color: prog.color || '#3F7D6A'
+ });
+ });
+ });
+ return out;
  }
 
- function getWeekMondayByIndex(startDateISO, weekIdx) {
-  const startMon = getMondayISO(startDateISO);
-  return C.addDaysISO(startMon, weekIdx * 7);
+ /* ========================================================================
+ SEQUENTIAL STAGE LOCK RULE (Preserved 100%)
+ - Stage index 0 is always unlocked.
+ - Stage index i > 0 is unlocked ONLY if every lesson in stage i-1 is done
+ (paused lessons still belong to the stage and do NOT bypass lock).
+ ======================================================================== */
+ function isStageLocked(stepState, stageIndex) {
+ if (stageIndex <= 0) return false;
+ const prev = stepState.stages[stageIndex - 1];
+ if (!prev || !Array.isArray(prev.lessons) || !prev.lessons.length) return false;
+ return !prev.lessons.every((ls) => Boolean(ls.done));
  }
 
- function getEffectiveWeekProgram(step, weekMondayISO, slotId) {
-  const wp = step.weekPrograms || {};
-  if (wp[weekMondayISO] && wp[weekMondayISO][slotId]) {
-   const direct = wp[weekMondayISO][slotId];
-   if ((step.programs || []).some(p => p.id === direct)) return direct;
-  }
-  const sortedWeeks = Object.keys(wp).sort();
-  let inherited = '';
-  for (let i = 0; i < sortedWeeks.length; i++) {
-   const wKey = sortedWeeks[i];
-   if (wKey <= weekMondayISO && wp[wKey] && wp[wKey][slotId]) {
-    inherited = wp[wKey][slotId];
-   }
-  }
-  const valid = (step.programs || []).some(p => p.id === inherited);
-  return valid ? inherited : (step.programs[0] ? step.programs[0].id : '');
+ function computeStageStats(stage) {
+ const lessons = Array.isArray(stage.lessons) ? stage.lessons : [];
+ const total = lessons.length;
+ const paused = lessons.filter((l) => Boolean(l.paused)).length;
+ const done = lessons.filter((l) => Boolean(l.done)).length;
+ const active = total - done - paused;
+ const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+ return { total, done, paused, active: Math.max(0, active), pct };
  }
 
- function setWeekProgramForward(step, weekMondayISO, slotId, programId) {
-  if (!step.weekPrograms) step.weekPrograms = {};
-  if (!step.weekPrograms[weekMondayISO]) step.weekPrograms[weekMondayISO] = {};
-  step.weekPrograms[weekMondayISO][slotId] = programId;
+ function computeGlobalHoursStats(stepState) {
+ const slotMins = Number(stepState.config.slotMinutes) || 25;
+ const logs = stepState.logs || {};
+ let goodSlots = 0;
+ let inprocSlots = 0;
+ const studyDaysSet = new Set();
+ const byProgram = {};
 
-  Object.keys(step.weekPrograms).forEach(wKey => {
-   if (wKey > weekMondayISO && step.weekPrograms[wKey]) {
-    step.weekPrograms[wKey][slotId] = programId;
-   }
-  });
+ Object.keys(logs).forEach((key) => {
+ const entry = logs[key];
+ if (!entry || !entry.status) return;
+ const dateISO = key.split('__')[0];
+ if (entry.status === 'good') {
+ goodSlots += 1;
+ if (dateISO) studyDaysSet.add(dateISO);
+ const pid = entry.programId || '_unassigned';
+ if (!byProgram[pid]) byProgram[pid] = { goodSlots: 0, days: new Set() };
+ byProgram[pid].goodSlots += 1;
+ if (dateISO) byProgram[pid].days.add(dateISO);
+ } else if (entry.status === 'inprocess') {
+ inprocSlots += 1;
+ if (dateISO) studyDaysSet.add(dateISO);
  }
+ });
 
- function computeGlobalStats(step) {
-  const unitHours = getSlotHours(step);
-  let totalHours = 0;
-  let studyDaysCount = 0;
+ const totalHours = (goodSlots * slotMins) / 60;
+ const studyDays = studyDaysSet.size;
+ const next200hCycle = (Math.floor(totalHours / 200) + 1) * 200;
+ const currentInCycle = totalHours % 200;
 
-  Object.keys(step.logs || {}).forEach(dateKey => {
-   const dayLog = step.logs[dateKey] || {};
-   let dayHours = 0;
-   Object.keys(dayLog).forEach(slotId => {
-    const st = dayLog[slotId];
-    if (st === 'good') dayHours += unitHours;
-    else if (st === 'inprocess') dayHours += unitHours * 0.5;
-   });
-   if (dayHours > 0) {
-    totalHours += dayHours;
-    studyDaysCount += 1;
-   }
-  });
-
-  return {
-   totalHours: Number(totalHours.toFixed(2)),
-   studyDaysCount
-  };
- }
-
- function computeCurriculumBreakdown(step) {
-  const unitHours = getSlotHours(step);
-  const map = {};
-  (step.programs || []).forEach(p => {
-   map[p.id] = { hours: 0, days: new Set(), goodSlots: 0 };
-  });
-
-  Object.keys(step.logs || {}).forEach(dateKey => {
-   const weekMon = getMondayISO(dateKey);
-   const dayLog = step.logs[dateKey] || {};
-   Object.keys(dayLog).forEach(slotId => {
-    const st = dayLog[slotId];
-    if (st !== 'good' && st !== 'inprocess') return;
-    const progId = getEffectiveWeekProgram(step, weekMon, slotId);
-    if (!map[progId]) map[progId] = { hours: 0, days: new Set(), goodSlots: 0 };
-    if (st === 'good') {
-     map[progId].hours += unitHours;
-     map[progId].goodSlots += 1;
-     map[progId].days.add(dateKey);
-    } else if (st === 'inprocess') {
-     map[progId].hours += unitHours * 0.5;
-     map[progId].days.add(dateKey);
-    }
-   });
-  });
-
-  return map;
- }
-
- function getNextUnusedColor(step) {
-  return SCIENTIFIC_PALETTE[(step.programs || []).length % SCIENTIFIC_PALETTE.length].hex;
- }
-
- // Generate harmonious shades around a chosen base hex color for "Apply Same Tone"
- function generateHarmoniousTone(hex, index) {
-  const clean = String(hex || '#3F7D6A').replace('#', '');
-  if (clean.length !== 6) return hex;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  const factors = [1.0, 0.86, 1.12, 0.75, 1.22];
-  const f = factors[index % factors.length];
-  const clamp = (v) => Math.max(25, Math.min(220, Math.round(v * f)));
-  const toHex = (v) => clamp(v).toString(16).padStart(2, '0').toUpperCase();
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
- }
-
- // V6.2 Helpers: Apply Master Template to a Lesson
- function applyTemplateToLesson(step, lessonId, templateId) {
-  const tpl = (step.templates || []).find(t => t.id === templateId);
-  if (!tpl || !lessonId) return false;
-  if (!step.lessonActivities) step.lessonActivities = {};
-
-  const clonedCols = (tpl.columns || []).map(c => ({ id: c.id, name: c.name }));
-  const clonedRows = (tpl.defaultRows || []).map((r, idx) => ({
-   id: uid('arow'),
-   label: r.label || `Ngày ${idx + 1}`,
-   values: Object.assign({}, r.values || {}),
-   done: false
-  }));
-
-  if (!clonedRows.length) {
-   const emptyVals = {};
-   clonedCols.forEach(c => { emptyVals[c.id] = ''; });
-   clonedRows.push({ id: uid('arow'), label: 'Ngày 1', values: emptyVals, done: false });
-  }
-
-  step.lessonActivities[lessonId] = {
-   templateId: tpl.id,
-   columns: clonedCols,
-   rows: clonedRows
-  };
-  return true;
- }
-
- function getLessonActivityProgress(step, lessonId) {
-  const act = step.lessonActivities && step.lessonActivities[lessonId];
-  if (!act || !Array.isArray(act.rows) || !act.rows.length) {
-   return { total: 0, done: 0, pct: 0 };
-  }
-  const total = act.rows.length;
-  const done = act.rows.filter(r => r.done).length;
-  const pct = Math.round((done / total) * 100);
-  return { total, done, pct };
- }
-
- function syncLessonDoneFromActivity(step, lessonId, isDone) {
-  if (!lessonId) return false;
-  let found = false;
-  (step.stages || []).forEach(st => {
-   (st.lessons || []).forEach(ls => {
-    if (ls.id === lessonId) {
-     ls.done = Boolean(isDone);
-     found = true;
-    }
-   });
-  });
-  return found;
- }
-
- function findLessonMeta(step, lessonId) {
-  for (let i = 0; i < (step.stages || []).length; i++) {
-   const st = step.stages[i];
-   for (let j = 0; j < (st.lessons || []).length; j++) {
-    const ls = st.lessons[j];
-    if (ls.id === lessonId) {
-     const prog = (step.programs || []).find(p => p.id === st.programId);
-     const parent = prog ? (step.programParents || []).find(g => g.id === prog.parentId) : null;
-     return { stage: st, stageIdx: i, lesson: ls, lessonIdx: j, program: prog, parent };
-    }
-   }
-  }
-  return null;
- }
-
- // Get currently active (in-progress) lessons for Tab 1 Dashboard
- function getActiveLessons(step) {
-  const results = [];
-  const progMap = new Map((step.programs || []).map(p => [p.id, p]));
-  const parentMap = new Map((step.programParents || []).map(g => [g.id, g]));
-
-  // Find first incomplete lesson per parent curriculum
-  const seenParent = new Set();
-  (step.stages || []).forEach(st => {
-   const prog = progMap.get(st.programId);
-   const parent = prog ? parentMap.get(prog.parentId) : null;
-   const parentId = parent ? parent.id : 'unknown';
-
-   (st.lessons || []).forEach(ls => {
-    if (ls.done) return;
-    const actProg = getLessonActivityProgress(step, ls.id);
-    if (actProg.total > 0 && actProg.done > 0) {
-     results.push({
-      lessonId: ls.id,
-      title: ls.title,
-      stageName: st.name || 'Giai đoạn',
-      programId: prog ? prog.id : '',
-      programName: prog ? prog.name : '—',
-      programColor: prog ? prog.color : '#3F7D6A',
-      parentId,
-      parentName: parent ? parent.name : '—',
-      actDone: actProg.done,
-      actTotal: actProg.total,
-      actPct: actProg.pct
-     });
-     seenParent.add(parentId);
-    } else if (!seenParent.has(parentId)) {
-     results.push({
-      lessonId: ls.id,
-      title: ls.title,
-      stageName: st.name || 'Giai đoạn',
-      programId: prog ? prog.id : '',
-      programName: prog ? prog.name : '—',
-      programColor: prog ? prog.color : '#3F7D6A',
-      parentId,
-      parentName: parent ? parent.name : '—',
-      actDone: actProg.done,
-      actTotal: actProg.total,
-      actPct: actProg.pct
-     });
-     seenParent.add(parentId);
-    }
-   });
-  });
-
-  return results;
+ return {
+ goodSlots,
+ inprocSlots,
+ totalHours,
+ studyDays,
+ next200hCycle,
+ currentInCycle,
+ byProgram
+ };
  }
 
  window.EP_StepCore = {
-  SCIENTIFIC_PALETTE,
-  SUGGESTED_COLORS,
-  uid,
-  getMondayISO,
-  createDefaultFlowTemplate,
-  ensureStepState,
-  getSlotHours,
-  getWeekIndex,
-  getWeekMondayByIndex,
-  getEffectiveWeekProgram,
-  setWeekProgramForward,
-  computeGlobalStats,
-  computeCurriculumBreakdown,
-  getNextUnusedColor,
-  generateHarmoniousTone,
-  applyTemplateToLesson,
-  getLessonActivityProgress,
-  syncLessonDoneFromActivity,
-  findLessonMeta,
-  getActiveLessons
+ SLOT_PALETTE_10,
+ DEFAULT_SLOTS,
+ DEFAULT_PROGRAM_GROUPS,
+ DEFAULT_TEMPLATES,
+ getMondayOfWeekISO,
+ createDefaultStepState,
+ ensureStepState,
+ saveStepState,
+ flattenPrograms,
+ isStageLocked,
+ computeStageStats,
+ computeGlobalHoursStats
  };
 })();

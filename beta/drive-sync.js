@@ -1,18 +1,17 @@
 /* ==========================================================================
- ENGLISH PROGRAM V6.0 FINAL [BETA MIRROR] - UNIFIED CONDUCTOR, MASTER DB,
- GOOGLE DRIVE SYNC & MULTI-SHOT SCREENSHOT-TO-PDF STUDIO
- - Version V6.1 BETA (?v=6) across Hub, Step, Review, Vocab
+ ENGLISH PROGRAM V6.3 [BETA MIRROR] - UNIFIED CONDUCTOR, MASTER DB &
+ GOOGLE DRIVE SYNC
+ - Version V6.3 BETA (?v=6.3) across Hub, Step, Review, Vocab
  - Preserves 100% V5/V6 fixed Google OAuth Client ID & 1-tap sync flow
  - Strict real-calendar DD/MM/YYYY validation (blocks invalid dates like 31/02)
  - Full Bilingual VI <-> EN toggle across all pages
- - Built-in Multi-Screenshot Capture + Annotate (Draw/Rect/Text/Undo/Delete)
-   + Merge into 1 single PDF with context metadata footer
+ - Removed Screenshot & PDF button/studio from module "step" per V6.3 request
  ========================================================================== */
 
 (function () {
  'use strict';
 
- const APP_VERSION = '6';
+ const APP_VERSION = '6.3';
  const MASTER_KEY = 'ep_master_db_v50';
  const LEGACY_MASTER_KEY = 'ep_master_db_v40';
  const CLIENT_ID = '870229264648-74saji4ebdf226etn5ogpmpe0fsf94jk.apps.googleusercontent.com';
@@ -134,7 +133,7 @@
  }
 
  /* ========================================================================
- 2. DEFAULT MASTER DB & AUTO-MIGRATION (V1 / V4 / V5.x -> V6)
+ 2. DEFAULT MASTER DB & AUTO-MIGRATION (V1 / V4 / V5.x -> V6.3)
  ======================================================================== */
  function createEmptyMasterDB() {
  return {
@@ -640,7 +639,7 @@
  if (!hasAnyLocalData(localDB) && hasAnyLocalData(remoteDB)) {
  updateStatusBadgeConnected();
  confirmAction(
- lang === 'en' ? '☁️ Cloud Backup Found (V6)' : '☁️ Phát Hiện Dữ Liệu Sao Lưu Trên Drive',
+ lang === 'en' ? '☁️ Cloud Backup Found (V6.3)' : '☁️ Phát Hiện Dữ Liệu Sao Lưu Trên Drive',
  lang === 'en'
  ? 'Your browser currently has no study data, but a backup exists in <b>English_Program_Sync</b>. Restore it now?'
  : 'Trình duyệt hiện chưa có dữ liệu học tập, nhưng trên thư mục <b>English_Program_Sync</b> của Google Drive đã có bản sao lưu. Bạn có muốn khôi phục ngay không?',
@@ -688,351 +687,352 @@
 
  /* ========================================================================
  6. MULTI-SHOT SCREENSHOT CAPTURE, ANNOTATE & MERGE TO PDF STUDIO
-    Works on hub (index.html), step.html, review.html, vocab.html
+ (Disabled on module "step" per V6.3 request)
  ======================================================================== */
  const shotState = {
-   shots: [], // [{ id, label, baseDataUrl, dataUrl, history: [], pageName, capturedAt }]
-   activeIndex: -1,
-   tool: 'rect', // 'rect' | 'pen' | 'text'
-   color: '#E11D48',
-   isDrawing: false,
-   startX: 0,
-   startY: 0,
-   snapshot: null,
-   currentMod: 'hub'
+ shots: [],
+ activeIndex: -1,
+ tool: 'rect',
+ color: '#E11D48',
+ isDrawing: false,
+ startX: 0,
+ startY: 0,
+ snapshot: null,
+ currentMod: 'hub'
  };
 
  function loadExternalScript(url) {
-   return new Promise((resolve) => {
-     const existing = document.querySelector(`script[src="${url}"]`);
-     if (existing) return resolve(true);
-     const s = document.createElement('script');
-     s.src = url;
-     s.async = true;
-     s.onload = () => resolve(true);
-     s.onerror = () => resolve(false);
-     document.head.appendChild(s);
-   });
+ return new Promise((resolve) => {
+ const existing = document.querySelector(`script[src="${url}"]`);
+ if (existing) return resolve(true);
+ const s = document.createElement('script');
+ s.src = url;
+ s.async = true;
+ s.onload = () => resolve(true);
+ s.onerror = () => resolve(false);
+ document.head.appendChild(s);
+ });
  }
 
  async function ensureCaptureLibs() {
-   if (!window.html2canvas) {
-     await loadExternalScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
-   }
-   if (!window.jspdf) {
-     await loadExternalScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
-   }
-   return Boolean(window.html2canvas && window.jspdf);
+ if (!window.html2canvas) {
+ await loadExternalScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+ }
+ if (!window.jspdf) {
+ await loadExternalScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+ }
+ return Boolean(window.html2canvas && window.jspdf);
  }
 
  function ensureShotModalDOM() {
-   let modal = document.getElementById('ep-shot-modal');
-   if (modal) return modal;
+ let modal = document.getElementById('ep-shot-modal');
+ if (modal) return modal;
 
-   modal = document.createElement('div');
-   modal.id = 'ep-shot-modal';
-   modal.className = 'modal-backdrop';
-   modal.innerHTML = `
-     <div class="modal-box ep-shot-modal-box">
-       <div class="modal-header">
-         <h3 class="modal-title">📸 Studio Chụp Màn Hình & Xuất PDF Gộp Nhiều Ảnh</h3>
-         <button type="button" class="btn btn-subtle btn-xs" id="ep-shot-close">✖</button>
-       </div>
-       <div class="ep-shot-toolbar">
-         <button type="button" class="btn btn-sm" id="ep-shot-add-new">📸 + Chụp thêm màn hình</button>
-         <button type="button" class="btn btn-sm btn-outline" data-shot-tool="rect">⬜ Vẽ khung đỏ</button>
-         <button type="button" class="btn btn-sm btn-outline" data-shot-tool="pen">✏️ Vẽ tay</button>
-         <button type="button" class="btn btn-sm btn-outline" data-shot-tool="text">🔤 Ghi chú Text</button>
-         <input type="color" id="ep-shot-color" value="#E11D48" title="Chọn màu nét" style="width:32px;height:30px;border:1px solid #CBD5E1;border-radius:4px;cursor:pointer;padding:0;" />
-         <button type="button" class="btn btn-sm btn-subtle" id="ep-shot-undo">↩ Undo nét</button>
-         <button type="button" class="btn btn-sm btn-danger" id="ep-shot-delete">🗑 Xóa ảnh này</button>
-         <span id="ep-shot-count-badge" class="badge badge-navy" style="margin-left:auto;">0 ảnh</span>
-       </div>
-       <div class="ep-shot-workspace">
-         <div class="ep-shot-sidebar" id="ep-shot-sidebar"></div>
-         <div class="ep-shot-canvas-wrap">
-           <canvas id="ep-shot-canvas"></canvas>
-         </div>
-       </div>
-       <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-         <span style="font-size:0.8rem;color:#5A6577;">💡 Mẹo: Bạn có thể đóng tạm cửa sổ, chuyển tab/cuộn trang rồi bấm lại nút 📸 trên Header để chụp nối thêm nhiều ảnh vào cùng 1 file PDF.</span>
-         <div style="display:flex;gap:8px;">
-           <button type="button" class="btn btn-subtle" id="ep-shot-hide">Ẩn tạm (Chụp tiếp)</button>
-           <button type="button" class="btn" id="ep-shot-export-pdf">📄 Xuất 1 file PDF (Gộp tất cả)</button>
-         </div>
-       </div>
-     </div>`;
-   document.body.appendChild(modal);
+ modal = document.createElement('div');
+ modal.id = 'ep-shot-modal';
+ modal.className = 'modal-backdrop';
+ modal.innerHTML = `
+ <div class="modal-box ep-shot-modal-box">
+ <div class="modal-header">
+ <h3 class="modal-title">📸 Studio Chụp Màn Hình & Xuất PDF Gộp Nhiều Ảnh</h3>
+ <button type="button" class="btn btn-subtle btn-xs" id="ep-shot-close">✖</button>
+ </div>
+ <div class="ep-shot-toolbar">
+ <button type="button" class="btn btn-sm" id="ep-shot-add-new">📸 + Chụp thêm màn hình</button>
+ <button type="button" class="btn btn-sm btn-outline" data-shot-tool="rect">⬜ Vẽ khung đỏ</button>
+ <button type="button" class="btn btn-sm btn-outline" data-shot-tool="pen">✏️ Vẽ tay</button>
+ <button type="button" class="btn btn-sm btn-outline" data-shot-tool="text">🔤 Ghi chú Text</button>
+ <input type="color" id="ep-shot-color" value="#E11D48" title="Chọn màu nét" style="width:32px;height:30px;border:1px solid #CBD5E1;border-radius:4px;cursor:pointer;padding:0;" />
+ <button type="button" class="btn btn-sm btn-subtle" id="ep-shot-undo">↩ Undo nét</button>
+ <button type="button" class="btn btn-sm btn-danger" id="ep-shot-delete">🗑 Xóa ảnh này</button>
+ <span id="ep-shot-count-badge" class="badge badge-navy" style="margin-left:auto;">0 ảnh</span>
+ </div>
+ <div class="ep-shot-workspace">
+ <div class="ep-shot-sidebar" id="ep-shot-sidebar"></div>
+ <div class="ep-shot-canvas-wrap">
+ <canvas id="ep-shot-canvas"></canvas>
+ </div>
+ </div>
+ <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+ <span style="font-size:0.8rem;color:#5A6577;">💡 Mẹo: Bạn có thể đóng tạm cửa sổ, chuyển tab/cuộn trang rồi bấm lại nút 📸 trên Header để chụp nối thêm nhiều ảnh vào cùng 1 file PDF.</span>
+ <div style="display:flex;gap:8px;">
+ <button type="button" class="btn btn-subtle" id="ep-shot-hide">Ẩn tạm (Chụp tiếp)</button>
+ <button type="button" class="btn" id="ep-shot-export-pdf">📄 Xuất 1 file PDF (Gộp tất cả)</button>
+ </div>
+ </div>
+ </div>`;
+ document.body.appendChild(modal);
 
-   const canvas = document.getElementById('ep-shot-canvas');
-   const ctx = canvas.getContext('2d');
+ const canvas = document.getElementById('ep-shot-canvas');
+ const ctx = canvas.getContext('2d');
 
-   document.getElementById('ep-shot-close').onclick = () => modal.classList.remove('open');
-   document.getElementById('ep-shot-hide').onclick = () => modal.classList.remove('open');
-   document.getElementById('ep-shot-add-new').onclick = () => {
-     modal.classList.remove('open');
-     setTimeout(() => captureCurrentScreen(), 180);
-   };
+ document.getElementById('ep-shot-close').onclick = () => modal.classList.remove('open');
+ document.getElementById('ep-shot-hide').onclick = () => modal.classList.remove('open');
+ document.getElementById('ep-shot-add-new').onclick = () => {
+ modal.classList.remove('open');
+ setTimeout(() => captureCurrentScreen(), 180);
+ };
 
-   modal.querySelectorAll('[data-shot-tool]').forEach(btn => {
-     btn.onclick = () => {
-       shotState.tool = btn.getAttribute('data-shot-tool');
-       modal.querySelectorAll('[data-shot-tool]').forEach(b => {
-         b.className = b === btn ? 'btn btn-sm' : 'btn btn-sm btn-outline';
-       });
-     };
-   });
+ modal.querySelectorAll('[data-shot-tool]').forEach(btn => {
+ btn.onclick = () => {
+ shotState.tool = btn.getAttribute('data-shot-tool');
+ modal.querySelectorAll('[data-shot-tool]').forEach(b => {
+ b.className = b === btn ? 'btn btn-sm' : 'btn btn-sm btn-outline';
+ });
+ };
+ });
 
-   document.getElementById('ep-shot-color').onchange = (e) => {
-     shotState.color = e.target.value;
-   };
+ document.getElementById('ep-shot-color').onchange = (e) => {
+ shotState.color = e.target.value;
+ };
 
-   document.getElementById('ep-shot-undo').onclick = () => {
-     const cur = shotState.shots[shotState.activeIndex];
-     if (!cur || !cur.history.length) return;
-     cur.dataUrl = cur.history.pop();
-     loadActiveShotToCanvas();
-     renderShotSidebar();
-   };
+ document.getElementById('ep-shot-undo').onclick = () => {
+ const cur = shotState.shots[shotState.activeIndex];
+ if (!cur || !cur.history.length) return;
+ cur.dataUrl = cur.history.pop();
+ loadActiveShotToCanvas();
+ renderShotSidebar();
+ };
 
-   document.getElementById('ep-shot-delete').onclick = () => {
-     if (shotState.activeIndex < 0) return;
-     shotState.shots.splice(shotState.activeIndex, 1);
-     if (!shotState.shots.length) {
-       shotState.activeIndex = -1;
-       ctx.clearRect(0, 0, canvas.width, canvas.height);
-     } else {
-       shotState.activeIndex = Math.max(0, shotState.activeIndex - 1);
-       loadActiveShotToCanvas();
-     }
-     renderShotSidebar();
-   };
+ document.getElementById('ep-shot-delete').onclick = () => {
+ if (shotState.activeIndex < 0) return;
+ shotState.shots.splice(shotState.activeIndex, 1);
+ if (!shotState.shots.length) {
+ shotState.activeIndex = -1;
+ ctx.clearRect(0, 0, canvas.width, canvas.height);
+ } else {
+ shotState.activeIndex = Math.max(0, shotState.activeIndex - 1);
+ loadActiveShotToCanvas();
+ }
+ renderShotSidebar();
+ };
 
-   document.getElementById('ep-shot-export-pdf').onclick = exportAllShotsToPDF;
+ document.getElementById('ep-shot-export-pdf').onclick = exportAllShotsToPDF;
 
-   function getCanvasPos(e) {
-     const rect = canvas.getBoundingClientRect();
-     const scaleX = canvas.width / rect.width;
-     const scaleY = canvas.height / rect.height;
-     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-     return {
-       x: (clientX - rect.left) * scaleX,
-       y: (clientY - rect.top) * scaleY
-     };
-   }
+ function getCanvasPos(e) {
+ const rect = canvas.getBoundingClientRect();
+ const scaleX = canvas.width / rect.width;
+ const scaleY = canvas.height / rect.height;
+ const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+ const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+ return {
+ x: (clientX - rect.left) * scaleX,
+ y: (clientY - rect.top) * scaleY
+ };
+ }
 
-   function pushHistory() {
-     const cur = shotState.shots[shotState.activeIndex];
-     if (!cur) return;
-     cur.history.push(cur.dataUrl);
-     if (cur.history.length > 20) cur.history.shift();
-   }
+ function pushHistory() {
+ const cur = shotState.shots[shotState.activeIndex];
+ if (!cur) return;
+ cur.history.push(cur.dataUrl);
+ if (cur.history.length > 20) cur.history.shift();
+ }
 
-   function commitCanvas() {
-     const cur = shotState.shots[shotState.activeIndex];
-     if (!cur) return;
-     cur.dataUrl = canvas.toDataURL('image/png');
-     renderShotSidebar();
-   }
+ function commitCanvas() {
+ const cur = shotState.shots[shotState.activeIndex];
+ if (!cur) return;
+ cur.dataUrl = canvas.toDataURL('image/png');
+ renderShotSidebar();
+ }
 
-   canvas.addEventListener('mousedown', (e) => {
-     const cur = shotState.shots[shotState.activeIndex];
-     if (!cur) return;
-     const pos = getCanvasPos(e);
+ canvas.addEventListener('mousedown', (e) => {
+ const cur = shotState.shots[shotState.activeIndex];
+ if (!cur) return;
+ const pos = getCanvasPos(e);
 
-     if (shotState.tool === 'text') {
-       const note = window.prompt('Nhập nội dung ghi chú chèn lên ảnh:');
-       if (!note || !note.trim()) return;
-       pushHistory();
-       ctx.font = 'bold 20px Arial, sans-serif';
-       const pad = 6;
-       const textW = ctx.measureText(note.trim()).width;
-       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-       ctx.fillRect(pos.x - pad, pos.y - 22, textW + pad * 2, 30);
-       ctx.strokeStyle = shotState.color;
-       ctx.lineWidth = 2;
-       ctx.strokeRect(pos.x - pad, pos.y - 22, textW + pad * 2, 30);
-       ctx.fillStyle = shotState.color;
-       ctx.fillText(note.trim(), pos.x, pos.y);
-       commitCanvas();
-       return;
-     }
+ if (shotState.tool === 'text') {
+ const note = window.prompt('Nhập nội dung ghi chú chèn lên ảnh:');
+ if (!note || !note.trim()) return;
+ pushHistory();
+ ctx.font = 'bold 20px Arial, sans-serif';
+ const pad = 6;
+ const textW = ctx.measureText(note.trim()).width;
+ ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+ ctx.fillRect(pos.x - pad, pos.y - 22, textW + pad * 2, 30);
+ ctx.strokeStyle = shotState.color;
+ ctx.lineWidth = 2;
+ ctx.strokeRect(pos.x - pad, pos.y - 22, textW + pad * 2, 30);
+ ctx.fillStyle = shotState.color;
+ ctx.fillText(note.trim(), pos.x, pos.y);
+ commitCanvas();
+ return;
+ }
 
-     pushHistory();
-     shotState.isDrawing = true;
-     shotState.startX = pos.x;
-     shotState.startY = pos.y;
-     shotState.snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+ pushHistory();
+ shotState.isDrawing = true;
+ shotState.startX = pos.x;
+ shotState.startY = pos.y;
+ shotState.snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-     if (shotState.tool === 'pen') {
-       ctx.beginPath();
-       ctx.moveTo(pos.x, pos.y);
-       ctx.strokeStyle = shotState.color;
-       ctx.lineWidth = 3;
-       ctx.lineCap = 'round';
-     }
-   });
+ if (shotState.tool === 'pen') {
+ ctx.beginPath();
+ ctx.moveTo(pos.x, pos.y);
+ ctx.strokeStyle = shotState.color;
+ ctx.lineWidth = 3;
+ ctx.lineCap = 'round';
+ }
+ });
 
-   canvas.addEventListener('mousemove', (e) => {
-     if (!shotState.isDrawing) return;
-     const pos = getCanvasPos(e);
-     if (shotState.tool === 'pen') {
-       ctx.lineTo(pos.x, pos.y);
-       ctx.stroke();
-     } else if (shotState.tool === 'rect') {
-       ctx.putImageData(shotState.snapshot, 0, 0);
-       ctx.strokeStyle = shotState.color;
-       ctx.lineWidth = 4;
-       ctx.strokeRect(
-         shotState.startX,
-         shotState.startY,
-         pos.x - shotState.startX,
-         pos.y - shotState.startY
-       );
-     }
-   });
+ canvas.addEventListener('mousemove', (e) => {
+ if (!shotState.isDrawing) return;
+ const pos = getCanvasPos(e);
+ if (shotState.tool === 'pen') {
+ ctx.lineTo(pos.x, pos.y);
+ ctx.stroke();
+ } else if (shotState.tool === 'rect') {
+ ctx.putImageData(shotState.snapshot, 0, 0);
+ ctx.strokeStyle = shotState.color;
+ ctx.lineWidth = 4;
+ ctx.strokeRect(
+ shotState.startX,
+ shotState.startY,
+ pos.x - shotState.startX,
+ pos.y - shotState.startY
+ );
+ }
+ });
 
-   window.addEventListener('mouseup', () => {
-     if (!shotState.isDrawing) return;
-     shotState.isDrawing = false;
-     commitCanvas();
-   });
+ window.addEventListener('mouseup', () => {
+ if (!shotState.isDrawing) return;
+ shotState.isDrawing = false;
+ commitCanvas();
+ });
 
-   return modal;
+ return modal;
  }
 
  function loadActiveShotToCanvas() {
-   const canvas = document.getElementById('ep-shot-canvas');
-   if (!canvas) return;
-   const ctx = canvas.getContext('2d');
-   const cur = shotState.shots[shotState.activeIndex];
-   if (!cur) return;
-   const img = new Image();
-   img.onload = () => {
-     canvas.width = img.width;
-     canvas.height = img.height;
-     ctx.clearRect(0, 0, canvas.width, canvas.height);
-     ctx.drawImage(img, 0, 0);
-   };
-   img.src = cur.dataUrl;
+ const canvas = document.getElementById('ep-shot-canvas');
+ if (!canvas) return;
+ const ctx = canvas.getContext('2d');
+ const cur = shotState.shots[shotState.activeIndex];
+ if (!cur) return;
+ const img = new Image();
+ img.onload = () => {
+ canvas.width = img.width;
+ canvas.height = img.height;
+ ctx.clearRect(0, 0, canvas.width, canvas.height);
+ ctx.drawImage(img, 0, 0);
+ };
+ img.src = cur.dataUrl;
  }
 
  function renderShotSidebar() {
-   const side = document.getElementById('ep-shot-sidebar');
-   const badge = document.getElementById('ep-shot-count-badge');
-   if (badge) badge.textContent = `${shotState.shots.length} ảnh`;
-   if (!side) return;
-   if (!shotState.shots.length) {
-     side.innerHTML = '<div style="font-size:0.8rem;color:#64748B;text-align:center;padding:12px;">Chưa có ảnh nào.</div>';
-     return;
-   }
-   side.innerHTML = shotState.shots.map((s, idx) => `
-     <div class="ep-shot-thumb ${idx === shotState.activeIndex ? 'active' : ''}" data-shot-idx="${idx}">
-       <img src="${s.dataUrl}" alt="${s.label}" />
-       <div class="ep-shot-thumb-meta">
-         <span>#${idx + 1} • ${s.pageName}</span>
-       </div>
-     </div>
-   `).join('');
-   side.querySelectorAll('[data-shot-idx]').forEach(el => {
-     el.onclick = () => {
-       shotState.activeIndex = Number(el.getAttribute('data-shot-idx'));
-       renderShotSidebar();
-       loadActiveShotToCanvas();
-     };
-   });
+ const side = document.getElementById('ep-shot-sidebar');
+ const badge = document.getElementById('ep-shot-count-badge');
+ if (badge) badge.textContent = `${shotState.shots.length} ảnh`;
+ if (!side) return;
+ if (!shotState.shots.length) {
+ side.innerHTML = '<div style="font-size:0.8rem;color:#64748B;text-align:center;padding:12px;">Chưa có ảnh nào.</div>';
+ return;
+ }
+ side.innerHTML = shotState.shots.map((s, idx) => `
+ <div class="ep-shot-thumb ${idx === shotState.activeIndex ? 'active' : ''}" data-shot-idx="${idx}">
+ <img src="${s.dataUrl}" alt="${s.label}" />
+ <div class="ep-shot-thumb-meta">
+ <span>#${idx + 1} • ${s.pageName}</span>
+ </div>
+ </div>
+ `).join('');
+ side.querySelectorAll('[data-shot-idx]').forEach(el => {
+ el.onclick = () => {
+ shotState.activeIndex = Number(el.getAttribute('data-shot-idx'));
+ renderShotSidebar();
+ loadActiveShotToCanvas();
+ };
+ });
  }
 
  async function captureCurrentScreen() {
-   showToast('📸 Đang chụp màn hình làm việc...');
-   const ok = await ensureCaptureLibs();
-   if (!ok) {
-     showToast('❌ Không tải được thư viện chụp ảnh / PDF. Kiểm tra kết nối mạng.');
-     return;
-   }
+ if (shotState.currentMod === 'step') return;
+ showToast('📸 Đang chụp màn hình làm việc...');
+ const ok = await ensureCaptureLibs();
+ if (!ok) {
+ showToast('❌ Không tải được thư viện chụp ảnh / PDF. Kiểm tra kết nối mạng.');
+ return;
+ }
 
-   try {
-     const modal = document.getElementById('ep-shot-modal');
-     if (modal) modal.classList.remove('open');
+ try {
+ const modal = document.getElementById('ep-shot-modal');
+ if (modal) modal.classList.remove('open');
 
-     const targetEl = document.body;
-     const canvas = await window.html2canvas(targetEl, {
-       scale: 1.5,
-       useCORS: true,
-       backgroundColor: '#F4F6F9',
-       ignoreElements: (el) => el.id === 'ep-shot-modal' || el.id === 'ep-toast-container'
-     });
+ const targetEl = document.body;
+ const canvas = await window.html2canvas(targetEl, {
+ scale: 1.5,
+ useCORS: true,
+ backgroundColor: '#F4F6F9',
+ ignoreElements: (el) => el.id === 'ep-shot-modal' || el.id === 'ep-toast-container'
+ });
 
-     const dataUrl = canvas.toDataURL('image/png');
-     const now = new Date();
-     const ts = `${pad2(now.getHours())}:${pad2(now.getMinutes())} ${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()}`;
-     shotState.shots.push({
-       id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-       label: `Trang ${shotState.shots.length + 1}`,
-       pageName: shotState.currentMod.toUpperCase(),
-       capturedAt: ts,
-       baseDataUrl: dataUrl,
-       dataUrl,
-       history: []
-     });
-     shotState.activeIndex = shotState.shots.length - 1;
+ const dataUrl = canvas.toDataURL('image/png');
+ const now = new Date();
+ const ts = `${pad2(now.getHours())}:${pad2(now.getMinutes())} ${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}/${now.getFullYear()}`;
+ shotState.shots.push({
+ id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+ label: `Trang ${shotState.shots.length + 1}`,
+ pageName: shotState.currentMod.toUpperCase(),
+ capturedAt: ts,
+ baseDataUrl: dataUrl,
+ dataUrl,
+ history: []
+ });
+ shotState.activeIndex = shotState.shots.length - 1;
 
-     const openedModal = ensureShotModalDOM();
-     renderShotSidebar();
-     loadActiveShotToCanvas();
-     openedModal.classList.add('open');
-     showToast(`✅ Đã chụp ảnh #${shotState.shots.length}! Có thể vẽ/ghi chú hoặc chụp nối thêm.`);
-   } catch (err) {
-     console.error(err);
-     showToast('❌ Chụp màn hình thất bại: ' + (err.message || 'Lỗi không xác định'));
-   }
+ const openedModal = ensureShotModalDOM();
+ renderShotSidebar();
+ loadActiveShotToCanvas();
+ openedModal.classList.add('open');
+ showToast(`✅ Đã chụp ảnh #${shotState.shots.length}! Có thể vẽ/ghi chú hoặc chụp nối thêm.`);
+ } catch (err) {
+ console.error(err);
+ showToast('❌ Chụp màn hình thất bại: ' + (err.message || 'Lỗi không xác định'));
+ }
  }
 
  async function exportAllShotsToPDF() {
-   if (!shotState.shots.length) {
-     showToast('Chưa có ảnh nào để xuất PDF!');
-     return;
-   }
-   const ok = await ensureCaptureLibs();
-   if (!ok) return;
+ if (!shotState.shots.length) {
+ showToast('Chưa có ảnh nào để xuất PDF!');
+ return;
+ }
+ const ok = await ensureCaptureLibs();
+ if (!ok) return;
 
-   const { jsPDF } = window.jspdf;
-   const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
-   const pageW = pdf.internal.pageSize.getWidth();
-   const pageH = pdf.internal.pageSize.getHeight();
-   const margin = 20;
-   const footerH = 22;
+ const { jsPDF } = window.jspdf;
+ const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+ const pageW = pdf.internal.pageSize.getWidth();
+ const pageH = pdf.internal.pageSize.getHeight();
+ const margin = 20;
+ const footerH = 22;
 
-   for (let i = 0; i < shotState.shots.length; i++) {
-     const shot = shotState.shots[i];
-     if (i > 0) pdf.addPage('a4', 'landscape');
+ for (let i = 0; i < shotState.shots.length; i++) {
+ const shot = shotState.shots[i];
+ if (i > 0) pdf.addPage('a4', 'landscape');
 
-     const img = new Image();
-     await new Promise((res) => {
-       img.onload = res;
-       img.src = shot.dataUrl;
-     });
+ const img = new Image();
+ await new Promise((res) => {
+ img.onload = res;
+ img.src = shot.dataUrl;
+ });
 
-     const maxW = pageW - margin * 2;
-     const maxH = pageH - margin * 2 - footerH;
-     const ratio = Math.min(maxW / img.width, maxH / img.height);
-     const drawW = img.width * ratio;
-     const drawH = img.height * ratio;
-     const x = (pageW - drawW) / 2;
-     const y = margin;
+ const maxW = pageW - margin * 2;
+ const maxH = pageH - margin * 2 - footerH;
+ const ratio = Math.min(maxW / img.width, maxH / img.height);
+ const drawW = img.width * ratio;
+ const drawH = img.height * ratio;
+ const x = (pageW - drawW) / 2;
+ const y = margin;
 
-     pdf.addImage(shot.dataUrl, 'PNG', x, y, drawW, drawH);
+ pdf.addImage(shot.dataUrl, 'PNG', x, y, drawW, drawH);
 
-     pdf.setFontSize(9);
-     pdf.setTextColor(90, 101, 119);
-     const footerText = `English Program BETA v${APP_VERSION}  |  Module: ${shot.pageName}  |  Captured: ${shot.capturedAt}  |  Page ${i + 1}/${shotState.shots.length}`;
-     pdf.text(footerText, margin, pageH - 10);
-   }
+ pdf.setFontSize(9);
+ pdf.setTextColor(90, 101, 119);
+ const footerText = `English Program BETA v${APP_VERSION} | Module: ${shot.pageName} | Captured: ${shot.capturedAt} | Page ${i + 1}/${shotState.shots.length}`;
+ pdf.text(footerText, margin, pageH - 10);
+ }
 
-   const stamp = todayISO().replace(/-/g, '');
-   pdf.save(`EP_Notes_${stamp}_${shotState.shots.length}pages.pdf`);
-   showToast(`📄 Đã xuất thành công 1 file PDF gộp ${shotState.shots.length} ảnh!`);
+ const stamp = todayISO().replace(/-/g, '');
+ pdf.save(`EP_Notes_${stamp}_${shotState.shots.length}pages.pdf`);
+ showToast(`📄 Đã xuất thành công 1 file PDF gộp ${shotState.shots.length} ảnh!`);
  }
 
  /* ========================================================================
@@ -1067,7 +1067,8 @@
  actions.insertBefore(homeLink, actions.firstChild);
  }
 
- if (!document.getElementById('btn-ep-screenshot')) {
+ // V6.3: Do NOT inject Screenshot & PDF button on Step Tracker
+ if (mod !== 'step' && !document.getElementById('btn-ep-screenshot')) {
  const shotBtn = document.createElement('button');
  shotBtn.id = 'btn-ep-screenshot';
  shotBtn.type = 'button';
