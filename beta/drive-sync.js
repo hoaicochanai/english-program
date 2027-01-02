@@ -43,7 +43,7 @@
  }
  }
 
- function saveDB(db) {
+ function saveDB(db, skipDrivePush) {
  const next = Object.assign({}, defaultDB(), db || {}, {
  version: APP_VERSION,
  updatedAt: new Date().toISOString()
@@ -51,7 +51,9 @@
  try {
  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
  } catch (_) {}
+ if (!skipDrivePush) {
  updateDriveStatusUI('Đã lưu cục bộ (V6.3)');
+ }
  return next;
  }
 
@@ -59,13 +61,17 @@
  return loadDB();
  }
 
- function setMasterDB(db) {
- return saveDB(db);
+ function setMasterDB(db, skipDrivePush) {
+ return saveDB(db, skipDrivePush);
+ }
+
+ function saveMasterDB(db, skipDrivePush) {
+ return saveDB(db, skipDrivePush);
  }
 
  function getLang() {
  const db = loadDB();
- return (db.settings && db.settings.lang) || 'en';
+ return (db.settings && db.settings.lang) || 'vi';
  }
 
  function setLang(lang) {
@@ -73,6 +79,29 @@
  db.settings = Object.assign({}, db.settings || {}, { lang: lang === 'en' ? 'en' : 'vi' });
  saveDB(db);
  return db.settings.lang;
+ }
+
+ function parseLocalISO(iso) {
+ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+ if (!m) return null;
+ const y = Number(m[1]);
+ const mo = Number(m[2]);
+ const d = Number(m[3]);
+ const dt = new Date(y, mo - 1, d);
+ if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+ return dt;
+ }
+
+ function toLocalISO(dt) {
+ if (!(dt instanceof Date) || Number.isNaN(dt.getTime())) return todayISO();
+ const y = dt.getFullYear();
+ const m = String(dt.getMonth() + 1).padStart(2, '0');
+ const d = String(dt.getDate()).padStart(2, '0');
+ return `${y}-${m}-${d}`;
+ }
+
+ function todayISO() {
+ return toLocalISO(new Date());
  }
 
  function formatVNDate(iso) {
@@ -155,8 +184,12 @@
  saveDB,
  getMasterDB,
  setMasterDB,
+ saveMasterDB,
  getLang,
  setLang,
+ parseLocalISO,
+ toLocalISO,
+ todayISO,
  clone,
  formatVNDate,
  parseVNDateToISO,

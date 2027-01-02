@@ -1,0 +1,23 @@
+/* English Program V6.3 [BETA MIRROR] - Base Theme Variables */
+:root {
+ --bg: #F4F7F6;
+ --surface: #FFFFFF;
+ --navy: #1E3A5F;
+ --teal: #3F7D6A;
+ --text: #0F172A;
+ --text-muted: #64748B;
+ --border: #CBD5E1;
+ --border-light: #E2E8F0;
+ --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+*, *::before, *::after {
+ box-sizing: border-box;
+}
+
+body {
+ margin: 0;
+ background: var(--bg);
+ color: var(--text);
+ font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

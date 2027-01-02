@@ -108,10 +108,11 @@
  templates: JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),
  exams200h: []
  },
- logs: {}, // key: `${dateISO}__${slotId}` -> { status: 'good'|'inprocess'|'bad'|'ignore', programId, lessonId, note }
- stages: [], // [{ id, groupId, programId, name, goal, lessons: [{ id, title, paused, done, templateId, activities: [] }] }]
+ logs: {},
+ weekLogs: {},
+ stages: [],
  activeParentTab: 'all',
- lessonFilter: 'all', // 'all' | 'active' | 'paused'
+ lessonFilter: 'all',
  selectedActivity: {
  groupId: '',
  programId: '',
@@ -143,14 +144,27 @@
  if (!Array.isArray(s.config.exams200h)) s.config.exams200h = [];
 
  if (!s.logs || typeof s.logs !== 'object') s.logs = {};
+ if (!s.weekLogs || typeof s.weekLogs !== 'object') s.weekLogs = {};
+ // Merge logs & weekLogs so both readers stay in sync
+ Object.keys(s.weekLogs).forEach((k) => {
+ if (!s.logs[k]) s.logs[k] = s.weekLogs[k];
+ });
+ Object.keys(s.logs).forEach((k) => {
+ if (!s.weekLogs[k]) s.weekLogs[k] = s.logs[k];
+ });
+
  if (!Array.isArray(s.stages)) s.stages = [];
 
  s.stages.forEach((st) => {
+ if (!st.title && st.name) st.title = st.name;
+ if (!st.name && st.title) st.name = st.title;
  if (!Array.isArray(st.lessons)) st.lessons = [];
  st.lessons.forEach((ls) => {
- ls.paused = Boolean(ls.paused);
+ ls.paused = Boolean(ls.paused || ls.status === 'paused');
+ if (!ls.status) ls.status = ls.paused ? 'paused' : 'active';
  ls.done = Boolean(ls.done);
  if (!Array.isArray(ls.activities)) ls.activities = [];
+ if (!Array.isArray(ls.activityRows)) ls.activityRows = ls.activities;
  });
  });
 
@@ -167,6 +181,16 @@
  }
 
  function saveStepState(stepState, skipDrivePush) {
+ if (stepState) {
+ stepState.logs = stepState.logs || {};
+ stepState.weekLogs = stepState.weekLogs || {};
+ Object.keys(stepState.weekLogs).forEach((k) => {
+ stepState.logs[k] = stepState.weekLogs[k];
+ });
+ Object.keys(stepState.logs).forEach((k) => {
+ if (!stepState.weekLogs[k]) stepState.weekLogs[k] = stepState.logs[k];
+ });
+ }
  const db = Core.getMasterDB();
  db.step = stepState;
  Core.saveMasterDB(db, skipDrivePush);
@@ -188,12 +212,6 @@
  return out;
  }
 
- /* ========================================================================
- SEQUENTIAL STAGE LOCK RULE (Preserved 100%)
- - Stage index 0 is always unlocked.
- - Stage index i > 0 is unlocked ONLY if every lesson in stage i-1 is done
- (paused lessons still belong to the stage and do NOT bypass lock).
- ======================================================================== */
  function isStageLocked(stepState, stageIndex) {
  if (stageIndex <= 0) return false;
  const prev = stepState.stages[stageIndex - 1];
@@ -204,7 +222,7 @@
  function computeStageStats(stage) {
  const lessons = Array.isArray(stage.lessons) ? stage.lessons : [];
  const total = lessons.length;
- const paused = lessons.filter((l) => Boolean(l.paused)).length;
+ const paused = lessons.filter((l) => Boolean(l.paused || l.status === 'paused')).length;
  const done = lessons.filter((l) => Boolean(l.done)).length;
  const active = total - done - paused;
  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -213,31 +231,51 @@
 
  function computeGlobalHoursStats(stepState) {
  const slotMins = Number(stepState.config.slotMinutes) || 25;
- const logs = stepState.logs || {};
+ const logs = Object.assign({}, stepState.logs || {}, stepState.weekLogs || {});
  let goodSlots = 0;
  let inprocSlots = 0;
  const studyDaysSet = new Set();
  const byProgram = {};
 
+ const progMeta = {};
+ flattenPrograms(stepState).forEach((p) => {
+ progMeta[p.id] = p;
+ });
+
  Object.keys(logs).forEach((key) => {
  const entry = logs[key];
  if (!entry || !entry.status) return;
  const dateISO = key.split('__')[0];
- if (entry.status === 'good') {
+ const st = entry.status === 'progress' ? 'inprocess' : entry.status;
+ if (st === 'good') {
  goodSlots += 1;
  if (dateISO) studyDaysSet.add(dateISO);
  const pid = entry.programId || '_unassigned';
- if (!byProgram[pid]) byProgram[pid] = { goodSlots: 0, days: new Set() };
+ if (!byProgram[pid]) {
+ const meta = progMeta[pid] || { programName: 'Chưa gán giáo trình', color: '#3F7D6A' };
+ byProgram[pid] = {
+ programName: meta.name || meta.programName || 'Chưa gán giáo trình',
+ color: meta.color || '#3F7D6A',
+ goodSlots: 0,
+ hours: 0,
+ daysSet: new Set(),
+ days: 0
+ };
+ }
  byProgram[pid].goodSlots += 1;
- if (dateISO) byProgram[pid].days.add(dateISO);
- } else if (entry.status === 'inprocess') {
+ byProgram[pid].hours = (byProgram[pid].goodSlots * slotMins) / 60;
+ if (dateISO) {
+ byProgram[pid].daysSet.add(dateISO);
+ byProgram[pid].days = byProgram[pid].daysSet.size;
+ }
+ } else if (st === 'inprocess') {
  inprocSlots += 1;
  if (dateISO) studyDaysSet.add(dateISO);
  }
  });
 
  const totalHours = (goodSlots * slotMins) / 60;
- const studyDays = studyDaysSet.size;
+ const totalDays = studyDaysSet.size;
  const next200hCycle = (Math.floor(totalHours / 200) + 1) * 200;
  const currentInCycle = totalHours % 200;
 
@@ -245,11 +283,16 @@
  goodSlots,
  inprocSlots,
  totalHours,
- studyDays,
+ totalDays,
+ studyDays: totalDays,
  next200hCycle,
  currentInCycle,
  byProgram
  };
+ }
+
+ function computeStats(stepState) {
+ return computeGlobalHoursStats(stepState);
  }
 
  window.EP_StepCore = {
@@ -264,6 +307,7 @@
  flattenPrograms,
  isStageLocked,
  computeStageStats,
- computeGlobalHoursStats
+ computeGlobalHoursStats,
+ computeStats
  };
 })();
