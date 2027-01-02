@@ -3,7 +3,7 @@
  - Storage key: ep_master_db_v50
  - Version: 6.3
  - Disables screenshot/PDF capture on step.html
- - Exposes getMasterDB / setMasterDB on window.EP_Core for index.html compatibility
+ - Full backward compatibility with index.html, step.html, review.html, vocab.html
  ========================================================================== */
 
 (function () {
@@ -20,7 +20,10 @@
  return {
  version: APP_VERSION,
  updatedAt: new Date().toISOString(),
- step: null
+ step: null,
+ review: null,
+ vocab: null,
+ settings: { lang: 'vi' }
  };
  }
 
@@ -31,6 +34,9 @@
  const parsed = JSON.parse(raw);
  if (!parsed || typeof parsed !== 'object') return defaultDB();
  parsed.version = APP_VERSION;
+ if (!parsed.settings || typeof parsed.settings !== 'object') {
+ parsed.settings = { lang: 'vi' };
+ }
  return parsed;
  } catch (_) {
  return defaultDB();
@@ -55,6 +61,18 @@
 
  function setMasterDB(db) {
  return saveDB(db);
+ }
+
+ function getLang() {
+ const db = loadDB();
+ return (db.settings && db.settings.lang) || 'en';
+ }
+
+ function setLang(lang) {
+ const db = loadDB();
+ db.settings = Object.assign({}, db.settings || {}, { lang: lang === 'en' ? 'en' : 'vi' });
+ saveDB(db);
+ return db.settings.lang;
  }
 
  function formatVNDate(iso) {
@@ -104,7 +122,6 @@
  if (el) el.textContent = `Drive: ${text}`;
  }
 
- // Guard: disable screenshot/PDF triggers on step tracker
  function disableCaptureOnStep() {
  const isStep = /step\.html/i.test(window.location.pathname || '');
  if (!isStep) return;
@@ -138,6 +155,8 @@
  saveDB,
  getMasterDB,
  setMasterDB,
+ getLang,
+ setLang,
  clone,
  formatVNDate,
  parseVNDateToISO,
